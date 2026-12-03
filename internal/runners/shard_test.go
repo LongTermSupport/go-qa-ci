@@ -31,7 +31,7 @@ func TestProfileFileNamesTheModuleAndTheShard(t *testing.T) {
 	if got := runners.ProfileFile("", 2, 4); got != "_root.2of4.cover" {
 		t.Errorf("got %q", got)
 	}
-	if got := runners.ProfileFile("tools/x", 1, 2); got != "tools_x.1of2.cover" {
+	if got := runners.ProfileFile("tools/x", 1, 2); got != "tools_sx.1of2.cover" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -110,5 +110,27 @@ func TestWriteEmptyProfileMakesTheDirectory(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || !strings.HasPrefix(string(data), "mode:") {
 		t.Errorf("%q, %v", data, err)
+	}
+}
+
+func TestProfileFileNeverSharesANameBetweenModules(t *testing.T) {
+	if runners.ProfileFile("a/b", 1, 2) == runners.ProfileFile("a_b", 1, 2) || runners.ProfileFile("", 1, 2) == runners.ProfileFile("_root", 1, 2) {
+		t.Error("two modules share a profile name")
+	}
+}
+
+func TestRemoveProfileForgivesAnAbsentFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.cover")
+	if err := runners.RemoveProfile(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := runners.WriteEmptyProfile(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := runners.RemoveProfile(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Error("the profile survived")
 	}
 }

@@ -57,7 +57,17 @@ func moduleSlug(module string) string {
 	if module == "" {
 		return rootSlug
 	}
-	return strings.ReplaceAll(filepath.ToSlash(module), "/", "_")
+	// Injective: an underscore is escaped, so a/b and a_b never share a file.
+	return strings.NewReplacer("_", "_u", "/", "_s").Replace(filepath.ToSlash(module))
+}
+
+// RemoveProfile deletes a profile left by an earlier run, so a shard that fails leaves none for the
+// merge to mistake for its own.
+func RemoveProfile(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("removing the stale coverage profile: %w", err)
+	}
+	return nil
 }
 
 // WriteEmptyProfile writes the profile of a shard that was dealt no package.

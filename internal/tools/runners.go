@@ -211,6 +211,9 @@ func (e Executor) runTest() pipeline.Outcome {
 func (e Executor) testShard(module, dir string, plan runners.TestPlan) (output string, passed bool, err error) {
 	shard := e.Ctx.Shard
 	profile := filepath.Join(e.Ctx.CoverageOut, runners.ProfileFile(module, shard.Index, shard.Count))
+	if err = runners.RemoveProfile(profile); err != nil {
+		return "", false, err
+	}
 	packages, err := runners.ListPackages(context.Background(), dir)
 	if err != nil {
 		return "", false, fmt.Errorf("listing the packages: %w", err)

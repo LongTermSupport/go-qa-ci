@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -60,7 +61,7 @@ func parseShard(value string) (tools.Shard, error) {
 	index, count, found := strings.Cut(value, "/")
 	i, errI := strconv.Atoi(index)
 	n, errN := strconv.Atoi(count)
-	if !found || errI != nil || errN != nil || i < 1 || n < 1 || i > n {
+	if !found || strings.HasPrefix(index, "+") || strings.HasPrefix(count, "+") || errI != nil || errN != nil || i < 1 || n < 1 || i > n {
 		return tools.Shard{}, fmt.Errorf("--shard %q: want INDEX/COUNT with 1 <= INDEX <= COUNT, such as 2/4", value)
 	}
 	return tools.Shard{Index: i, Count: n}, nil
@@ -128,6 +129,10 @@ func parseRun(args []string, stderr io.Writer) (opts runOptions, code int, ok bo
 		return opts, emit(stderr, ExitUsage, "go-qa run: --merge-coverage judges every shard's profile of the whole project; it cannot be combined with --shard, --changed or -p"), false
 	case opts.shard != "" && (opts.changed || len(opts.paths) > 0):
 		return opts, emit(stderr, ExitUsage, "go-qa run: --shard splits the whole project's packages; it cannot be combined with --changed or -p"), false
+	case opts.mergeCoverage != "" && !slices.Contains(opts.tools, "coverage"):
+		return opts, emit(stderr, ExitUsage, "go-qa run: --merge-coverage judges nothing unless the coverage step is selected: add -t coverage"), false
+	case opts.shard != "" && !slices.Contains(opts.tools, "test"):
+		return opts, emit(stderr, ExitUsage, "go-qa run: --shard splits the test step; select it with -t test"), false
 	case opts.changed && len(opts.paths) > 0:
 		return opts, emit(stderr, ExitUsage, "go-qa run: --changed chooses the scope itself; it cannot be combined with -p"), false
 	}

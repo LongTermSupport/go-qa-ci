@@ -15,9 +15,12 @@ func TestRunShardUsageErrors(t *testing.T) {
 		"not a fraction":          {"run", "--shard", "two", "--coverage-out", "p"},
 		"shard with changed":      {"run", "--shard", "1/2", "--coverage-out", "p", "--changed"},
 		"shard with paths":        {"run", "--shard", "1/2", "--coverage-out", "p", "-p", "leaf"},
-		"merge with shard":        {"run", "--shard", "1/2", "--coverage-out", "p", "--merge-coverage", "p"},
+		"merge with shard":        {"run", "-t", "test", "--shard", "1/2", "--coverage-out", "p", "--merge-coverage", "p"},
 		"merge with changed":      {"run", "--merge-coverage", "p", "--changed"},
 		"merge with paths":        {"run", "--merge-coverage", "p", "-p", "leaf"},
+		"plus sign index":         {"run", "-t", "test", "--shard", "+1/2", "--coverage-out", "p"},
+		"shard without test":      {"run", "-t", "coverage", "--shard", "1/2", "--coverage-out", "p"},
+		"merge without coverage":  {"run", "-t", "test", "--merge-coverage", "p"},
 		"shard count not numeric": {"run", "--shard", "1/x", "--coverage-out", "p"},
 	}
 	for name, args := range cases {

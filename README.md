@@ -72,7 +72,7 @@ go-qa run -t coverage --merge-coverage cover/
 `--merge-coverage DIR` skips the test step, merges the profiles of each module and judges
 `coverage.fail_under_statements` over the merge; a missing shard, or profiles that disagree on `N`,
 fail it. Packages are dealt by position, not by time, so a shard can be slower than another.
-`--shard` and `--merge-coverage` run on the whole project: neither combines with `--changed` or `-p`.
+`--shard` needs `-t test` and `--merge-coverage` needs `-t coverage`. A shard deletes its own old profile before it runs, so a failed shard leaves none. Both run on the whole project: neither combines with `--changed` or `-p`.
 
 ### Diff mode
 
