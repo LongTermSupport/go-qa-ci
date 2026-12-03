@@ -6,6 +6,16 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Added
 
+- **Sharding the test step across CI jobs: `go-qa run -t test --shard I/N --coverage-out DIR`**
+  runs shard `I` of `N` (from 1) of every module's packages: the sorted `go list ./...` dealt out in
+  turn, so the shards are disjoint and together hold every package, whichever machine lists them.
+  The shard counts statements across the whole module and leaves its profile in `DIR`
+  (`<module>.<I>of<N>.cover`); the coverage step does not judge a shard. A final job downloads every
+  shard's profile into one directory and runs `go-qa run -t coverage --merge-coverage DIR`, which
+  merges them and judges the floor once; it fails when a shard's profile is missing, or the profiles
+  disagree on `N`, rather than reading a missing shard as code no test reaches. `--shard` cannot be
+  combined with `--changed`, `-p` or `--merge-coverage`.
+
 - **`go-qa run --changed --also-packages <dir>,...`** runs the named packages and their importers
   as if they had changed, for a change the diff cannot see (a file outside the root that their tests
   read). An entry is a root-relative package directory or `<dir>/...`; one that names no package is

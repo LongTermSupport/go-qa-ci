@@ -188,7 +188,23 @@ type Context struct {
 	CI bool
 	// Fix reports whether the format phase may modify files.
 	Fix bool
+	// Shard, when Count is above zero, makes the test step run only its share of each module's
+	// packages and write the coverage profile of that share into CoverageOut.
+	Shard Shard
+	// CoverageOut is the directory a sharded run leaves its coverage profiles in.
+	CoverageOut string
+	// MergeCoverage, when set, is the directory of the profiles every shard left: the coverage
+	// step judges their merge, and the test step does not run.
+	MergeCoverage string
 }
+
+// Shard is one slice of a test run split across machines: Index of Count, counted from 1.
+type Shard struct {
+	Index, Count int
+}
+
+// Sharded reports whether the run is one shard of several.
+func (s Shard) Sharded() bool { return s.Count > 0 }
 
 // Pending is the executor for a step no engine is built for. It fails every step, saying
 // so, so an unbuilt defence is never reported as passing.

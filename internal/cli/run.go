@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,6 +46,24 @@ type runOptions struct {
 	changed  bool
 	noCache  bool
 	also     listFlag
+	shard    string
+	// coverageOut and mergeCoverage are the profile directories of a sharded run.
+	coverageOut   string
+	mergeCoverage string
+}
+
+// parseShard reads --shard "I/N" (I from 1 to N); empty means no sharding.
+func parseShard(value string) (tools.Shard, error) {
+	if value == "" {
+		return tools.Shard{}, nil
+	}
+	index, count, found := strings.Cut(value, "/")
+	i, errI := strconv.Atoi(index)
+	n, errN := strconv.Atoi(count)
+	if !found || errI != nil || errN != nil || i < 1 || n < 1 || i > n {
+		return tools.Shard{}, fmt.Errorf("--shard %q: want INDEX/COUNT with 1 <= INDEX <= COUNT, such as 2/4", value)
+	}
+	return tools.Shard{Index: i, Count: n}, nil
 }
 
 // alsoPackages is the package directories --also-packages named: each value is comma-separated,
@@ -80,6 +100,11 @@ func parseRun(args []string, stderr io.Writer) (opts runOptions, code int, ok bo
 	flags.Var(&opts.also, "also-packages", "with --changed: run these packages and their importers as if they had changed "+
 		"(comma-separated, repeatable; root-relative package directories, a trailing /... for every package below), "+
 		"for a change the diff cannot see, such as a file outside the root that their tests read; one that names no package is an error")
+	flags.StringVar(&opts.shard, "shard", "", "run only shard INDEX/COUNT (such as 2/4) of each module's packages, for a CI that splits the test step across jobs; "+
+		"needs --coverage-out, and the coverage step does not judge a shard: run --merge-coverage afterwards")
+	flags.StringVar(&opts.coverageOut, "coverage-out", "", "with --shard: the directory this shard leaves its coverage profile in")
+	flags.StringVar(&opts.mergeCoverage, "merge-coverage", "", "judge the coverage of the profiles every shard left in this directory "+
+		"(one directory, all shards of every module); the test step does not run, so select the coverage step: -t coverage")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return opts, ExitOK, false
@@ -95,6 +120,14 @@ func parseRun(args []string, stderr io.Writer) (opts runOptions, code int, ok bo
 		return opts, emit(stderr, ExitUsage, "go-qa run: --base needs --changed"), false
 	case len(opts.also) > 0 && !opts.changed:
 		return opts, emit(stderr, ExitUsage, "go-qa run: --also-packages needs --changed"), false
+	case opts.coverageOut != "" && opts.shard == "":
+		return opts, emit(stderr, ExitUsage, "go-qa run: --coverage-out needs --shard"), false
+	case opts.shard != "" && opts.coverageOut == "":
+		return opts, emit(stderr, ExitUsage, "go-qa run: --shard needs --coverage-out: a shard's coverage is judged after the merge, from its profile"), false
+	case opts.mergeCoverage != "" && (opts.shard != "" || opts.changed || len(opts.paths) > 0):
+		return opts, emit(stderr, ExitUsage, "go-qa run: --merge-coverage judges every shard's profile of the whole project; it cannot be combined with --shard, --changed or -p"), false
+	case opts.shard != "" && (opts.changed || len(opts.paths) > 0):
+		return opts, emit(stderr, ExitUsage, "go-qa run: --shard splits the whole project's packages; it cannot be combined with --changed or -p"), false
 	case opts.changed && len(opts.paths) > 0:
 		return opts, emit(stderr, ExitUsage, "go-qa run: --changed chooses the scope itself; it cannot be combined with -p"), false
 	}
@@ -130,6 +163,15 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 		}
 		scope = append(scope, rel)
 	}
+	shard, err := parseShard(opts.shard)
+	if err != nil {
+		return emit(stderr, ExitUsage, "go-qa: %v", err)
+	}
+	dirs, err := absDirs(opts.coverageOut, opts.mergeCoverage)
+	if err != nil {
+		return emit(stderr, ExitUsage, "go-qa: %v", err)
+	}
+	coverageOut, mergeCoverage := dirs[0], dirs[1]
 	var diff *changed.Plan
 	if opts.changed {
 		configRel, err := config.RootRelative(rootPath, configFile)
@@ -164,6 +206,10 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 		Fix:    !opts.noFix,
 		Today:  date.Today(),
 		Diff:   diff,
+
+		Shard:         shard,
+		CoverageOut:   coverageOut,
+		MergeCoverage: mergeCoverage,
 	}
 	for _, step := range steps {
 		ctx.Selected = append(ctx.Selected, step.Name)
@@ -180,6 +226,23 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 		return ExitFailure
 	}
 	return ExitOK
+}
+
+// absDirs makes the shard profile directories absolute, so each module's run, which starts in the
+// module's directory, finds the same one.
+func absDirs(dirs ...string) ([]string, error) {
+	out := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		if dir != "" {
+			abs, err := filepath.Abs(dir)
+			if err != nil {
+				return nil, fmt.Errorf("resolving %s: %w", dir, err)
+			}
+			dir = abs
+		}
+		out = append(out, dir)
+	}
+	return out, nil
 }
 
 // renderRunSummary renders the run summary table, the stop notice and, on failure, the DBF pointer.

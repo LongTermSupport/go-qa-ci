@@ -173,13 +173,23 @@ func (e Executor) runBuild() pipeline.Outcome {
 // runTest runs every module's tests as testPlanOf says: with the race detector, and answered from
 // Go's test cache where their inputs did not change.
 func (e Executor) runTest() pipeline.Outcome {
+	if e.Ctx.MergeCoverage != "" {
+		return pipeline.Skipped("--merge-coverage: the tests ran in the shards; this run only judges their coverage")
+	}
 	failed := false
 	err := e.eachModuleInScope(func(module, dir string) error {
 		plan, run := e.testPlanOf(module)
 		if !run {
 			return nil
 		}
-		output, passed, err := e.testModule(module, dir, plan)
+		var output string
+		var passed bool
+		var err error
+		if e.Ctx.Shard.Sharded() {
+			output, passed, err = e.testShard(module, dir, plan)
+		} else {
+			output, passed, err = e.testModule(module, dir, plan)
+		}
 		if err != nil {
 			return fmt.Errorf("test in %s: %w", displayModule(module), err)
 		}
@@ -193,6 +203,32 @@ func (e Executor) runTest() pipeline.Outcome {
 		return nil
 	})
 	return e.verdict(err, failed)
+}
+
+// testShard runs this shard's share of a module's packages, counting statements across the whole
+// module, and keeps the profile for the merge. A shard dealt no package keeps an empty profile, so
+// the merge still finds every shard.
+func (e Executor) testShard(module, dir string, plan runners.TestPlan) (output string, passed bool, err error) {
+	shard := e.Ctx.Shard
+	profile := filepath.Join(e.Ctx.CoverageOut, runners.ProfileFile(module, shard.Index, shard.Count))
+	packages, err := runners.ListPackages(context.Background(), dir)
+	if err != nil {
+		return "", false, fmt.Errorf("listing the packages: %w", err)
+	}
+	mine := runners.ShardOf(packages, shard.Index, shard.Count)
+	if _, err = fmt.Fprintf(e.Stderr, "go-qa: shard %d of %d: %d of %d packages in %s\n", shard.Index, shard.Count, len(mine), len(packages), displayModule(module)); err != nil {
+		return "", false, fmt.Errorf("writing the shard notice: %w", err)
+	}
+	if len(mine) == 0 {
+		return "", true, runners.WriteEmptyProfile(profile)
+	}
+	plan.Batches = []runners.Batch{{Packages: mine, Race: true}}
+	plan.ProfileOut = profile
+	output, passed, _, err = runners.TestAndMeasure(context.Background(), dir, nil, plan)
+	if err != nil {
+		return "", false, fmt.Errorf("running the tests and measuring coverage: %w", err)
+	}
+	return output, passed, nil
 }
 
 // testModule runs the tests of a module. When the run shares its test run with the coverage step,
@@ -218,6 +254,9 @@ func (e Executor) testModule(module, dir string, plan runners.TestPlan) (output 
 
 // runCoverage fails a module whose statement coverage is below the configured threshold.
 func (e Executor) runCoverage() pipeline.Outcome {
+	if e.Ctx.Shard.Sharded() {
+		return pipeline.Skipped("--shard: coverage is judged once, over the profiles of every shard, by --merge-coverage")
+	}
 	threshold := e.Ctx.Config.Coverage.FailUnderStatements
 	failed := false
 	err := e.eachModuleInScope(func(module, dir string) error {
@@ -248,6 +287,18 @@ func (e Executor) runCoverage() pipeline.Outcome {
 // was measured.
 func (e Executor) coverageProblem(module, dir string, threshold int, measured []string, plan runners.TestPlan) (string, error) {
 	cov, shared := e.Shared.take(module)
+	if e.Ctx.MergeCoverage != "" {
+		var found bool
+		var err error
+		cov, found, err = runners.MergedCoverage(context.Background(), dir, e.Ctx.MergeCoverage, module)
+		if err != nil {
+			return "", fmt.Errorf("merging the shard profiles: %w", err)
+		}
+		if !found {
+			return "", fmt.Errorf("%s holds no shard profile of %s", e.Ctx.MergeCoverage, displayModule(module))
+		}
+		shared = true
+	}
 	if !shared {
 		var err error
 		cov, err = runners.MeasureCoverage(context.Background(), dir, measured, plan)

@@ -108,23 +108,37 @@ func testAndMeasure(ctx context.Context, dir, scratch string, measured []string,
 	if err = mergeProfiles(scratch, profileName, profiles); err != nil {
 		return "", false, Coverage{}, err
 	}
-	profile := filepath.Join(scratch, profileName)
+	cov, err = measureProfile(ctx, dir, filepath.Join(scratch, profileName))
+	if err != nil {
+		return "", false, Coverage{}, err
+	}
+	if plan.ProfileOut != "" {
+		if err = copyProfile(filepath.Join(scratch, profileName), plan.ProfileOut); err != nil {
+			return "", false, Coverage{}, err
+		}
+	}
+	return combined.String(), true, cov, nil
+}
+
+// measureProfile reads the coverage a merged profile describes; dir is the module the profile's
+// file names resolve in.
+func measureProfile(ctx context.Context, dir, profile string) (Coverage, error) {
 	report, err := Capture(ctx, dir, goBinary, "tool", "cover", "-func="+profile)
 	if err != nil {
-		return "", false, Coverage{}, err
+		return Coverage{}, err
 	}
 	if report.Code != 0 {
-		return "", false, Coverage{}, fmt.Errorf("go tool cover exited %d: %s", report.Code, strings.TrimSpace(report.Stderr))
+		return Coverage{}, fmt.Errorf("go tool cover exited %d: %s", report.Code, strings.TrimSpace(report.Stderr))
 	}
-	cov, err = ParseCoverFunc(report.Stdout)
+	cov, err := ParseCoverFunc(report.Stdout)
 	if err != nil {
-		return "", false, Coverage{}, err
+		return Coverage{}, err
 	}
 	cov.Statements, err = profileStatements(profile)
 	if err != nil {
-		return "", false, Coverage{}, err
+		return Coverage{}, err
 	}
-	return combined.String(), true, cov, nil
+	return cov, nil
 }
 
 // mergeProfiles writes the profiles of every batch, named in the scratch directory, into one
