@@ -63,22 +63,12 @@ func (s *step) UnmarshalYAML(node *yaml.Node) error {
 // not.
 func Scan(root string, opts Options) ([]finding.Finding, error) {
 	repo := os.DirFS(root)
-	entries, err := fs.ReadDir(repo, workflowsDir)
+	files, err := workflowFiles(repo)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("reading %s: %w", workflowsDir, err)
+		return nil, err
 	}
-	var files []string
-	var findings []finding.Finding
-	for _, entry := range entries {
-		if ext := path.Ext(entry.Name()); !entry.IsDir() && (ext == ".yml" || ext == ".yaml") {
-			files = append(files, path.Join(workflowsDir, entry.Name()))
-		}
-	}
-	slices.Sort(files)
 	var repoFiles []string
+	var findings []finding.Finding
 	for _, file := range files {
 		data, err := fs.ReadFile(repo, file)
 		if err != nil {
@@ -88,24 +78,18 @@ func Scan(root string, opts Options) ([]finding.Finding, error) {
 		if err = yaml.Unmarshal(data, &w); err != nil {
 			return nil, fmt.Errorf("parsing %s: %w", file, err)
 		}
-		for _, j := range w.Jobs {
-			for _, s := range j.Steps {
-				patterns, judged := cacheKey(s)
-				if !judged {
-					continue
+		for _, s := range w.steps() {
+			patterns, judged := cacheKey(s)
+			if !judged {
+				continue
+			}
+			if repoFiles == nil {
+				if repoFiles, err = listFiles(repo); err != nil {
+					return nil, err
 				}
-				if repoFiles == nil {
-					if repoFiles, err = listFiles(repo); err != nil {
-						return nil, err
-					}
-				}
-				if !anyMatch(patterns, repoFiles) {
-					findings = append(findings, finding.Finding{
-						Rule: builtin.CISetupGoCache, Path: file, Line: s.Line,
-						Message: fmt.Sprintf("setup-go keys its cache on %s, which matches no file, so the module and build caches are never restored; "+
-							"set cache-dependency-path to the module's go.sum (%s)", quoted(patterns), advice(opts.Modules)),
-					})
-				}
+			}
+			if !anyMatch(patterns, repoFiles) {
+				findings = append(findings, unkeyed(file, s, patterns, opts))
 			}
 		}
 	}
@@ -116,6 +100,42 @@ func Scan(root string, opts Options) ([]finding.Finding, error) {
 		return a.Line - b.Line
 	})
 	return findings, nil
+}
+
+// workflowFiles lists the workflow files of the repository, sorted; none is not an error.
+func workflowFiles(repo fs.FS) ([]string, error) {
+	entries, err := fs.ReadDir(repo, workflowsDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("reading %s: %w", workflowsDir, err)
+	}
+	var files []string
+	for _, entry := range entries {
+		if ext := path.Ext(entry.Name()); !entry.IsDir() && (ext == ".yml" || ext == ".yaml") {
+			files = append(files, path.Join(workflowsDir, entry.Name()))
+		}
+	}
+	slices.Sort(files)
+	return files, nil
+}
+
+// steps is every step of every job.
+func (w workflow) steps() []step {
+	var all []step
+	for _, j := range w.Jobs {
+		all = append(all, j.Steps...)
+	}
+	return all
+}
+
+func unkeyed(file string, s step, patterns []string, opts Options) finding.Finding {
+	return finding.Finding{
+		Rule: builtin.CISetupGoCache, Path: file, Line: s.Line,
+		Message: fmt.Sprintf("setup-go keys its cache on %s, which matches no file, so the module and build caches are never restored; "+
+			"set cache-dependency-path to the module's go.sum (%s)", quoted(patterns), advice(opts.Modules)),
+	}
 }
 
 // cacheKey is the patterns setup-go hashes for a step that caches, and whether the step can be
