@@ -134,7 +134,7 @@ func (w workflow) steps() []step {
 func unkeyed(file string, s step, patterns []string, opts Options) finding.Finding {
 	return finding.Finding{
 		Rule: builtin.CISetupGoCache, Path: file, Line: s.Line,
-		Message: fmt.Sprintf("setup-go keys its cache on %s, which matches no file, so the module and build caches are never restored; "+
+		Message: fmt.Sprintf("setup-go keys its cache on %s, which matches no file, so it has nothing to hash and the module and build caches are not restored; "+
 			"set cache-dependency-path to the module's go.sum (%s)", quoted(patterns), advice(opts.Modules)),
 	}
 }
@@ -145,17 +145,49 @@ func cacheKey(s step) (patterns []string, judged bool) {
 	if !strings.HasPrefix(s.Uses, setupGoAction) {
 		return nil, false
 	}
-	if c, set := s.With["cache"]; set && strings.EqualFold(strings.TrimSpace(fmt.Sprint(c)), "false") {
-		return nil, false
+	if cachesByDefaultNever(s.Uses) {
+		if c, set := s.With["cache"]; !set || !strings.EqualFold(strings.TrimSpace(fmt.Sprint(c)), "true") {
+			return nil, false
+		}
+	}
+	if c, set := s.With["cache"]; set {
+		text := strings.TrimSpace(fmt.Sprint(c))
+		if strings.EqualFold(text, "false") || strings.Contains(text, "${{") {
+			return nil, false
+		}
 	}
 	patterns = []string{defaultCacheKey}
 	if value, set := s.With["cache-dependency-path"]; set {
-		patterns = strings.Fields(fmt.Sprint(value))
+		// actions/glob takes one pattern per line, a line starting with # being a comment; an empty
+		// input is unset.
+		if lines := patternLines(fmt.Sprint(value)); len(lines) > 0 {
+			patterns = lines
+		}
 	}
-	if slices.ContainsFunc(patterns, func(p string) bool { return strings.Contains(p, "${{") }) || len(patterns) == 0 {
+	if slices.ContainsFunc(patterns, func(p string) bool { return strings.Contains(p, "${{") }) {
 		return nil, false
 	}
 	return patterns, true
+}
+
+// cachesByDefaultNever reports a setup-go version that does not cache unless asked: before v4 the
+// cache input was off by default. A sha pin cannot be judged and is taken to cache.
+func cachesByDefaultNever(uses string) bool {
+	_, ref, _ := strings.Cut(uses, "@")
+	major, _, _ := strings.Cut(ref, ".")
+	return major == "v1" || major == "v2" || major == "v3"
+}
+
+// patternLines is the patterns of a cache-dependency-path value: one per line, blank lines and
+// comments dropped.
+func patternLines(value string) []string {
+	var lines []string
+	for line := range strings.SplitSeq(value, "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			lines = append(lines, line)
+		}
+	}
+	return lines
 }
 
 // listFiles is every file of the repository, slash-separated, but those under .git.
@@ -163,10 +195,13 @@ func listFiles(repo fs.FS) ([]string, error) {
 	var files []string
 	err := fs.WalkDir(repo, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
+			if d != nil && d.IsDir() {
+				return fs.SkipDir // a directory that cannot be read holds nothing the checkout would
+			}
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == ".git" {
+			if d.Name() == ".git" || d.Name() == "node_modules" {
 				return fs.SkipDir
 			}
 			return nil
@@ -220,7 +255,8 @@ func globSegments(pattern, file []string) bool {
 		}
 		pattern, file = pattern[1:], file[1:]
 	}
-	return len(file) == 0
+	// A pattern that names a directory matches the files below it.
+	return true
 }
 
 func quoted(patterns []string) string {

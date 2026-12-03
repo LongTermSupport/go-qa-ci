@@ -28,6 +28,13 @@ Name every module's `go.sum` (one per line, or a glob such as `**/go.sum`) when 
 several. Do not switch the cache off to pass: `cache: false` is not flagged, but it is the same
 cold start by choice. A key built from a `${{ }}` expression is not judged.
 
+## Limits
+
+The check reads the files of the working tree, not of the runner's checkout: a key that names a file
+a workflow step generates, or one under a `path:` given to `actions/checkout`, is judged against the
+repository and may be flagged wrongly. `actions/setup-go` before v4 caches only when `cache: true`.
+Only `.github/workflows/*.yml` and `*.yaml` are read, not composite actions.
+
 ## Suppression
 
 Not suppressible. Fix the key.

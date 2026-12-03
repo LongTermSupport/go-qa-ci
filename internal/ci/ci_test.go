@@ -54,14 +54,18 @@ func TestSetupGoCacheKeyNamingNoFileIsReported(t *testing.T) {
 
 func TestSetupGoCacheThatCanRestoreIsNotReported(t *testing.T) {
 	cases := map[string]string{
-		"a go.sum named":       setupGo + "          cache-dependency-path: sub/go.sum\n",
-		"a block with a glob":  setupGo + "          cache-dependency-path: |\n            sub/go.sum\n            */go.sum\n",
-		"a recursive glob":     setupGo + "          cache-dependency-path: \"**/go.sum\"\n",
-		"a ./ prefix":          setupGo + "          cache-dependency-path: ./sub/go.sum\n",
-		"the cache off":        setupGo + "          cache: false\n",
-		"the cache off string": setupGo + "          cache: \"false\"\n",
-		"an expression":        setupGo + "          cache-dependency-path: ${{ matrix.sum }}\n",
-		"another action":       "jobs:\n  go:\n    steps:\n      - uses: actions/cache@v4\n        with:\n          path: x\n",
+		"a go.sum named":                setupGo + "          cache-dependency-path: sub/go.sum\n",
+		"a block with a glob":           setupGo + "          cache-dependency-path: |\n            sub/go.sum\n            */go.sum\n",
+		"a recursive glob":              setupGo + "          cache-dependency-path: \"**/go.sum\"\n",
+		"a ./ prefix":                   setupGo + "          cache-dependency-path: ./sub/go.sum\n",
+		"the cache off":                 setupGo + "          cache: false\n",
+		"the cache off string":          setupGo + "          cache: \"false\"\n",
+		"an expression":                 setupGo + "          cache-dependency-path: ${{ matrix.sum }}\n",
+		"a version that does not cache": strings.Replace(setupGo, "setup-go@v5", "setup-go@v3", 1),
+		"a cache expression":            setupGo + "          cache: ${{ matrix.cache }}\n",
+		"a directory pattern":           setupGo + "          cache-dependency-path: sub\n",
+		"a comment line":                setupGo + "          cache-dependency-path: |\n            # keyed here\n            sub/go.sum\n",
+		"another action":                "jobs:\n  go:\n    steps:\n      - uses: actions/cache@v4\n        with:\n          path: x\n",
 	}
 	for name, workflow := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -101,5 +105,27 @@ func TestScanFailsOnAWorkflowItCannotParse(t *testing.T) {
 	root := repo(t, map[string]string{".github/workflows/bad.yml": "jobs: [unclosed\n"})
 	if _, err := ci.Scan(root, ci.Options{}); err == nil || !strings.Contains(err.Error(), "bad.yml") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestAnOldSetupGoThatIsAskedToCacheIsJudged(t *testing.T) {
+	old := strings.Replace(setupGo, "setup-go@v5", "setup-go@v3", 1) + "          cache: true\n"
+	root := repo(t, map[string]string{"sub/go.sum": "", ".github/workflows/ci.yml": old})
+	if got, err := ci.Scan(root, ci.Options{}); err != nil || len(got) != 1 {
+		t.Errorf("got %v, %v", got, err)
+	}
+}
+
+func TestAnEmptyKeyFallsBackToTheDefault(t *testing.T) {
+	root := repo(t, map[string]string{"sub/go.sum": "", ".github/workflows/ci.yml": setupGo + "          cache-dependency-path: \"\"\n"})
+	if got, err := ci.Scan(root, ci.Options{}); err != nil || len(got) != 1 {
+		t.Errorf("got %v, %v", got, err)
+	}
+}
+
+func TestAGoSumUnderNodeModulesIsNotAKey(t *testing.T) {
+	root := repo(t, map[string]string{"node_modules/x/go.sum": "", ".github/workflows/ci.yml": setupGo + "          cache-dependency-path: \"**/go.sum\"\n"})
+	if got, err := ci.Scan(root, ci.Options{}); err != nil || len(got) != 1 {
+		t.Errorf("got %v, %v", got, err)
 	}
 }
