@@ -44,6 +44,9 @@ type TestPlan struct {
 	Forced bool
 	// Report, when set, receives the slowest packages and tests once every batch has run.
 	Report io.Writer
+	// ProfileOut, when set, is where a measured run keeps its merged coverage profile, for a later
+	// step that merges the profiles of several runs (a sharded run).
+	ProfileOut string
 }
 
 // forcedFlags rerun every test, in random order. Either one alone already defeats the test cache.

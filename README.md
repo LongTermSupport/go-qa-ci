@@ -55,6 +55,25 @@ installed or found is an error, never a skipped check.
 Global flags: `--root DIR` (default: the directory of the active `go.work`, else of the enclosing
 `go.mod`) and `--config FILE` (default `qa/go-qa.toml`, relative to the root).
 
+### Sharding the tests across CI jobs
+
+A slow test step can be split over parallel jobs and its coverage judged once afterwards:
+
+```sh
+# in each of N parallel jobs (I from 1 to N), after the other steps have run elsewhere
+go-qa run -t test --shard I/N --coverage-out cover/
+# in a final job, with every shard's cover/ files downloaded into one directory
+go-qa run -t coverage --merge-coverage cover/
+```
+
+`--shard I/N` tests every `N`th package of the sorted `go list ./...` starting at the `I`th, under
+`-race`, and counts statements across the whole module so the profiles add up; it leaves
+`<module>.<I>of<N>.cover` in `--coverage-out`. The coverage step is skipped in a shard.
+`--merge-coverage DIR` skips the test step, merges the profiles of each module and judges
+`coverage.fail_under_statements` over the merge; a missing shard, or profiles that disagree on `N`,
+fail it. Packages are dealt by position, not by time, so a shard can be slower than another.
+`--shard` needs `-t test` and `--merge-coverage` needs `-t coverage`. A shard deletes its own old profile before it runs, so a failed shard leaves none. Both run on the whole project: neither combines with `--changed` or `-p`.
+
 ### Diff mode
 
 `go-qa run --changed [--base <ref>] [--also-packages <dir>,...]` is for fast local iteration. The
