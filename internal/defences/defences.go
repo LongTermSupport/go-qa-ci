@@ -107,6 +107,7 @@ var owners = []struct{ prefix, tool string }{
 	{"gqaci.suppression.", "suppression"},
 	{"gqaci.summary.", "summary"},
 	{"gqaci.docs.", "docs"},
+	{"gqaci.ci.", "ci"},
 	{"gqaci.rules.", "ast-grep"},
 }
 

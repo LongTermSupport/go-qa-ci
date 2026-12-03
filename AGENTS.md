@@ -2,6 +2,7 @@
 
 Active defences. Failures print these ids as listed, except for the code-prefixed golangci linters (gocritic, gosec, govet, revive, staticcheck): a failure prints linter::code (for example staticcheck::SA1019) while the list shows the linter name only. Each entry ends with the command that prints its full documentation. Exceptions only via the project record, with a justification.
 
+- `gqaci.ci.setup-go-cache` (builtin, error): no setup-go cache is keyed on a file that does not exist. Fix: Set `cache-dependency-path` on the step to the module's `go.sum`, for a module in `sub/`: Docs: `go-qa rule-doc gqaci.ci.setup-go-cache`
 - `gqaci.docs.dangling` (builtin, error): every listed identifier resolves to documentation. Fix: Add the page. For a project rule, create `<docs_dir>/<identifier>.md` (`docs/defences` by default) whose first line is `# <identifier>` and which has a `## How to fix correctly` section stating, specifically enough to act on, what to write instead. For a bundled page, correct the first line or add the section in `ruledocs/rules/`. Docs: `go-qa rule-doc gqaci.docs.dangling`
 - `gqaci.docs.orphan` (builtin, error): every project documentation page belongs to an identifier the project can see. Fix: Delete the page if its defence is gone. If the defence was renamed, rename the page to the identifier it now prints. If the defence should still run, restore it so that it is listed again. Docs: `go-qa rule-doc gqaci.docs.orphan`
 - `gqaci.record.budget` (builtin, error): the project record stays within its budgets. Fix: Remove exceptions by fixing the code they excuse, then prune them from the record. Do not raise a budget to make the gate pass: raising one is a decision for the owner, made in `qa/go-qa.toml` and signed through the ratchet. Docs: `go-qa rule-doc gqaci.record.budget`
@@ -50,7 +51,7 @@ Active defences. Failures print these ids as listed, except for the code-prefixe
 - `gqaci_test_clock` (analyzer, error): gqaci_test_clock forbids reading the wall clock in a test file. Fix: Inject the clock where the code under test reads it, and hand the test a fixed instant: Docs: `go-qa rule-doc gqaci_test_clock`
 - `gqaci_unconditional_skip` (analyzer, error): gqaci_unconditional_skip forbids a test that skips itself unconditionally. Fix: Fix the test or delete it. If it can only run in some environments, say which, in code: Docs: `go-qa rule-doc gqaci_unconditional_skip`
 
-Gate steps, in order (`go-qa tools`): fmt, record, suppression, summary, docs, ast-grep, golangci, analyzers, deadcode, vuln, mod, build, test, coverage.
+Gate steps, in order (`go-qa tools`): fmt, record, suppression, summary, docs, ci, ast-grep, golangci, analyzers, deadcode, vuln, mod, build, test, coverage.
 
 Project-record exceptions (prefer fixing the code; an exception names its hazard and scope):
 

@@ -49,6 +49,7 @@ func allSteps(cfg config.Config) []defences.Step {
 		{Name: "suppression", Phase: "detectors", Enabled: true},
 		{Name: "summary", Phase: "detectors", Enabled: true},
 		{Name: "docs", Phase: "detectors", Enabled: true},
+		{Name: "ci", Phase: "detectors", Enabled: true},
 		{Name: "ast-grep", Phase: "detectors", Enabled: true},
 		{Name: "golangci", Phase: "detectors", Enabled: true},
 		{Name: "analyzers", Phase: "detectors", Enabled: true},
@@ -172,7 +173,7 @@ func TestCollectSplitsTheStepsAndKeepsTheRecordWithItsBudget(t *testing.T) {
 	if len(listing.Runners) != 1 || listing.Runners[0].Name != "test" {
 		t.Errorf("runners = %+v", listing.Runners)
 	}
-	if len(listing.Stages) != 8 || listing.Stages[0].Name != "fmt" {
+	if len(listing.Stages) != 9 || listing.Stages[0].Name != "fmt" {
 		t.Errorf("stages = %+v", listing.Stages)
 	}
 	if len(listing.Record) != 0 || listing.Budget.MaxTotal != cfg.Record.MaxTotal || listing.Budget.Total != 0 {

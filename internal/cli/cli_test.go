@@ -63,6 +63,7 @@ record       detectors  enabled
 suppression  detectors  enabled
 summary      detectors  enabled
 docs         detectors  enabled
+ci           detectors  enabled
 ast-grep     detectors  enabled
 golangci     detectors  enabled
 analyzers    detectors  enabled
