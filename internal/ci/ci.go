@@ -5,6 +5,7 @@ package ci
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -124,8 +125,8 @@ func workflowFiles(repo fs.FS) ([]string, error) {
 // steps is every step of every job.
 func (w workflow) steps() []step {
 	var all []step
-	for _, j := range w.Jobs {
-		all = append(all, j.Steps...)
+	for _, name := range slices.Sorted(maps.Keys(w.Jobs)) {
+		all = append(all, w.Jobs[name].Steps...)
 	}
 	return all
 }
