@@ -49,6 +49,7 @@ func allSteps(cfg config.Config) []defences.Step {
 		{Name: "suppression", Phase: "detectors", Enabled: true},
 		{Name: "summary", Phase: "detectors", Enabled: true},
 		{Name: "docs", Phase: "detectors", Enabled: true},
+		{Name: "ci", Phase: "detectors", Enabled: true},
 		{Name: "ast-grep", Phase: "detectors", Enabled: true},
 		{Name: "golangci", Phase: "detectors", Enabled: true},
 		{Name: "analyzers", Phase: "detectors", Enabled: true},

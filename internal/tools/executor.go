@@ -51,6 +51,8 @@ func (e Executor) run(step pipeline.Step) pipeline.Outcome {
 		return e.runSummary()
 	case "docs":
 		return e.runDocs()
+	case "ci":
+		return e.runCI()
 	case "ast-grep":
 		return e.runAstGrep()
 	case "golangci":

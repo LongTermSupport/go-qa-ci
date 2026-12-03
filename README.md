@@ -31,6 +31,7 @@ fails as not implemented; neither counts as a pass. Within a phase the built-in 
 |           | `suppression`    | every route that silences a defence without a record entry (`gqaci.suppression.unrecorded`), and every golangci-lint exclusion rule (`gqaci.suppression.exclusion-rule`) |
 |           | `summary`        | agent summary freshness (`gqaci.summary.stale`)                                                                                                                                     |
 |           | `docs`           | every listed identifier resolves to documentation (`gqaci.docs.dangling`), every page documents a listed identifier (`gqaci.docs.orphan`)                                           |
+|           | `ci`             | the project's CI workflows: an `actions/setup-go` cache keyed on a file that does not exist restores nothing (`gqaci.ci.setup-go-cache`)                                           |
 |           | `ast-grep`       | syntactic rules: the project's `sgconfig.yml` rules, then the bundled `gqaci.ast.*` pack; every project rule has an id (`gqaci.rules.unnamed`) and a proof (`gqaci.rules.untested`) |
 |           | `golangci`       | golangci-lint over a strict bundled baseline; every finding prints its linter (and check code)                                                                                      |
 |           | `analyzers`      | `go/analysis` analyzers through `go vet -vettool`: the 9 bundled analyzers (docs/analyzers.md) and the project's own driver; every finding prints its analyzer name                 |
@@ -227,6 +228,7 @@ record = true
 suppression = true
 summary = true
 docs = true
+ci = true
 ast_grep = true
 golangci = true
 analyzers = true

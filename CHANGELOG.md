@@ -6,6 +6,14 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Added
 
+- **`gqaci.ci.setup-go-cache`, the new `ci` tool (`[tools] ci`, on by default).** It reads
+  `.github/workflows/*.yml` and fails any `actions/setup-go` step that caches (its default) on a key
+  that matches no file: `cache-dependency-path` naming nothing, or no `go.sum` at the root for the
+  default key, which is what a module in a subdirectory gets. setup-go then restores nothing and
+  every run downloads and rebuilds from cold. `cache: false` and a key holding a `${{ }}`
+  expression are not judged. A consumer with such a workflow now fails its gate; name the module's
+  `go.sum` in `cache-dependency-path`.
+
 - **Sharding the test step across CI jobs: `go-qa run -t test --shard I/N --coverage-out DIR`**
   runs shard `I` of `N` (from 1) of every module's packages: the sorted `go list ./...` dealt out in
   turn, so the shards are disjoint and together hold every package, whichever machine lists them.

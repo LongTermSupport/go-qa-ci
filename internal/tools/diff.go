@@ -84,7 +84,7 @@ func (e Executor) runNarrowed(step pipeline.Step) (outcome pipeline.Outcome, han
 			return pipeline.Skipped("no changed Go packages"), true
 		}
 		return pipeline.Outcome{}, false
-	case "record", "docs", "summary":
+	case "record", "docs", "summary", "ci":
 		return pipeline.Outcome{}, false
 	}
 	if s, found := e.stageNamed(step.Name); found && s.TakesFiles(true) {

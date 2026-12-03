@@ -135,6 +135,7 @@ type Tools struct {
 	Suppression bool `toml:"suppression"`
 	Summary     bool `toml:"summary"`
 	Docs        bool `toml:"docs"`
+	CI          bool `toml:"ci"`
 	AstGrep     bool `toml:"ast_grep"`
 	Golangci    bool `toml:"golangci"`
 	Analyzers   bool `toml:"analyzers"`
@@ -238,7 +239,7 @@ func Default() Config {
 		Modules:     []string{},
 		Summary:     Summary{FixHeadings: []string{"How to fix correctly"}},
 		Tools: Tools{
-			Fmt: true, Record: true, Suppression: true, Summary: true, Docs: true, AstGrep: true,
+			Fmt: true, Record: true, Suppression: true, Summary: true, Docs: true, CI: true, AstGrep: true,
 			Golangci: true, Analyzers: true, Deadcode: true, Vuln: true, Mod: true, Build: true, Test: true,
 			Coverage: true, Mutants: true,
 		},

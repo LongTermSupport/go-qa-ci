@@ -33,6 +33,7 @@ func Catalogue() []Tool {
 		{Name: "suppression", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Suppression }},
 		{Name: "summary", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Summary }},
 		{Name: "docs", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Docs }},
+		{Name: "ci", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.CI }},
 		{Name: "ast-grep", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.AstGrep }},
 		{Name: "golangci", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Golangci }},
 		{Name: "analyzers", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Analyzers }},
