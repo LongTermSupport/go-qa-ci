@@ -108,7 +108,16 @@ func TestWriteEmptyProfileMakesTheDirectory(t *testing.T) {
 	if err := runners.WriteEmptyProfile(path); err != nil {
 		t.Fatal(err)
 	}
-	if data, err := os.ReadFile(path); err != nil || !strings.HasPrefix(string(data), "mode:") {
+	dir, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := dir.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if data, err := dir.ReadFile("p.cover"); err != nil || !strings.HasPrefix(string(data), "mode:") {
 		t.Errorf("%q, %v", data, err)
 	}
 }

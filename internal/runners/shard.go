@@ -157,8 +157,11 @@ func shardProfiles(profileDir, module string) ([]string, error) {
 		if match == nil || match[1] != slug {
 			continue
 		}
-		index, _ := strconv.Atoi(match[2])
-		n, _ := strconv.Atoi(match[3])
+		index, indexErr := strconv.Atoi(match[2])
+		n, countErr := strconv.Atoi(match[3])
+		if indexErr != nil || countErr != nil || n < 1 {
+			return nil, fmt.Errorf("%s is not a shard profile name", entry.Name())
+		}
 		if count != 0 && n != count {
 			return nil, fmt.Errorf("the profiles of %s disagree on the shard count (%d and %d)", slug, count, n)
 		}
