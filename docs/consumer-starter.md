@@ -95,8 +95,8 @@ and `reusable-cross-build.yml` reads the event and the diff and decides:
 
 | Trigger (the `reason` the scope job prints) | What runs                                                                                                        |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `docs-only`                                 | nothing: the go-qa and cross-build jobs skip, so the required checks still report. Documentation is `docs-paths` |
-| `diff` (an ordinary push or pull request)   | `go-qa run --changed --base <base>`: the changed packages and the packages that import them; the cross build    |
+| `docs-only`                                 | only the repo-wide defences (record, suppression, summary, docs, ci: seconds); the cross build's steps skip. The jobs still run and pass, so each required check reports under its own name. Documentation is `docs-paths` |
+| `diff` (an ordinary push or pull request)   | `go-qa run --changed --base <base>`: the changed packages and the packages that import them; the cross build compiles that set for each platform (`go-qa run -t build --changed`) |
 | `judge-change`                              | the full suite: a change to a workflow, `qa/`, a golangci configuration, `go.mod`, `go.sum`, `tools.lock` (`judge-paths`), which a diff cannot bound |
 | `release-tag`                               | the full suite, on a pushed `vX.Y.Z` tag                                                                         |
 | `release-pr`                                | the full suite, on a pull request that cuts a release: its branch matches `release-branch-regex` or its title `release-title-regex` |
@@ -105,10 +105,12 @@ and `reusable-cross-build.yml` reads the event and the diff and decides:
 
 A push to the default branch is never a full run by itself (it is often the dev line): it is measured
 like any other push, and the full suite waits for the release pull request, the release tag, a manual
-run, a judge-change or the schedule. The base of a pull request is its target branch; of a push, what the branch was before it (a new branch
-is measured against the default branch). A base that cannot be found runs the full suite rather than
-guess. Job names do not change with the scope: a skipped job reports as skipped, which a required check
-accepts. Public safety is the exception: it scans every push, a documentation one included, because that
+run, a judge-change or the schedule. The base of a pull request is its target branch; of a push to any other branch, the merge base with the
+default branch, so a documentation commit cannot carry an earlier red code commit of the branch through;
+of a push to the default branch, what it was before the push. A base that cannot be found (a rewritten
+history) runs the full suite rather than guess, and so does a scope job that fails: the jobs run whatever
+the scope job did, so a required check is never left skipped. Job names do not change with the scope.
+A test that reads a documentation file belongs outside `docs-paths`. Public safety is the exception: it scans every push, a documentation one included, because that
 is where a leaked term would be published.
 
 Inputs of the reusable workflows:

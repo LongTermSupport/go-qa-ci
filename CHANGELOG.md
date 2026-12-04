@@ -13,7 +13,10 @@ Changes that alter what a consuming project sees. The version is the release tag
   `workflow_dispatch`, a schedule, or a judge-change (a workflow, `qa/`, golangci configuration,
   `go.mod`, `go.sum` or `tools.lock`: a diff cannot bound its effect). New inputs `scope`,
   `judge-paths`, `docs-paths`, `release-branch-regex` and `release-title-regex`; job names are unchanged. The decision is
-  `.github/scripts/ci-scope.sh`, run by `tests/ci` on every case.
+  `.github/scripts/ci-scope.sh`, run by `tests/ci` on every case. A branch push is measured from its
+  merge base with the default branch, a docs-only change still runs the repo-wide defences, the
+  cross build compiles the scoped set through `go-qa run -t build --changed`, and a failed scope
+  job runs the full suite.
 
 - **Reusable workflows for a consumer repository** (`.github/workflows/reusable-*.yml`, called with
   `workflow_call`): go-qa on amd64 and arm64, a `CGO_ENABLED=0` cross build for linux/amd64 and

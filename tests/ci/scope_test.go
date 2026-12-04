@@ -14,10 +14,26 @@ const (
 	scopeEnd   = "# ci-scope end"
 )
 
-var (
-	defaultJudge = ".github/workflows/*\n.github/actions/*\n.github/scripts/*\ngo.mod\n*/go.mod\ngo.sum\n*/go.sum\ngo.work\ngo.work.sum\ntools.lock\nqa/*\n.golangci*\n*/.golangci*\n"
-	defaultDocs  = "*.md\ndocs/*\nLICENSE*\nCHANGELOG*\n"
-)
+// scopeJudge and scopeDocs are the workflows' default patterns, read once by the scope test.
+var scopeJudge, scopeDocs string
+
+// workflowDefault is the default of an input of a reusable workflow; both workflows must agree.
+func workflowDefault(t *testing.T, input string) string {
+	t.Helper()
+	var value string
+	for i, name := range []string{"reusable-go-qa.yml", "reusable-cross-build.yml"} {
+		spec, ok := readReusable(t, name).On.WorkflowCall.Inputs[input].(map[string]any)
+		if !ok {
+			t.Fatalf("%s has no input %s", name, input)
+		}
+		got, _ := spec["default"].(string)
+		if i > 0 && got != value {
+			t.Fatalf("the workflows disagree on the default of %s", input)
+		}
+		value = got
+	}
+	return value
+}
 
 func readRepoFile(t *testing.T, elems ...string) string {
 	t.Helper()
@@ -78,8 +94,9 @@ func TestTheInlinedScopeBlocksAreTheScript(t *testing.T) {
 type scopeCase struct {
 	name    string
 	env     map[string]string
+	earlier map[string]string // files changed by an earlier commit of the branch ($MIDDLE is its sha)
 	changed map[string]string // files changed on the branch
-	want    string            // mode/reason
+	want    string            // mode/reason, or "failed" when the script must refuse to decide
 	base    string            // expected base, "" when none is reported
 }
 
@@ -147,6 +164,15 @@ func runScope(t *testing.T, c scopeCase) (string, string) {
 	git(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
 	before := git(t, dir, "rev-parse", "HEAD")
 	git(t, dir, "checkout", "-q", "-b", "work")
+	middle := before
+	if len(c.earlier) > 0 {
+		for name, content := range c.earlier {
+			writeIn(t, dir, name, content)
+		}
+		git(t, dir, "add", "-A")
+		git(t, dir, "commit", "-q", "-m", "earlier")
+		middle = git(t, dir, "rev-parse", "HEAD")
+	}
 	for name, content := range c.changed {
 		writeIn(t, dir, name, content)
 	}
@@ -163,12 +189,15 @@ func runScope(t *testing.T, c scopeCase) (string, string) {
 	cmd.Dir = dir
 	env := []string{
 		"PATH=" + os.Getenv("PATH"), "GITHUB_OUTPUT=" + outFile, "DEFAULT_BRANCH=main",
-		"JUDGE_PATHS=" + defaultJudge, "DOCS_PATHS=" + defaultDocs, `RELEASE_BRANCH_REGEX=^release([/-].*)?$`, `RELEASE_TITLE_REGEX=^Release v?[0-9]+\.[0-9]+\.[0-9]+`,
+		"JUDGE_PATHS=" + scopeJudge, "DOCS_PATHS=" + scopeDocs, `RELEASE_BRANCH_REGEX=^release([/-].*)?$`, `RELEASE_TITLE_REGEX=^Release v?[0-9]+\.[0-9]+\.[0-9]+`,
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
 	}
 	for k, v := range c.env {
-		if v == "$BEFORE" {
+		switch v {
+		case "$BEFORE":
 			v = before
+		case "$MIDDLE":
+			v = middle
 		}
 		env = append(env, k+"="+v)
 	}
@@ -176,6 +205,9 @@ func runScope(t *testing.T, c scopeCase) (string, string) {
 	var errOut bytes.Buffer
 	cmd.Stderr = &errOut
 	if err = cmd.Run(); err != nil {
+		if c.want == "failed" {
+			return "failed", ""
+		}
 		t.Fatalf("%s: %v: %s", c.name, err, errOut.String())
 	}
 	data := readIn(t, outDir, "output")
@@ -188,6 +220,7 @@ func runScope(t *testing.T, c scopeCase) (string, string) {
 }
 
 func TestScopeDecidesHowMuchQAAChangeOwes(t *testing.T) {
+	scopeJudge, scopeDocs = workflowDefault(t, "judge-paths"), workflowDefault(t, "docs-paths")
 	pr := map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "feature"}
 	cases := []scopeCase{
 		{name: "manual run", env: map[string]string{"GITHUB_EVENT_NAME": "workflow_dispatch"}, want: "full/manual"},
@@ -214,6 +247,29 @@ func TestScopeDecidesHowMuchQAAChangeOwes(t *testing.T) {
 		{
 			name: "a push to the default branch is not a full run", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "BEFORE": "$BEFORE"},
 			changed: map[string]string{"pkg/a.go": "package pkg\n"}, want: "diff/diff",
+		},
+		{
+			name: "a push whose before is not in the clone", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "BEFORE": strings.Repeat("a", 40)},
+			changed: map[string]string{"pkg/a.go": "package pkg\n"}, want: "full/no-base",
+		},
+		{name: "code under docs is code", env: pr, changed: map[string]string{"docs/examples/x.go": "package x\n"}, want: "diff/diff", base: "origin/main"},
+		{name: "code under a changelog-like name is code", env: pr, changed: map[string]string{"CHANGELOG-gen/main.go": "package main\n"}, want: "diff/diff", base: "origin/main"},
+		{name: "a licence is documentation", env: pr, changed: map[string]string{"LICENSE": "x\n", "docs/a/b.md": "y\n"}, want: "docs-only/docs-only", base: "origin/main"},
+		{name: "a nested module's qa configuration changes", env: pr, changed: map[string]string{"sub/qa/go-qa.toml": "x\n"}, want: "full/judge-change", base: "origin/main"},
+		{name: "a nested module's tool lock changes", env: pr, changed: map[string]string{"sub/tools.lock": "x\n"}, want: "full/judge-change", base: "origin/main"},
+		{
+			name: "pathspec magic in a pattern is refused", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "f", "DOCS_PATHS": ":(glob)docs/**"},
+			changed: map[string]string{"pkg/a.go": "package pkg\n"}, want: "failed",
+		},
+		{
+			name:    "a docs push cannot carry an earlier code commit of the branch through",
+			env:     map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/work", "BEFORE": "$MIDDLE"},
+			earlier: map[string]string{"pkg/a.go": "package pkg\n"}, changed: map[string]string{"docs/a.md": "x\n"}, want: "diff/diff", base: "origin/main",
+		},
+		{
+			name:    "on the default branch a push is measured against what it was",
+			env:     map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "BEFORE": "$MIDDLE"},
+			earlier: map[string]string{"pkg/a.go": "package pkg\n"}, changed: map[string]string{"docs/a.md": "x\n"}, want: "docs-only/docs-only",
 		},
 		{name: "docs only", env: pr, changed: map[string]string{"README.md": "y\n", "docs/guide/a.md": "z\n"}, want: "docs-only/docs-only", base: "origin/main"},
 		{name: "no change at all", env: pr, want: "docs-only/no-change", base: "origin/main"},
