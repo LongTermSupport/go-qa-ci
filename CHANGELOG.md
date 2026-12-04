@@ -6,6 +6,13 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Added
 
+- **go-qa runs on linux/arm64.** `tools.lock` pins a sha256 for the linux/arm64 archive of every
+  release tool (golangci-lint, ast-grep, gitleaks, actionlint) in `[checksums.linux_arm64]`, beside
+  the linux/amd64 ones in `[checksums]`, and `go-qa install-tools` and `go-qa run` fetch the archive
+  of the machine's architecture and verify it against that pin. A platform with no pin is still
+  refused, naming the section to add. Before this, a run on an arm64 runner or container failed at
+  the first release tool (fedora-desktop issue 426).
+
 - **`gqaci.ci.setup-go-cache`, the new `ci` tool (`[tools] ci`, on by default).** It reads
   `.github/workflows/*.yml` and fails any `actions/setup-go` step that caches (its default) on a key
   that matches no file: `cache-dependency-path` naming nothing, or no `go.sum` at the root for the

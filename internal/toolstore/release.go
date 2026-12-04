@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"strings"
 )
 
 const (
@@ -19,41 +20,56 @@ const (
 	ownerExecute = 0o100
 )
 
-// ReleasePlatform is the only platform tools.lock pins release archives for.
-const ReleasePlatform = "linux/amd64"
+// ReleasePlatforms are the platforms tools.lock pins release archives for.
+var ReleasePlatforms = []string{"linux/amd64", "linux/arm64"}
 
-// release says where a [release] tool's linux/amd64 archive is and which member is the binary.
+// arch is the GOARCH half of a release platform ("linux/arm64" is "arm64").
+func arch(platform string) string {
+	_, a, _ := strings.Cut(platform, "/")
+	return a
+}
+
+// pick chooses a publisher's spelling of an architecture.
+func pick(goarch, amd64, arm64 string) string {
+	if goarch == "arm64" {
+		return arm64
+	}
+	return amd64
+}
+
+// release says where a [release] tool's archive is for a GOARCH of linux and which member is the
+// binary.
 type release struct {
-	url    func(version string) string
-	member func(version string) string
+	url    func(version, goarch string) string
+	member func(version, goarch string) string
 	zipped bool
 }
 
-func constant(s string) func(string) string { return func(string) string { return s } }
+func constant(s string) func(string, string) string { return func(string, string) string { return s } }
 
 var releases = map[string]release{
 	"golangci-lint": {
-		url: func(v string) string {
-			return "https://github.com/golangci/golangci-lint/releases/download/v" + v + "/golangci-lint-" + v + "-linux-amd64.tar.gz"
+		url: func(v, a string) string {
+			return "https://github.com/golangci/golangci-lint/releases/download/v" + v + "/golangci-lint-" + v + "-linux-" + a + ".tar.gz"
 		},
-		member: func(v string) string { return "golangci-lint-" + v + "-linux-amd64/golangci-lint" },
+		member: func(v, a string) string { return "golangci-lint-" + v + "-linux-" + a + "/golangci-lint" },
 	},
 	"ast-grep": {
-		url: func(v string) string {
-			return "https://github.com/ast-grep/ast-grep/releases/download/" + v + "/app-x86_64-unknown-linux-gnu.zip"
+		url: func(v, a string) string {
+			return "https://github.com/ast-grep/ast-grep/releases/download/" + v + "/app-" + pick(a, "x86_64", "aarch64") + "-unknown-linux-gnu.zip"
 		},
 		zipped: true,
 		member: constant("ast-grep"),
 	},
 	"gitleaks": {
-		url: func(v string) string {
-			return "https://github.com/gitleaks/gitleaks/releases/download/v" + v + "/gitleaks_" + v + "_linux_x64.tar.gz"
+		url: func(v, a string) string {
+			return "https://github.com/gitleaks/gitleaks/releases/download/v" + v + "/gitleaks_" + v + "_linux_" + pick(a, "x64", "arm64") + ".tar.gz"
 		},
 		member: constant("gitleaks"),
 	},
 	"actionlint": {
-		url: func(v string) string {
-			return "https://github.com/rhysd/actionlint/releases/download/v" + v + "/actionlint_" + v + "_linux_amd64.tar.gz"
+		url: func(v, a string) string {
+			return "https://github.com/rhysd/actionlint/releases/download/v" + v + "/actionlint_" + v + "_linux_" + a + ".tar.gz"
 		},
 		member: constant("actionlint"),
 	},

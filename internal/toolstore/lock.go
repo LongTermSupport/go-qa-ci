@@ -20,7 +20,7 @@ type Kind int
 const (
 	// KindGo is built from source with `go install <package>@<version>`.
 	KindGo Kind = iota
-	// KindRelease is the publisher's linux/amd64 release archive, verified against SHA256.
+	// KindRelease is the publisher's release archive for the platform, verified against its pinned sha256.
 	KindRelease
 )
 
@@ -30,9 +30,29 @@ type Tool struct {
 	Version string
 	// Package is the Go package of a KindGo tool.
 	Package string
-	// SHA256 is the pinned checksum of a KindRelease tool's archive; empty when the lock has none.
-	SHA256 string
-	Kind   Kind
+	// Sums are the pinned checksums of a KindRelease tool's archive by platform ("linux/amd64");
+	// none for a platform the lock does not pin.
+	Sums map[string]string
+	Kind Kind
+}
+
+// Sum is the pinned checksum of the tool's archive for a platform; empty when the lock has none.
+func (t Tool) Sum(platform string) string { return t.Sums[platform] }
+
+// checksumSections are the tools.lock sections holding checksums, by the platform they pin.
+var checksumSections = map[string]string{
+	"checksums":             "linux/amd64",
+	"checksums.linux_arm64": "linux/arm64",
+}
+
+// checksumSection is the section that pins a platform's checksums.
+func checksumSection(platform string) string {
+	for section, p := range checksumSections {
+		if p == platform {
+			return "[" + section + "]"
+		}
+	}
+	return "[checksums]"
 }
 
 // Lock is the parsed tools.lock.
@@ -43,7 +63,7 @@ type Lock struct {
 // ParseLock reads the text of tools.lock.
 func ParseLock(text string) (Lock, error) {
 	lock := Lock{tools: map[string]Tool{}}
-	sums := map[string]string{}
+	sums := map[string]map[string]string{}
 	section := ""
 	scanner := bufio.NewScanner(strings.NewReader(text))
 	for scanner.Scan() {
@@ -53,7 +73,7 @@ func ParseLock(text string) (Lock, error) {
 		}
 		if strings.HasPrefix(line, "[") {
 			section = strings.Trim(line, "[]")
-			if !slices.Contains([]string{"go", "release", "checksums"}, section) {
+			if _, isSum := checksumSections[section]; section != "go" && section != "release" && !isSum {
 				return Lock{}, fmt.Errorf("tools.lock: unknown section [%s]", section)
 			}
 			continue
@@ -73,19 +93,28 @@ func ParseLock(text string) (Lock, error) {
 		case "release":
 			lock.tools[name] = Tool{Name: name, Kind: KindRelease, Version: value}
 		default:
-			sums[name] = value
+			platform := checksumSections[section]
+			if sums[platform] == nil {
+				sums[platform] = map[string]string{}
+			}
+			sums[platform][name] = value
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return Lock{}, fmt.Errorf("reading tools.lock: %w", err)
 	}
-	for name, sum := range sums {
-		tool, found := lock.tools[name]
-		if !found || tool.Kind != KindRelease {
-			return Lock{}, fmt.Errorf("tools.lock: [checksums] pins %s, which is not in [release]", name)
+	for platform, byName := range sums {
+		for name, sum := range byName {
+			tool, found := lock.tools[name]
+			if !found || tool.Kind != KindRelease {
+				return Lock{}, fmt.Errorf("tools.lock: %s pins %s, which is not in [release]", checksumSection(platform), name)
+			}
+			if tool.Sums == nil {
+				tool.Sums = map[string]string{}
+			}
+			tool.Sums[platform] = sum
+			lock.tools[name] = tool
 		}
-		tool.SHA256 = sum
-		lock.tools[name] = tool
 	}
 	return lock, nil
 }

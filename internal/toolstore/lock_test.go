@@ -9,7 +9,7 @@ import (
 )
 
 func TestParseLockReadsEverySection(t *testing.T) {
-	lock, err := toolstore.ParseLock("# c\n[go]\nfoo = \"example.com/x/cmd/foo@v1.2.3\"\n[release]\nbar = \"4.5.6\"\n[checksums]\nbar = \"abc\"\n")
+	lock, err := toolstore.ParseLock("# c\n[go]\nfoo = \"example.com/x/cmd/foo@v1.2.3\"\n[release]\nbar = \"4.5.6\"\n[checksums]\nbar = \"abc\"\n[checksums.linux_arm64]\nbar = \"def\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,7 +18,7 @@ func TestParseLockReadsEverySection(t *testing.T) {
 		t.Fatalf("foo: %+v, %v", foo, err)
 	}
 	bar, err := lock.Tool("bar")
-	if err != nil || bar.Kind != toolstore.KindRelease || bar.Version != "4.5.6" || bar.SHA256 != "abc" {
+	if err != nil || bar.Kind != toolstore.KindRelease || bar.Version != "4.5.6" || bar.Sum("linux/amd64") != "abc" || bar.Sum("linux/arm64") != "def" || bar.Sum("linux/riscv64") != "" {
 		t.Fatalf("bar: %+v, %v", bar, err)
 	}
 	if got := strings.Join(lock.Names(), ","); got != "bar,foo" {
@@ -33,6 +33,7 @@ func TestParseLockRejectsWhatItCannotRead(t *testing.T) {
 		"malformed line":  "[go]\nnot a pin\n",
 		"go without @":    "[go]\nfoo = \"example.com/foo\"\n",
 		"orphan checksum": "[release]\na = \"1\"\n[checksums]\nb = \"abc\"\n",
+		"orphan arm sum":  "[release]\na = \"1\"\n[checksums.linux_arm64]\nb = \"abc\"\n",
 		"go checksum":     "[go]\nfoo = \"example.com/foo@v1\"\n[checksums]\nfoo = \"abc\"\n",
 	} {
 		if _, err := toolstore.ParseLock(text); err == nil {
@@ -59,5 +60,23 @@ func TestTheEmbeddedLockPinsEveryExternalTool(t *testing.T) {
 	want := "actionlint,ast-grep,deadcode,gitleaks,golangci-lint,govulncheck,gremlins"
 	if got := strings.Join(lock.Names(), ","); got != want {
 		t.Errorf("embedded lock pins %s, want %s", got, want)
+	}
+}
+
+func TestTheEmbeddedLockPinsEveryReleaseToolForEveryPlatform(t *testing.T) {
+	lock, err := toolstore.ParseLock(goqaci.ToolsLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range lock.Names() {
+		tool, err := lock.Tool(name)
+		if err != nil || tool.Kind != toolstore.KindRelease {
+			continue
+		}
+		for _, platform := range toolstore.ReleasePlatforms {
+			if tool.Sum(platform) == "" {
+				t.Errorf("%s has no pinned sha256 for %s", name, platform)
+			}
+		}
 	}
 }
