@@ -507,8 +507,10 @@ func TestOnePlatformNeverResolvesAnotherPlatformsInstall(t *testing.T) {
 	}
 	dir := t.TempDir()
 	newStore := func(platform string) *toolstore.Store {
-		return &toolstore.Store{Dir: dir, Lock: lock, Platform: platform, Log: io.Discard,
-			Download: func(_ context.Context, _ string, w io.Writer) error { _, err := w.Write(archive); return err }}
+		return &toolstore.Store{
+			Dir: dir, Lock: lock, Platform: platform, Log: io.Discard,
+			Download: func(_ context.Context, _ string, w io.Writer) error { _, err := w.Write(archive); return err },
+		}
 	}
 	if err = newStore("linux/arm64").Install(t.Context(), "golangci-lint"); err != nil {
 		t.Fatal(err)
