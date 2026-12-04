@@ -26,7 +26,10 @@ func workflowDefault(t *testing.T, input string) string {
 		if !ok {
 			t.Fatalf("%s has no input %s", name, input)
 		}
-		got, _ := spec["default"].(string)
+		got, isText := spec["default"].(string)
+		if !isText {
+			t.Fatalf("%s: the input %s has no text default", name, input)
+		}
 		if i > 0 && got != value {
 			t.Fatalf("the workflows disagree on the default of %s", input)
 		}
