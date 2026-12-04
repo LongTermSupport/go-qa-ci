@@ -308,3 +308,24 @@ func TestRunHelpDocumentsDiffMode(t *testing.T) {
 		}
 	}
 }
+
+// A relative --root is how the README runs a nested module (`go -C qa tool go-qa --root .. run
+// --changed`): go list reports absolute directories, so the root must be absolute before any
+// comparison with them (issue 28).
+func TestRunChangedWorksWithARelativeRoot(t *testing.T) {
+	t.Setenv("CI", "")
+	dir := gitModule(t)
+	writeIn(t, dir, "leaf/leaf.go", "package leaf\n\nfunc Leaf() int { return 2 }\n")
+	t.Chdir(filepath.Join(dir, "other"))
+	rec := &recorder{}
+	code, out, errOut := runWith(rec, "--root", "..", "run", "--changed")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if !strings.Contains(out, "scope: 1 changed file; packages: ./leaf, ./mid") {
+		t.Errorf("summary:\n%s", out)
+	}
+	if !filepath.IsAbs(rec.ctx.Root) {
+		t.Errorf("the executor got the relative root %q", rec.ctx.Root)
+	}
+}
