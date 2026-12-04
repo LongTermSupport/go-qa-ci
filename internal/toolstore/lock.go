@@ -83,40 +83,57 @@ func ParseLock(text string) (Lock, error) {
 		if !ok || section == "" || name == "" || value == "" {
 			return Lock{}, fmt.Errorf("tools.lock: malformed line %q", line)
 		}
-		switch section {
-		case "go":
-			pkg, version, found := strings.Cut(value, "@")
-			if !found {
-				return Lock{}, fmt.Errorf("tools.lock: %s = %q is not package@version", name, value)
-			}
-			lock.tools[name] = Tool{Name: name, Kind: KindGo, Version: version, Package: pkg}
-		case "release":
-			lock.tools[name] = Tool{Name: name, Kind: KindRelease, Version: value}
-		default:
-			platform := checksumSections[section]
-			if sums[platform] == nil {
-				sums[platform] = map[string]string{}
-			}
-			sums[platform][name] = value
+		if err := lock.add(sums, section, name, value); err != nil {
+			return Lock{}, err
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return Lock{}, fmt.Errorf("reading tools.lock: %w", err)
 	}
+	if err := lock.attachSums(sums); err != nil {
+		return Lock{}, err
+	}
+	return lock, nil
+}
+
+// add records one `name = "value"` line of a section: a tool, or a checksum held in sums by
+// platform until every tool is known.
+func (l Lock) add(sums map[string]map[string]string, section, name, value string) error {
+	switch section {
+	case "go":
+		pkg, version, found := strings.Cut(value, "@")
+		if !found {
+			return fmt.Errorf("tools.lock: %s = %q is not package@version", name, value)
+		}
+		l.tools[name] = Tool{Name: name, Kind: KindGo, Version: version, Package: pkg}
+	case "release":
+		l.tools[name] = Tool{Name: name, Kind: KindRelease, Version: value}
+	default:
+		platform := checksumSections[section]
+		if sums[platform] == nil {
+			sums[platform] = map[string]string{}
+		}
+		sums[platform][name] = value
+	}
+	return nil
+}
+
+// attachSums gives each [release] tool its pinned checksums; a checksum for anything else is an error.
+func (l Lock) attachSums(sums map[string]map[string]string) error {
 	for platform, byName := range sums {
 		for name, sum := range byName {
-			tool, found := lock.tools[name]
+			tool, found := l.tools[name]
 			if !found || tool.Kind != KindRelease {
-				return Lock{}, fmt.Errorf("tools.lock: %s pins %s, which is not in [release]", checksumSection(platform), name)
+				return fmt.Errorf("tools.lock: %s pins %s, which is not in [release]", checksumSection(platform), name)
 			}
 			if tool.Sums == nil {
 				tool.Sums = map[string]string{}
 			}
 			tool.Sums[platform] = sum
-			lock.tools[name] = tool
+			l.tools[name] = tool
 		}
 	}
-	return lock, nil
+	return nil
 }
 
 // Names are the pinned tools, sorted.

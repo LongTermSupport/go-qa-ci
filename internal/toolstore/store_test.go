@@ -486,7 +486,10 @@ func TestInstallOnArm64RefusesAToolWithOnlyAnAmd64PinBeforeDownloading(t *testin
 	downloaded := false
 	store := &toolstore.Store{
 		Dir: t.TempDir(), Lock: lock, Platform: "linux/arm64", Log: io.Discard,
-		Download: func(context.Context, string, io.Writer) error { downloaded = true; return nil },
+		Download: func(context.Context, string, io.Writer) error {
+			downloaded = true
+			return nil
+		},
 	}
 	err = store.Install(t.Context(), "golangci-lint")
 	if err == nil || !strings.Contains(err.Error(), "[checksums.linux_arm64]") || downloaded {
