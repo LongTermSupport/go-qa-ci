@@ -26,6 +26,10 @@ on:
         description: Pass only when the command fails (proves the gate on a planted defect).
         type: boolean
         default: false
+      expected-message:
+        description: With expect-failure, the text the planted failure must print; another failure does not count.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -52,12 +56,26 @@ jobs:
       - name: go-qa
         id: gate
         continue-on-error: ${{ inputs.expect-failure }}
+        shell: bash
         working-directory: ${{ inputs.module-dir }}
         env:
           COMMAND: ${{ inputs.command }}
-        run: bash -c "$COMMAND"
-      - name: The planted defect must have been caught
-        if: ${{ inputs.expect-failure && steps.gate.outcome != 'failure' }}
+        run: bash -c "$COMMAND" 2>&1 | tee "${RUNNER_TEMP}/gate.log"
+      - name: The planted defect must have been caught, for the planted reason
+        if: ${{ inputs.expect-failure }}
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+          EXPECTED: ${{ inputs.expected-message }}
         run: |
-          echo "::error::go-qa passed although a defect was planted: the gate did not catch it"
-          exit 1
+          if [[ "${OUTCOME}" != "failure" ]]; then
+            echo "::error::go-qa passed although a defect was planted: the gate did not catch it"
+            exit 1
+          fi
+          if [[ -z "${EXPECTED}" ]]; then
+            echo "::error::expect-failure needs expected-message: the text the planted failure prints"
+            exit 1
+          fi
+          if ! grep -qF -- "${EXPECTED}" "${RUNNER_TEMP}/gate.log"; then
+            echo "::error::go-qa failed, but not for the planted reason (expected: ${EXPECTED})"
+            exit 1
+          fi

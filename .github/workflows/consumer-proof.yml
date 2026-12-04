@@ -51,6 +51,7 @@ jobs:
       module-dir: tests/fixtures/consumer/planted-test
       runners: '["ubuntu-24.04"]'
       expect-failure: true
+      expected-message: "FAIL: TestHello"
 
   cross-build-clean:
     name: cross build, clean consumer
@@ -66,6 +67,7 @@ jobs:
       module-dir: tests/fixtures/consumer/planted-cgo
       commands: ./cmd/hello
       expect-failure: true
+      expected-message: "undefined: greet.One"
 
   public-safety-clean:
     name: public safety, with the denylist
@@ -81,6 +83,7 @@ jobs:
     with:
       go-qa-ci-ref: ${{ github.event.pull_request.head.sha || github.sha }}
       expect-failure: true
+      expected-message: "repository secret PRIVATE_TERMS is not set"
 
   release-key:
     name: a throwaway release key
@@ -125,6 +128,7 @@ jobs:
       tag: nightly
       publish: false
       expect-failure: true
+      expected-message: "is not vX.Y.Z"
     secrets:
       RELEASE_SIGNING_KEY: ${{ needs.release-key.outputs.key }}
 
@@ -139,3 +143,4 @@ jobs:
       tag: v0.0.1
       publish: false
       expect-failure: true
+      expected-message: "RELEASE_SIGNING_KEY is not set"

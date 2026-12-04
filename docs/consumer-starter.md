@@ -101,8 +101,13 @@ Inputs of the reusable workflows:
 |                | `tag`            | the pushed tag                    | `vX.Y.Z`                                                                   |
 |                | `publish`        | `true`                            | `false` builds, signs and verifies without a release (a dry run)           |
 
-`expect-failure` exists on every reusable workflow and is for proving a gate on a planted defect
-(`.github/workflows/consumer-proof.yml` does); a consumer does not set it.
+The arm64 job needs a runner labelled `ubuntu-24.04-arm`. GitHub provides it free to public
+repositories; a private repository without such a runner would queue that job forever, so it passes
+`runners: '["ubuntu-24.04"]'` until it has one.
+
+`expect-failure` (with `expected-message`) exists on every reusable workflow and is for proving a
+gate on a planted defect (`.github/workflows/consumer-proof.yml` does): the job passes only when the
+gate fails and prints that message. A consumer does not set it.
 
 ## 4. The release caller (`.github/workflows/release.yml`)
 
@@ -140,7 +145,13 @@ Two repository secrets, and nothing else in the settings:
   shows the format). It never enters the repository or a log. A run with no such secret **fails**, a
   pull request from a fork included: a scan that could not run does not read as one that passed.
 - `RELEASE_SIGNING_KEY`: an unencrypted OpenSSH private key. A release with no key fails: a release
-  is signed or it is not made.
+  is signed or it is not made. A release also fails when its tag does not point at the commit being
+  built, so it runs on the pushed tag, not on a branch with a `tag` input.
+
+Pull requests from forks, and Dependabot's, receive no repository secrets, so `PRIVATE_TERMS` is
+empty there and the public-safety job fails by design. Add the secret under Dependabot's secrets
+too if it should pass for those; a fork's pull request is read by a maintainer and re-run once its
+branch is pushed to the repository.
 
 ## What this does not include
 

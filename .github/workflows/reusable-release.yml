@@ -41,6 +41,10 @@ on:
         description: Pass only when the release step fails (proves the gate on a planted defect).
         type: boolean
         default: false
+      expected-message:
+        description: With expect-failure, the text the planted failure must print; another failure does not count.
+        type: string
+        default: ""
     secrets:
       RELEASE_SIGNING_KEY:
         description: An unencrypted OpenSSH private key that signs sha256sums.txt.
@@ -66,6 +70,7 @@ jobs:
       - name: Build, sign and publish
         id: gate
         continue-on-error: ${{ inputs.expect-failure }}
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           MODULE_DIR: ${{ inputs.module-dir }}
@@ -77,6 +82,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           set -euo pipefail
+          {
           tag="${INPUT_TAG:-${REF_NAME}}"
           if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::the release tag '${tag}' is not vX.Y.Z"
@@ -84,6 +90,12 @@ jobs:
           fi
           if [[ "${PUBLISH}" == "true" ]] && ! git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
             echo "::error::the tag ${tag} does not exist in this repository"
+            exit 1
+          fi
+          # What is built is what the tag names: a release made from another commit would carry a
+          # valid signature over binaries nobody tagged.
+          if [[ "${PUBLISH}" == "true" && "$(git rev-parse "refs/tags/${tag}^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::the tag ${tag} does not point at the commit being built; run this workflow on the tag"
             exit 1
           fi
           if [[ -z "${SIGNING_KEY}" ]]; then
@@ -125,8 +137,22 @@ jobs:
           else
             echo "dry run: the release ${tag} was built, signed and verified, not published"
           fi
-      - name: The planted defect must have been caught
-        if: ${{ inputs.expect-failure && steps.gate.outcome != 'failure' }}
+          } 2>&1 | tee "${RUNNER_TEMP}/gate.log"
+      - name: The planted defect must have been caught, for the planted reason
+        if: ${{ inputs.expect-failure }}
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+          EXPECTED: ${{ inputs.expected-message }}
         run: |
-          echo "::error::the release passed although a defect was planted: the gate did not catch it"
-          exit 1
+          if [[ "${OUTCOME}" != "failure" ]]; then
+            echo "::error::the release passed although a defect was planted: the gate did not catch it"
+            exit 1
+          fi
+          if [[ -z "${EXPECTED}" ]]; then
+            echo "::error::expect-failure needs expected-message: the text the planted failure prints"
+            exit 1
+          fi
+          if ! grep -qF -- "${EXPECTED}" "${RUNNER_TEMP}/gate.log"; then
+            echo "::error::the release failed, but not for the planted reason (expected: ${EXPECTED})"
+            exit 1
+          fi
