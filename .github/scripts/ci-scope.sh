@@ -59,31 +59,24 @@ if ! git rev-parse --verify --quiet "${base}^{commit}" > /dev/null; then
   exit 0
 fi
 
-matches() {
-  local file="$1" globs="$2" glob
-  while IFS= read -r glob; do
-    [[ -z "${glob}" ]] && continue
-    # shellcheck disable=SC2053
-    [[ "${file}" == ${glob} ]] && return 0
-  done <<< "${globs}"
-  return 1
+# Patterns are git pathspecs: a "*" crosses "/", a pattern without one names a path from the root.
+mapfile -t judge < <(printf '%s\n' "${judge_paths}" | grep -v '^[[:space:]]*$' || true)
+mapfile -t docs < <(printf '%s\n' "${docs_paths}" | grep -v '^[[:space:]]*$' || true)
+excludes=()
+for pattern in "${docs[@]}"; do
+  excludes+=(":(exclude)${pattern}")
+done
+
+# The files changed since the base (its merge base, for a pull request), narrowed by pathspecs.
+changed_files() {
+  git diff --name-only "${base}...HEAD" -- "$@" 2> /dev/null || git diff --name-only "${base}" HEAD -- "$@"
 }
 
-changed=0
-only_docs=1
-while IFS= read -r file; do
-  [[ -z "${file}" ]] && continue
-  changed=$((changed + 1))
-  if matches "${file}" "${judge_paths}"; then
-    emit full judge-change "${base}"
-    exit 0
-  fi
-  matches "${file}" "${docs_paths}" || only_docs=0
-done < <(git diff --name-only "${base}...HEAD" 2> /dev/null || git diff --name-only "${base}" HEAD)
-
-if (( changed == 0 )); then
+if (( ${#judge[@]} > 0 )) && [[ -n "$(changed_files "${judge[@]}")" ]]; then
+  emit full judge-change "${base}"
+elif [[ -z "$(changed_files)" ]]; then
   emit docs-only no-change "${base}"
-elif (( only_docs == 1 )); then
+elif [[ -z "$(changed_files . "${excludes[@]}")" ]]; then
   emit docs-only docs-only "${base}"
 else
   emit diff diff "${base}"
