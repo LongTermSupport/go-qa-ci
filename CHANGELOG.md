@@ -73,6 +73,13 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Fixed
 
+- **The reusable workflows gain what the first consumers needed.** Public safety scans a pull
+  request's title and body for denylisted terms; a push to a release branch (`release-branch-regex`)
+  runs the full suite; `go-version-file`, `cache-dependency-path` and (cross build) `tool-dir` serve
+  a repository that keeps the go-qa tool directive in `qa/go.mod` with the code module at the root.
+  `docs/consumer-starter.md` now states the check names branch protection must require, the
+  concurrency group a caller wants, an actions-qa-ci job that runs on every push, and the
+  `docs-paths` default.
 - **`run --changed` works with a relative `--root`** (issue 28), as the README runs a nested module
   (`go -C qa tool go-qa --root .. run --changed --base origin/main`). The root is made absolute where
   it is resolved; before, every package was reported as outside the module and the run failed with a

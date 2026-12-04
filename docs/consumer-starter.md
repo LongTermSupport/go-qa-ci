@@ -10,7 +10,7 @@ that was reviewed, and moving to a new go-qa-ci is one reviewed change of that v
 | ------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | go-qa               | `reusable-go-qa.yml`, amd64 and arm64          | `go tool go-qa run`: tests under `-race`, vet, golangci-lint, govulncheck, the coverage floor, the project record, project stages |
 | cross build         | `reusable-cross-build.yml`                     | `CGO_ENABLED=0`, every command, linux/amd64 and linux/arm64                                                                        |
-| public safety       | `reusable-public-safety.yml`                   | gitleaks over the tree and every commit, and the denylist from the `PRIVATE_TERMS` secret                                          |
+| public safety       | `reusable-public-safety.yml`                   | gitleaks over the tree and every commit, and the denylist from the `PRIVATE_TERMS` secret over the tree, every ref and commit, and a pull request's title and body |
 | workflows           | `LongTermSupport/actions-qa-ci`                | lint of the workflows themselves                                                                                                   |
 | release             | `reusable-release.yml`, on a `vX.Y.Z` tag      | `-trimpath -buildvcs=false` builds, `sha256sums.txt`, an SSH signature, a GitHub release                                           |
 
@@ -59,6 +59,11 @@ on:
     - cron: "17 4 * * 1" # optional: a weekly full run, a net for drift
 permissions:
   contents: read
+# A pull request's older run is cancelled by its newer push; a push is never cancelled, so no scan of
+# the default branch is lost.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   go-qa:
     uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-go-qa.yml@<sha>
@@ -77,7 +82,6 @@ jobs:
     secrets:
       PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
   workflows:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -85,7 +89,52 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: LongTermSupport/actions-qa-ci@2784a484769348f14ed780db9b45cd3a402bf31e # v0.1.0
+      - uses: LongTermSupport/actions-qa-ci@ad81f5c1a62b26b8dbffd51a2180df7ba3c0120b # v0.2.0
+```
+
+The `workflows` job runs on every push and pull request, not only on pull requests: a protected branch
+that receives no pull requests still needs the check to report on its pushes. Pin the actions-qa-ci
+release the repository has adopted.
+
+### The names of the checks
+
+A job that calls a reusable workflow reports each of the workflow's jobs as `<caller job> / <inner
+job>`, so branch protection must require these names (with the caller job ids above, which set the
+prefix; a `name:` on the caller job replaces it):
+
+| Caller job      | Checks to require                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| `go-qa`         | `go-qa / go-qa (ubuntu-24.04)`, `go-qa / go-qa (ubuntu-24.04-arm)`, `go-qa / Scope`                   |
+| `cross-build`   | `cross-build / Cross build`, `cross-build / Scope`                                                    |
+| `public-safety` | `public-safety / Secret scan (gitleaks)`, `public-safety / Denylist scan (tree and history)`           |
+| `release`       | `release / Release` (on a tag only: do not require it on branches)                                    |
+| `workflows`     | `workflows`                                                                                           |
+
+The `go-qa (...)` names follow `runners`: a repository that passes a different list requires those.
+
+### A repository that keeps the tool in `qa/`
+
+When the `go-qa` tool directive lives in `qa/go.mod` and the code module is at the root, run go-qa
+from `qa/` and point it back at the root, and name the root's `go.mod` and `go.sum` files:
+
+```yaml
+  go-qa:
+    uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-go-qa.yml@<sha>
+    with:
+      module-dir: qa
+      command: go tool go-qa --root .. run
+      go-version-file: go.mod
+      cache-dependency-path: |
+        go.sum
+        qa/go.sum
+  cross-build:
+    uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-cross-build.yml@<sha>
+    with:
+      commands: ./cmd/tool
+      tool-dir: qa
+      cache-dependency-path: |
+        go.sum
+        qa/go.sum
 ```
 
 ## What a run tests: only what changed, the full suite where it matters
@@ -100,6 +149,7 @@ and `reusable-cross-build.yml` reads the event and the diff and decides:
 | `judge-change`                              | the full suite: a change to a workflow, `qa/`, a golangci configuration, `go.mod`, `go.sum`, `tools.lock` (`judge-paths`), which a diff cannot bound |
 | `release-tag`                               | the full suite, on a pushed `vX.Y.Z` tag                                                                         |
 | `release-pr`                                | the full suite, on a pull request that cuts a release: its branch matches `release-branch-regex` or its title `release-title-regex` |
+| `release-branch`                            | the full suite, on a push to a branch matching `release-branch-regex` (a `release/**` branch)                   |
 | `manual`                                    | the full suite, on `workflow_dispatch` (or `scope: full`)                                                        |
 | `scheduled`                                 | the full suite, on the weekly schedule                                                                           |
 
@@ -110,22 +160,26 @@ default branch, so a documentation commit cannot carry an earlier red code commi
 of a push to the default branch, what it was before the push. A base that cannot be found (a rewritten
 history) runs the full suite rather than guess, and so does a scope job that fails: the jobs run whatever
 the scope job did, so a required check is never left skipped. Job names do not change with the scope.
-A test that reads a documentation file belongs outside `docs-paths`. Public safety is the exception: it scans every push, a documentation one included, because that
-is where a leaked term would be published.
+A test that reads a documentation file belongs outside `docs-paths`. Public safety is the exception: it
+scans every push, a documentation one included, because that is where a leaked term would be published.
 
 Inputs of the reusable workflows:
 
 | Workflow       | Input            | Default                           | Meaning                                                                    |
 | -------------- | ---------------- | --------------------------------- | -------------------------------------------------------------------------- |
 | go-qa          | `module-dir`     | `.`                               | the directory of the `go.mod` with the tool directive                      |
-|                | `command`        | `go tool go-qa run`               | the go-qa command line, run in `module-dir`                                |
+|                | `command`        | `go tool go-qa run`               | the go-qa command line, run in `module-dir`; the scope appends its flags   |
+|                | `go-version-file` | `<module-dir>/go.mod`            | the go.mod whose toolchain is installed (all but public safety)            |
+|                | `cache-dependency-path` | `<module-dir>/go.sum`      | the go.sum files the caches are keyed on, one per line (all but public safety) |
 |                | `runners`        | `["ubuntu-24.04", "ubuntu-24.04-arm"]` | one job per runner label                                              |
 | go-qa, cross build | `scope`      | `auto`                            | `full` forces the whole suite                                              |
 |                | `judge-paths`    | workflows, `qa/`, go.mod, go.sum, tools.lock, golangci config | globs, one per line: a change to one runs the full suite |
-|                | `docs-paths`     | `*.md`, `docs/*`, `LICENSE*`, `CHANGELOG*` | globs, one per line: a change of only these runs no test           |
-|                | `release-branch-regex` | `^release([/-].*)?$`        | a pull request from such a branch cuts a release: the full suite runs         |
+|                | `docs-paths`     | `*.md`, `docs/*.md`, `LICENSE`, `LICENSE.*`, `CHANGELOG` | globs, one per line: a change of only these runs only the repo-wide defences |
+|                | `release-branch-regex` | `^release([/-].*)?$`        | a pull request from, or a push to, such a branch is a release being cut: the full suite runs |
 |                | `release-title-regex` | `^Release v?[0-9]+\.[0-9]+\.[0-9]+` | a pull request with such a title cuts a release: the full suite runs |
 | cross build    | `module-dir`     | `.`                               | the module                                                                 |
+|                | `tool-dir`       | `module-dir`                      | the directory whose go.mod holds the go-qa tool directive                  |
+|                | `go-qa-tool`     | `go-qa`                           | the tool directive's name, for the scoped build                            |
 |                | `commands`       | required                          | one package path per line                                                  |
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
 | public safety  | `go-qa-ci-ref`   | required                          | the go-qa-ci commit, the same as after the `@` of `uses:`                  |
