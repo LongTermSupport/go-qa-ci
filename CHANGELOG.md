@@ -73,6 +73,11 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Fixed
 
+- **A library can use the reusable release workflow.** `commands` is optional: with none, the release
+  is the source archive of the tag, checksummed and signed like a binary. The starter now puts public
+  safety in its own workflow (tag pushes need it), gives a push a concurrency group of its own (the
+  run, not the commit), says to list only the go.sum files that exist, and explains why the branch
+  that adopts the workflows runs in full.
 - **The reusable workflows gain what the first consumers needed.** Public safety scans a pull
   request's title and body for denylisted terms; a push to a release branch (`release-branch-regex`)
   runs the full suite; `go-version-file`, `cache-dependency-path` and (cross build) `tool-dir` serve
