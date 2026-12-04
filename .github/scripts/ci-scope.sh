@@ -6,7 +6,8 @@
 #   mode full      everything: the whole suite
 #   mode diff      only what changed against base, and what depends on it
 #   mode docs-only nothing to test: a pass, with the heavy jobs skipped
-# reason names the trigger: release-tag, release-merge, manual, scheduled, judge-change (a change a
+# reason names the trigger: release-pr (a pull request that cuts a release: a release branch or a
+# "Release X.Y.Z" title), release-tag, manual, scheduled, judge-change (a change a
 # diff cannot bound: workflows, QA and lint configuration, go.mod/go.sum, pinned tool versions),
 # docs-only, no-change or diff.
 # The same block is inlined in reusable-go-qa.yml and reusable-cross-build.yml; tests/ci holds the
@@ -22,6 +23,8 @@ default_branch="${DEFAULT_BRANCH:-main}"
 judge_paths="${JUDGE_PATHS:?}"
 docs_paths="${DOCS_PATHS:?}"
 release_regex="${RELEASE_BRANCH_REGEX:?}"
+release_title_regex="${RELEASE_TITLE_REGEX:?}"
+pr_title="${PR_TITLE:-}"
 
 emit() {
   printf 'mode=%s\nreason=%s\nbase=%s\n' "$1" "$2" "$3" >> "${GITHUB_OUTPUT:?}"
@@ -40,8 +43,9 @@ if [[ "${event}" == "push" && "${ref}" == refs/tags/v* ]]; then
   emit full release-tag ""
   exit 0
 fi
-if [[ "${event}" == "pull_request" && "${base_ref}" == "${default_branch}" && "${head_ref}" =~ ${release_regex} ]]; then
-  emit full release-merge "origin/${base_ref}"
+# A push to the default branch is never a full run by itself: that line is often the dev line.
+if [[ "${event}" == "pull_request" ]] && { [[ "${head_ref}" =~ ${release_regex} ]] || [[ "${pr_title}" =~ ${release_title_regex} ]]; }; then
+  emit full release-pr "origin/${base_ref}"
   exit 0
 fi
 

@@ -163,7 +163,7 @@ func runScope(t *testing.T, c scopeCase) (string, string) {
 	cmd.Dir = dir
 	env := []string{
 		"PATH=" + os.Getenv("PATH"), "GITHUB_OUTPUT=" + outFile, "DEFAULT_BRANCH=main",
-		"JUDGE_PATHS=" + defaultJudge, "DOCS_PATHS=" + defaultDocs, `RELEASE_BRANCH_REGEX=^release([/-].*)?$`,
+		"JUDGE_PATHS=" + defaultJudge, "DOCS_PATHS=" + defaultDocs, `RELEASE_BRANCH_REGEX=^release([/-].*)?$`, `RELEASE_TITLE_REGEX=^Release v?[0-9]+\.[0-9]+\.[0-9]+`,
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
 	}
 	for k, v := range c.env {
@@ -197,15 +197,23 @@ func TestScopeDecidesHowMuchQAAChangeOwes(t *testing.T) {
 			name: "a branch is not a tag", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/v1-fix", "BEFORE": "$BEFORE"},
 			changed: map[string]string{"main.go": "package main\n// x\n"}, want: "diff/diff",
 		},
-		{name: "release branch into main", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "release/1.2"}, want: "full/release-merge"},
-		{name: "release- branch into main", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "release-1.2"}, want: "full/release-merge"},
+		{name: "release branch pull request", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "release/1.2"}, want: "full/release-pr"},
+		{name: "release- branch into main", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "release-1.2"}, want: "full/release-pr"},
 		{
 			name: "a branch that only starts with release", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "releases"},
 			changed: map[string]string{"main.go": "package main\n// x\n"}, want: "diff/diff", base: "origin/main",
 		},
 		{
-			name: "release branch into another branch", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "develop", "HEAD_REF": "release/1.2"},
-			changed: map[string]string{"main.go": "package main\n// x\n"}, want: "full/no-base",
+			name: "a release pull request into a branch other than main", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "bump", "PR_TITLE": "Release 1.4.0"},
+			want: "full/release-pr",
+		},
+		{
+			name: "a title that only mentions a release", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "fix", "PR_TITLE": "Fix the Release workflow"},
+			changed: map[string]string{"main.go": "package main\n// x\n"}, want: "diff/diff", base: "origin/main",
+		},
+		{
+			name: "a push to the default branch is not a full run", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "BEFORE": "$BEFORE"},
+			changed: map[string]string{"pkg/a.go": "package pkg\n"}, want: "diff/diff",
 		},
 		{name: "docs only", env: pr, changed: map[string]string{"README.md": "y\n", "docs/guide/a.md": "z\n"}, want: "docs-only/docs-only", base: "origin/main"},
 		{name: "no change at all", env: pr, want: "docs-only/no-change", base: "origin/main"},
