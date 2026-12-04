@@ -21,6 +21,14 @@ on:
         description: Directory of the Go module.
         type: string
         default: "."
+      go-version-file:
+        description: The go.mod whose toolchain is installed; module-dir's go.mod when empty.
+        type: string
+        default: ""
+      cache-dependency-path:
+        description: The go.sum files the module and build caches are keyed on, one per line; module-dir's go.sum when empty.
+        type: string
+        default: ""
       commands:
         description: The commands to ship, one per line, as a package path (./cmd/tool) or name=package.
         type: string
@@ -65,8 +73,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: ${{ inputs.module-dir }}/go.mod
-          cache-dependency-path: ${{ inputs.module-dir }}/go.sum
+          go-version-file: ${{ inputs.go-version-file || format('{0}/go.mod', inputs.module-dir) }}
+          cache-dependency-path: ${{ inputs.cache-dependency-path || format('{0}/go.sum', inputs.module-dir) }}
       - name: Build, sign and publish
         id: gate
         continue-on-error: ${{ inputs.expect-failure }}

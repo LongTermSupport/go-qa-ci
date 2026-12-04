@@ -20,6 +20,18 @@ on:
         description: Directory of the Go module.
         type: string
         default: "."
+      go-version-file:
+        description: The go.mod whose toolchain is installed; module-dir's go.mod when empty.
+        type: string
+        default: ""
+      cache-dependency-path:
+        description: The go.sum files the module and build caches are keyed on, one per line; module-dir's go.sum when empty.
+        type: string
+        default: ""
+      tool-dir:
+        description: The directory whose go.mod holds the go-qa tool directive; module-dir when empty (a repository that keeps it in qa/ sets qa).
+        type: string
+        default: ""
       commands:
         description: Package paths of the commands to build, one per line (for example ./cmd/tool).
         type: string
@@ -129,7 +141,7 @@ jobs:
           #   mode docs-only only documentation changed: the repo-wide defences (record, suppression, summary,
           #                  docs, ci) still run, the Go stages and the cross build do not
           # reason names the trigger: release-pr (a pull request that cuts a release: a release branch or a
-          # "Release X.Y.Z" title), release-tag, manual, scheduled, judge-change (a change a
+          # "Release X.Y.Z" title), release-branch (a push to a release branch), release-tag, manual, scheduled, judge-change (a change a
           # diff cannot bound: workflows, QA and lint configuration, go.mod/go.sum, pinned tool versions),
           # docs-only, no-change or diff.
           # The same block is inlined in reusable-go-qa.yml and reusable-cross-build.yml; tests/ci holds the
@@ -163,6 +175,11 @@ jobs:
           fi
           if [[ "${event}" == "push" && "${ref}" == refs/tags/v* ]]; then
             emit full release-tag ""
+            exit 0
+          fi
+          # A push to a release branch is the release being prepared: the whole suite.
+          if [[ "${event}" == "push" && "${ref}" == refs/heads/* && "${ref#refs/heads/}" =~ ${release_regex} ]]; then
+            emit full release-branch ""
             exit 0
           fi
           # A push to the default branch is never a full run by itself: that line is often the dev line.
@@ -247,8 +264,8 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         if: ${{ needs.scope.outputs.mode != 'docs-only' }}
         with:
-          go-version-file: ${{ inputs.module-dir }}/go.mod
-          cache-dependency-path: ${{ inputs.module-dir }}/go.sum
+          go-version-file: ${{ inputs.go-version-file || format('{0}/go.mod', inputs.module-dir) }}
+          cache-dependency-path: ${{ inputs.cache-dependency-path || format('{0}/go.sum', inputs.module-dir) }}
       - name: Build every command for every platform
         id: gate
         if: ${{ needs.scope.outputs.mode != 'docs-only' }}
@@ -259,6 +276,7 @@ jobs:
           COMMANDS: ${{ inputs.commands }}
           PLATFORMS: ${{ inputs.platforms }}
           GO_QA_TOOL: ${{ inputs.go-qa-tool }}
+          TOOL_DIR: ${{ inputs.tool-dir && format('{0}/{1}', github.workspace, inputs.tool-dir) || '' }}
           MODE: ${{ needs.scope.outputs.mode }}
           BASE: ${{ needs.scope.outputs.base }}
         run: |
@@ -267,10 +285,10 @@ jobs:
           if [[ "${MODE}" == "diff" ]]; then
             # The scoped set: go-qa's build stage compiles the changed packages and the packages that
             # import them, for each platform. go-qa itself is built for the runner first.
-            qa="$(go tool -n "${GO_QA_TOOL}")"
+            qa="$(cd "${TOOL_DIR:-.}" && go tool -n "${GO_QA_TOOL}")"
             for platform in ${PLATFORMS}; do
               echo "build the changed packages for ${platform}"
-              CGO_ENABLED=0 GOOS="${platform%/*}" GOARCH="${platform#*/}" "${qa}" run -t build --changed --base "${BASE}"
+              CGO_ENABLED=0 GOOS="${platform%/*}" GOARCH="${platform#*/}" "${qa}" --root "$(pwd)" run -t build --changed --base "${BASE}"
             done
           else
             for platform in ${PLATFORMS}; do

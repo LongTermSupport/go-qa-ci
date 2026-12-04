@@ -8,7 +8,7 @@
 #   mode docs-only only documentation changed: the repo-wide defences (record, suppression, summary,
 #                  docs, ci) still run, the Go stages and the cross build do not
 # reason names the trigger: release-pr (a pull request that cuts a release: a release branch or a
-# "Release X.Y.Z" title), release-tag, manual, scheduled, judge-change (a change a
+# "Release X.Y.Z" title), release-branch (a push to a release branch), release-tag, manual, scheduled, judge-change (a change a
 # diff cannot bound: workflows, QA and lint configuration, go.mod/go.sum, pinned tool versions),
 # docs-only, no-change or diff.
 # The same block is inlined in reusable-go-qa.yml and reusable-cross-build.yml; tests/ci holds the
@@ -42,6 +42,11 @@ if [[ "${event}" == "schedule" ]]; then
 fi
 if [[ "${event}" == "push" && "${ref}" == refs/tags/v* ]]; then
   emit full release-tag ""
+  exit 0
+fi
+# A push to a release branch is the release being prepared: the whole suite.
+if [[ "${event}" == "push" && "${ref}" == refs/heads/* && "${ref#refs/heads/}" =~ ${release_regex} ]]; then
+  emit full release-branch ""
   exit 0
 fi
 # A push to the default branch is never a full run by itself: that line is often the dev line.

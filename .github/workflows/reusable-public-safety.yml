@@ -10,7 +10,8 @@ name: Public safety (reusable)
 # (the ref after the @ in `uses:`), so the scan that runs is the one that was reviewed.
 #
 # expect-failure is for proving the gate (.github/workflows/consumer-proof.yml): it inverts the
-# denylist job, which passes only when the scan fails.
+# denylist job, which passes only when the scan fails. The scan covers the tree, every ref and commit,
+# and on a pull request its title and body.
 on:
   workflow_call:
     inputs:
@@ -84,6 +85,9 @@ jobs:
           DENYLIST: ${{ secrets.PRIVATE_TERMS }}
           DENYLIST_SECRET_NAME: PRIVATE_TERMS
           FORK_PR: "false"
+          EVENT_NAME: ${{ github.event_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           set -euo pipefail
           {
@@ -91,6 +95,10 @@ jobs:
           export GQACI_DENYLIST="${RUNNER_TEMP}/public-safety-denylist"
           .go-qa-ci/scripts/public-safety-scan.sh --tree
           .go-qa-ci/scripts/public-safety-scan.sh --history
+          # What a pull request says is published too: its title and body.
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            printf '%s\n%s\n' "${PR_TITLE}" "${PR_BODY}" | .go-qa-ci/scripts/public-safety-scan.sh --stdin
+          fi
           } 2>&1 | tee "${RUNNER_TEMP}/gate.log"
       - name: The planted defect must have been caught, for the planted reason
         if: ${{ inputs.expect-failure }}

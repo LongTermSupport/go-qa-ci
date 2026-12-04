@@ -234,6 +234,8 @@ func TestScopeDecidesHowMuchQAAChangeOwes(t *testing.T) {
 			changed: map[string]string{"main.go": "package main\n// x\n"}, want: "diff/diff",
 		},
 		{name: "release branch pull request", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "release/1.2"}, want: "full/release-pr"},
+		{name: "a push to a release branch", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/release/1.2", "BEFORE": "$BEFORE"}, changed: map[string]string{"docs/a.md": "x\n"}, want: "full/release-branch"},
+		{name: "a push to a branch that only starts with release", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/releases", "BEFORE": "$BEFORE"}, changed: map[string]string{"pkg/a.go": "package pkg\n"}, want: "diff/diff"},
 		{name: "release- branch into main", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "release-1.2"}, want: "full/release-pr"},
 		{
 			name: "a branch that only starts with release", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "releases"},

@@ -244,8 +244,8 @@ func TestEveryWorkflowSetsUpGoBeforeRunningIt(t *testing.T) {
 				if strings.HasPrefix(s.Uses, "actions/setup-go@") {
 					setUp = true
 					// A reusable workflow reads the go.mod of its caller's module directory, or of
-					// the go-qa-ci checkout; either way a go.mod, never a pinned version.
-					if file := fmt.Sprint(s.With["go-version-file"]); !strings.HasSuffix(file, "go.mod") {
+					// the go-qa-ci checkout; either way a go.mod (an expression may choose which), never a pinned version.
+					if file := fmt.Sprint(s.With["go-version-file"]); !strings.Contains(file, "go.mod") {
 						t.Errorf("%s job %s: setup-go must read the toolchain from go.mod, got %v", entry.Name(), name, s.With)
 					}
 				}
