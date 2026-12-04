@@ -60,9 +60,11 @@ on:
 permissions:
   contents: read
 # A pull request's older run is cancelled by its newer push; a push is never cancelled, so no scan of
-# the default branch is lost.
+# the default branch is lost. A push has a group of its own (the run, not the commit: a fast-forward of
+# the default branch to a branch's head pushes the same commit twice, and two runs of one commit would
+# share a group and replace each other).
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   go-qa:
@@ -75,12 +77,6 @@ jobs:
       commands: |
         ./cmd/tool
         ./cmd/other
-  public-safety:
-    uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-public-safety.yml@<sha>
-    with:
-      go-qa-ci-ref: <sha>
-    secrets:
-      PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
   workflows:
     runs-on: ubuntu-24.04
     permissions:
@@ -90,6 +86,32 @@ jobs:
         with:
           persist-credentials: false
       - uses: LongTermSupport/actions-qa-ci@ad81f5c1a62b26b8dbffd51a2180df7ba3c0120b # v0.2.0
+```
+
+Public safety is its own workflow (`.github/workflows/public-safety.yml`), because it scans more
+events than the CI does, tag pushes included:
+
+```yaml
+name: Public safety
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  pull_request:
+  schedule:
+    - cron: "29 4 * * 1"
+permissions:
+  contents: read
+concurrency:
+  group: public-safety-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  public-safety:
+    uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-public-safety.yml@<sha>
+    with:
+      go-qa-ci-ref: <sha>
+    secrets:
+      PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
 ```
 
 The `workflows` job runs on every push and pull request, not only on pull requests: a protected branch
@@ -106,11 +128,14 @@ prefix; a `name:` on the caller job replaces it):
 | --------------- | ---------------------------------------------------------------------------------------------------- |
 | `go-qa`         | `go-qa / go-qa (ubuntu-24.04)`, `go-qa / go-qa (ubuntu-24.04-arm)`, `go-qa / Scope`                   |
 | `cross-build`   | `cross-build / Cross build`, `cross-build / Scope`                                                    |
-| `public-safety` | `public-safety / Secret scan (gitleaks)`, `public-safety / Denylist scan (tree and history)`           |
+| `public-safety` | `public-safety / Secret scan (gitleaks)`, `public-safety / Denylist scan (tree and history)` (the caller job of `public-safety.yml`) |
 | `release`       | `release / Release` (on a tag only: do not require it on branches)                                    |
 | `workflows`     | `workflows`                                                                                           |
 
 The `go-qa (...)` names follow `runners`: a repository that passes a different list requires those.
+
+`cache-dependency-path` lists the go.sum files that exist: a module with no dependencies has none, and
+setup-go fails on a listed path that matches nothing. List only the ones the repository has.
 
 ### A repository that keeps the tool in `qa/`
 
@@ -160,6 +185,9 @@ default branch, so a documentation commit cannot carry an earlier red code commi
 of a push to the default branch, what it was before the push. A base that cannot be found (a rewritten
 history) runs the full suite rather than guess, and so does a scope job that fails: the jobs run whatever
 the scope job did, so a required check is never left skipped. Job names do not change with the scope.
+On the branch that adopts these workflows, every push runs the full suite, a documentation one included:
+the branch's own change is the workflows, a judge-change, and each push is measured from the merge base
+with the default branch. That is the scope working, not a bug; it ends when the branch is merged.
 A test that reads a documentation file belongs outside `docs-paths`. Public safety is the exception: it
 scans every push, a documentation one included, because that is where a leaked term would be published.
 
@@ -184,7 +212,7 @@ Inputs of the reusable workflows:
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
 | public safety  | `go-qa-ci-ref`   | required                          | the go-qa-ci commit, the same as after the `@` of `uses:`                  |
 | release        | `module-dir`     | `.`                               | the module                                                                 |
-|                | `commands`       | required                          | one `./cmd/tool` or `name=./cmd/tool` per line                             |
+|                | `commands`       | empty                             | one `./cmd/tool` or `name=./cmd/tool` per line; empty ships the source archive (a library) |
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
 |                | `tag`            | the pushed tag                    | `vX.Y.Z`                                                                   |
 |                | `publish`        | `true`                            | `false` builds, signs and verifies without a release (a dry run)           |
@@ -216,6 +244,9 @@ jobs:
     secrets:
       RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
 ```
+
+A library with no command leaves `commands` out: the release is then the source archive of the tag
+(`<repository>_<tag>_source.tar.gz`), checksummed and signed like a binary.
 
 A downloader verifies a release with the key's public half:
 

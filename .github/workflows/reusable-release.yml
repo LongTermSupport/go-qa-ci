@@ -1,6 +1,7 @@
 name: Release (reusable)
 
-# Builds every command of a consumer repository for every platform it ships, with
+# Builds every command of a consumer repository for every platform it ships (a library with no
+# command ships its source archive instead), with
 # CGO_ENABLED=0 -trimpath -buildvcs=false, writes sha256sums.txt, signs it with the release key
 # (an SSH key, the RELEASE_SIGNING_KEY secret) as sha256sums.txt.sig, checks the signature, and
 # attaches everything to the GitHub release of the tag. The tag must be vX.Y.Z and must exist.
@@ -30,9 +31,9 @@ on:
         type: string
         default: ""
       commands:
-        description: The commands to ship, one per line, as a package path (./cmd/tool) or name=package.
+        description: The commands to ship, one per line, as a package path (./cmd/tool) or name=package. Empty for a library, which ships its signed source archive.
         type: string
-        required: true
+        default: ""
       platforms:
         description: GOOS/GOARCH pairs to build for, separated by spaces.
         type: string
@@ -113,6 +114,16 @@ jobs:
 
           dist="${GITHUB_WORKSPACE}/dist"
           mkdir -p "${dist}"
+          if [[ -z "${COMMANDS//[[:space:]]/}" ]]; then
+            # A library has no command to build: the release is its source at the tag, as an archive
+            # that is checksummed and signed like any binary.
+            repository="${GITHUB_REPOSITORY##*/}"
+            source_ref="HEAD"
+            [[ "${PUBLISH}" == "true" ]] && source_ref="refs/tags/${tag}"
+            echo "no commands: the release is the source archive of ${source_ref}"
+            git archive --format=tar.gz --prefix="${repository}-${tag}/" \
+              -o "${dist}/${repository}_${tag}_source.tar.gz" "${source_ref}"
+          fi
           for platform in ${PLATFORMS}; do
             goos="${platform%/*}"
             goarch="${platform#*/}"

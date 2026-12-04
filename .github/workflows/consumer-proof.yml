@@ -120,6 +120,19 @@ jobs:
     secrets:
       RELEASE_SIGNING_KEY: ${{ needs.release-key.outputs.key }}
 
+  release-library:
+    name: release, library with no command
+    needs: release-key
+    permissions:
+      contents: write
+    uses: ./.github/workflows/reusable-release.yml
+    with:
+      module-dir: tests/fixtures/consumer/clean
+      tag: v0.0.1
+      publish: false
+    secrets:
+      RELEASE_SIGNING_KEY: ${{ needs.release-key.outputs.key }}
+
   release-planted-tag:
     name: release, tag is not vX.Y.Z
     needs: release-key
