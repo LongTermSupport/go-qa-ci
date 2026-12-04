@@ -84,9 +84,11 @@ func DefaultDir() (string, error) {
 	return filepath.Join(cache, "go-qa", "tools"), nil
 }
 
-// dir is where the tool is installed; a Go tool's directory depends on the Go that builds it.
+// dir is where the tool is installed; its directory names the platform, so one cache directory
+// shared by an amd64 and an arm64 machine never serves one the other's binary, and a Go tool's
+// also names the Go that builds it.
 func (s *Store) dir(tool Tool) (string, error) {
-	key := tool.Version
+	key := tool.Version + "+" + strings.ReplaceAll(s.Platform, "/", "-")
 	if tool.Kind == KindGo {
 		goVersion, err := s.GoVersion()
 		if err != nil {

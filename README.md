@@ -325,7 +325,8 @@ tool; it fetches nothing for a tool that is already installed. `--check` install
 line, for a CI step that must put them on `PATH` (`go-qa install-tools --print-path >> "$GITHUB_PATH"`).
 
 The tools live under `$GOQA_TOOLS_DIR`, else `<user cache directory>/go-qa/tools`, as
-`<name>/<version>/<name>`, so two versions never overwrite each other. Every release archive
+`<name>/<version>+<os>-<arch>/<name>`, so two versions, or two architectures sharing one cache
+directory, never overwrite each other. Every release archive
 (golangci-lint, ast-grep, gitleaks, actionlint) is verified against the sha256 pinned in
 `tools.lock` before it is unpacked, never against a checksum file published beside it, and a
 release tool with no pinned sha256 is refused; the Go tools (deadcode, govulncheck, gremlins) are
