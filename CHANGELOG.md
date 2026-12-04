@@ -6,6 +6,14 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Added
 
+- **Reusable workflows for a consumer repository** (`.github/workflows/reusable-*.yml`, called with
+  `workflow_call`): go-qa on amd64 and arm64, a `CGO_ENABLED=0` cross build for linux/amd64 and
+  linux/arm64, public safety (gitleaks over the tree and history, and a denylist from a
+  `PRIVATE_TERMS` secret; a run with no secret fails, a fork's pull request included), and a release
+  on a `vX.Y.Z` tag (`-trimpath -buildvcs=false`, `sha256sums.txt`, an SSH signature, a GitHub
+  release). `docs/consumer-starter.md` lists the files a new repository adds. `consumer-proof.yml`
+  runs each gate on a clean fixture consumer and on a planted defect, which must fail.
+
 - **go-qa runs on linux/arm64.** `tools.lock` pins a sha256 for the linux/arm64 archive of every
   release tool (golangci-lint, ast-grep, gitleaks, actionlint) in `[checksums.linux_arm64]`, beside
   the linux/amd64 ones in `[checksums]`, and `go-qa install-tools` and `go-qa run` fetch the archive

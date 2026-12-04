@@ -4,6 +4,7 @@
 package ci_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -242,7 +243,9 @@ func TestEveryWorkflowSetsUpGoBeforeRunningIt(t *testing.T) {
 			for i, s := range j.Steps {
 				if strings.HasPrefix(s.Uses, "actions/setup-go@") {
 					setUp = true
-					if s.With["go-version-file"] != "go.mod" {
+					// A reusable workflow reads the go.mod of its caller's module directory, or of
+					// the go-qa-ci checkout; either way a go.mod, never a pinned version.
+					if file := fmt.Sprint(s.With["go-version-file"]); !strings.HasSuffix(file, "go.mod") {
 						t.Errorf("%s job %s: setup-go must read the toolchain from go.mod, got %v", entry.Name(), name, s.With)
 					}
 				}

@@ -1,0 +1,7 @@
+# The whole of a consumer's go-qa configuration for the fixture: the defaults, plus the deciders
+# its project record needs and mutation testing off (it is slow and not part of this proof).
+[record]
+deciders = ["fixture-owner"]
+
+[tools]
+mutants = false

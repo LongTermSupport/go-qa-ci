@@ -1,0 +1,102 @@
+package ci_test
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// reusable is the part of a workflow the reusable-workflow checks read.
+type reusable struct {
+	On struct {
+		WorkflowCall struct {
+			Inputs map[string]any `yaml:"inputs"`
+		} `yaml:"workflow_call"`
+	} `yaml:"on"`
+	Jobs map[string]struct {
+		Uses  string         `yaml:"uses"`
+		With  map[string]any `yaml:"with"`
+		Steps []step         `yaml:"steps"`
+	} `yaml:"jobs"`
+}
+
+var shaPinned = regexp.MustCompile(`@[0-9a-f]{40}( |$)`)
+
+func readReusable(t *testing.T, name string) reusable {
+	t.Helper()
+	workflows, err := os.OpenRoot(filepath.Join("..", "..", ".github", "workflows"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := workflows.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	data, err := workflows.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w reusable
+	if err = yaml.Unmarshal(data, &w); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return w
+}
+
+func reusableNames(t *testing.T) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "reusable-*.yml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no reusable workflows: %v", err)
+	}
+	names := make([]string, len(paths))
+	for i, p := range paths {
+		names[i] = filepath.Base(p)
+	}
+	return names
+}
+
+// A reusable workflow is called with workflow_call, can be proved on a planted defect, and runs
+// only actions pinned by commit.
+func TestEveryReusableWorkflowIsCallableProvableAndPinned(t *testing.T) {
+	for _, name := range reusableNames(t) {
+		w := readReusable(t, name)
+		if _, ok := w.On.WorkflowCall.Inputs["expect-failure"]; !ok {
+			t.Errorf("%s has no expect-failure input, so its gate cannot be proved on a planted defect", name)
+		}
+		for jobName, j := range w.Jobs {
+			for i, s := range j.Steps {
+				if s.Uses != "" && !strings.HasPrefix(s.Uses, "./") && !shaPinned.MatchString(s.Uses) {
+					t.Errorf("%s job %s step %d: %q is not pinned by commit SHA", name, jobName, i, s.Uses)
+				}
+			}
+		}
+	}
+}
+
+// Each reusable workflow is exercised on a clean consumer and on a planted defect by
+// consumer-proof.yml: without both, a gate that always passes, or always fails, would go unseen.
+func TestTheProofRunsEveryReusableWorkflowGreenAndOnAPlantedDefect(t *testing.T) {
+	proof := readReusable(t, "consumer-proof.yml")
+	for _, name := range reusableNames(t) {
+		clean, planted := 0, 0
+		for _, j := range proof.Jobs {
+			if j.Uses != "./.github/workflows/"+name {
+				continue
+			}
+			if j.With["expect-failure"] == true {
+				planted++
+			} else {
+				clean++
+			}
+		}
+		if clean == 0 || planted == 0 {
+			t.Errorf("consumer-proof.yml calls %s on %d clean and %d planted consumers; it needs at least one of each", name, clean, planted)
+		}
+	}
+}

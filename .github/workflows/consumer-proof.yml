@@ -1,0 +1,146 @@
+name: Consumer proof
+
+# Proves the reusable workflows (reusable-*.yml) the way a new repository uses them: each gate goes
+# green on a clean consumer and goes red on a planted defect. A "planted" job passes only when its
+# gate FAILED (expect-failure: true), so a gate that stops catching its defect turns this run red.
+#
+#   go-qa         tests/fixtures/consumer/clean, and planted-test (a failing test)
+#   cross build   clean, and planted-cgo (a command that needs cgo)
+#   public safety this repository against its own denylist, and a run with no denylist secret
+#   release       a signed dry run with a throwaway key, a tag that is not vX.Y.Z, and no key
+#
+# The planted cases are fixtures under tests/fixtures, which the repository's own gates skip (a
+# nested module is outside ./...), so no defect is ever committed where it would be judged.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "docs/CONFORMANCE.md"
+      - "docs/analyzers.md"
+      - "docs/defences.md"
+      - "ruledocs/**"
+      - "internal/**"
+      - "**/CLAUDE.md"
+      - "**/AGENTS.md"
+      - ".claude/**"
+      - ".github/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: consumer-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-qa-clean:
+    name: go-qa, clean consumer
+    uses: ./.github/workflows/reusable-go-qa.yml
+    with:
+      module-dir: tests/fixtures/consumer/clean
+
+  go-qa-planted:
+    name: go-qa, planted failing test
+    uses: ./.github/workflows/reusable-go-qa.yml
+    with:
+      module-dir: tests/fixtures/consumer/planted-test
+      runners: '["ubuntu-24.04"]'
+      expect-failure: true
+      expected-message: "FAIL: TestHello"
+
+  cross-build-clean:
+    name: cross build, clean consumer
+    uses: ./.github/workflows/reusable-cross-build.yml
+    with:
+      module-dir: tests/fixtures/consumer/clean
+      commands: ./cmd/hello
+
+  cross-build-planted:
+    name: cross build, planted cgo command
+    uses: ./.github/workflows/reusable-cross-build.yml
+    with:
+      module-dir: tests/fixtures/consumer/planted-cgo
+      commands: ./cmd/hello
+      expect-failure: true
+      expected-message: "undefined: greet.One"
+
+  public-safety-clean:
+    name: public safety, with the denylist
+    uses: ./.github/workflows/reusable-public-safety.yml
+    with:
+      go-qa-ci-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+    secrets:
+      PRIVATE_TERMS: ${{ secrets.GQACI_DENYLIST }}
+
+  public-safety-planted:
+    name: public safety, no denylist secret
+    uses: ./.github/workflows/reusable-public-safety.yml
+    with:
+      go-qa-ci-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      expect-failure: true
+      expected-message: "repository secret PRIVATE_TERMS is not set"
+
+  release-key:
+    name: a throwaway release key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - id: key
+        run: |
+          set -euo pipefail
+          ssh-keygen -q -t ed25519 -N "" -C proof -f "${RUNNER_TEMP}/proof-key"
+          {
+            echo "key<<KEY_END"
+            cat "${RUNNER_TEMP}/proof-key"
+            echo "KEY_END"
+          } >> "${GITHUB_OUTPUT}"
+
+  release-clean:
+    name: release, signed dry run
+    needs: release-key
+    permissions:
+      contents: write
+    uses: ./.github/workflows/reusable-release.yml
+    with:
+      module-dir: tests/fixtures/consumer/clean
+      commands: ./cmd/hello
+      tag: v0.0.1
+      publish: false
+    secrets:
+      RELEASE_SIGNING_KEY: ${{ needs.release-key.outputs.key }}
+
+  release-planted-tag:
+    name: release, tag is not vX.Y.Z
+    needs: release-key
+    permissions:
+      contents: write
+    uses: ./.github/workflows/reusable-release.yml
+    with:
+      module-dir: tests/fixtures/consumer/clean
+      commands: ./cmd/hello
+      tag: nightly
+      publish: false
+      expect-failure: true
+      expected-message: "is not vX.Y.Z"
+    secrets:
+      RELEASE_SIGNING_KEY: ${{ needs.release-key.outputs.key }}
+
+  release-planted-no-key:
+    name: release, no signing key
+    permissions:
+      contents: write
+    uses: ./.github/workflows/reusable-release.yml
+    with:
+      module-dir: tests/fixtures/consumer/clean
+      commands: ./cmd/hello
+      tag: v0.0.1
+      publish: false
+      expect-failure: true
+      expected-message: "RELEASE_SIGNING_KEY is not set"

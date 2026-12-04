@@ -1,0 +1,112 @@
+name: Public safety (reusable)
+
+# Keeps a consumer repository safe to publish: gitleaks over the tree and every commit, and the
+# denylist (a list of private terms that never enters the repository) over the tree, every ref,
+# commit, identity and tag message. The denylist is the PRIVATE_TERMS secret, one extended regular
+# expression per line (docs/denylist.example). A run with no such secret FAILS, a pull request from
+# a fork included: a scan that could not run must not read as one that passed.
+#
+# The scripts come from go-qa-ci itself: go-qa-ci-ref must be the commit this workflow is called at
+# (the ref after the @ in `uses:`), so the scan that runs is the one that was reviewed.
+#
+# expect-failure is for proving the gate (.github/workflows/consumer-proof.yml): it inverts the
+# denylist job, which passes only when the scan fails.
+on:
+  workflow_call:
+    inputs:
+      go-qa-ci-ref:
+        description: The go-qa-ci commit or tag to take the scan scripts and the pinned gitleaks from.
+        type: string
+        required: true
+      expect-failure:
+        description: Pass the denylist job only when it fails (proves the gate on a planted defect).
+        type: boolean
+        default: false
+      expected-message:
+        description: With expect-failure, the text the planted failure must print; another failure does not count.
+        type: string
+        default: ""
+    secrets:
+      PRIVATE_TERMS:
+        description: The denylist, one extended regular expression per line.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LongTermSupport/go-qa-ci
+          ref: ${{ inputs.go-qa-ci-ref }}
+          path: .go-qa-ci
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-qa-ci/go.mod
+          cache: false
+        env:
+          GOTOOLCHAIN: auto
+      - name: Install gitleaks (version and sha256 from go-qa-ci's tools.lock)
+        run: .go-qa-ci/scripts/install-tools.sh --print-path gitleaks >> "${GITHUB_PATH}"
+      - run: .go-qa-ci/scripts/secret-scan.sh --history
+      - run: .go-qa-ci/scripts/secret-scan.sh --tree
+
+  denylist:
+    name: Denylist scan (tree and history)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LongTermSupport/go-qa-ci
+          ref: ${{ inputs.go-qa-ci-ref }}
+          path: .go-qa-ci
+          persist-credentials: false
+      - name: Write the denylist outside the checkout, then scan
+        id: gate
+        continue-on-error: ${{ inputs.expect-failure }}
+        shell: bash
+        env:
+          DENYLIST: ${{ secrets.PRIVATE_TERMS }}
+          DENYLIST_SECRET_NAME: PRIVATE_TERMS
+          FORK_PR: "false"
+        run: |
+          set -euo pipefail
+          {
+          .go-qa-ci/.github/scripts/write-denylist.sh
+          export GQACI_DENYLIST="${RUNNER_TEMP}/public-safety-denylist"
+          .go-qa-ci/scripts/public-safety-scan.sh --tree
+          .go-qa-ci/scripts/public-safety-scan.sh --history
+          } 2>&1 | tee "${RUNNER_TEMP}/gate.log"
+      - name: The planted defect must have been caught, for the planted reason
+        if: ${{ inputs.expect-failure }}
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+          EXPECTED: ${{ inputs.expected-message }}
+        run: |
+          if [[ "${OUTCOME}" != "failure" ]]; then
+            echo "::error::the denylist scan passed although a defect was planted: the gate did not catch it"
+            exit 1
+          fi
+          if [[ -z "${EXPECTED}" ]]; then
+            echo "::error::expect-failure needs expected-message: the text the planted failure prints"
+            exit 1
+          fi
+          if ! grep -qF -- "${EXPECTED}" "${RUNNER_TEMP}/gate.log"; then
+            echo "::error::the denylist scan failed, but not for the planted reason (expected: ${EXPECTED})"
+            exit 1
+          fi
