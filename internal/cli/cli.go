@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
@@ -147,6 +148,12 @@ func withConfig(rootDir, configFile string, stderr io.Writer, fn func(string, co
 		if rootDir, err = root.Discover(context.Background(), cwd); err != nil {
 			return emit(stderr, ExitUsage, "go-qa: %v", err)
 		}
+	}
+	// Absolute once, here: go list reports absolute directories, and every comparison of one with
+	// the root (a diff run's package set) needs the root to be absolute too.
+	rootDir, err := filepath.Abs(rootDir)
+	if err != nil {
+		return emit(stderr, ExitUsage, "go-qa: the root %s: %v", rootDir, err)
 	}
 	cfg, err := config.Load(rootDir, configFile)
 	if err != nil {

@@ -71,6 +71,13 @@ Changes that alter what a consuming project sees. The version is the release tag
   `when = "full"` stage never runs when `--changed` is given, widened or not. `CI=true` alone does
   not select diff mode: without `--changed` a run is a full run and runs those stages.
 
+### Fixed
+
+- **`run --changed` works with a relative `--root`** (issue 28), as the README runs a nested module
+  (`go -C qa tool go-qa --root .. run --changed --base origin/main`). The root is made absolute where
+  it is resolved; before, every package was reported as outside the module and the run failed with a
+  usage error.
+
 ### Changed
 
 - **The test step uses Go's test cache in local runs.** `go-qa run` without `--ci` runs
