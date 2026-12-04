@@ -2,14 +2,11 @@
 package main
 
 import (
-	"fmt"
 	"os"
 
 	"example.com/consumer-fixture/greet"
 )
 
 func main() {
-	if _, err := fmt.Fprintln(os.Stdout, greet.Hello("world")); err != nil {
-		os.Exit(1)
-	}
+	os.Exit(greet.Run(os.Stdout))
 }

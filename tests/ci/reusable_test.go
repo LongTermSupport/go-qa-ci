@@ -28,7 +28,16 @@ var shaPinned = regexp.MustCompile(`@[0-9a-f]{40}( |$)`)
 
 func readReusable(t *testing.T, name string) reusable {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", name))
+	workflows, err := os.OpenRoot(filepath.Join("..", "..", ".github", "workflows"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := workflows.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	data, err := workflows.ReadFile(name)
 	if err != nil {
 		t.Fatal(err)
 	}
