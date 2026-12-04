@@ -52,7 +52,11 @@ name: CI
 on:
   push:
     branches: ["**"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1" # optional: a weekly full run, a net for drift
 permissions:
   contents: read
 jobs:
@@ -84,6 +88,31 @@ jobs:
       - uses: LongTermSupport/actions-qa-ci@2784a484769348f14ed780db9b45cd3a402bf31e # v0.1.0
 ```
 
+## What a run tests: only what changed, the full suite where it matters
+
+QA proves that a change is safe; anything not changed is not tested. A `scope` job in `reusable-go-qa.yml`
+and `reusable-cross-build.yml` reads the event and the diff and decides:
+
+| Trigger (the `reason` the scope job prints) | What runs                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `docs-only`                                 | only the repo-wide defences (record, suppression, summary, docs, ci: seconds); the cross build's steps skip. The jobs still run and pass, so each required check reports under its own name. Documentation is `docs-paths` |
+| `diff` (an ordinary push or pull request)   | `go-qa run --changed --base <base>`: the changed packages and the packages that import them; the cross build compiles that set for each platform (`go-qa run -t build --changed`) |
+| `judge-change`                              | the full suite: a change to a workflow, `qa/`, a golangci configuration, `go.mod`, `go.sum`, `tools.lock` (`judge-paths`), which a diff cannot bound |
+| `release-tag`                               | the full suite, on a pushed `vX.Y.Z` tag                                                                         |
+| `release-pr`                                | the full suite, on a pull request that cuts a release: its branch matches `release-branch-regex` or its title `release-title-regex` |
+| `manual`                                    | the full suite, on `workflow_dispatch` (or `scope: full`)                                                        |
+| `scheduled`                                 | the full suite, on the weekly schedule                                                                           |
+
+A push to the default branch is never a full run by itself (it is often the dev line): it is measured
+like any other push, and the full suite waits for the release pull request, the release tag, a manual
+run, a judge-change or the schedule. The base of a pull request is its target branch; of a push to any other branch, the merge base with the
+default branch, so a documentation commit cannot carry an earlier red code commit of the branch through;
+of a push to the default branch, what it was before the push. A base that cannot be found (a rewritten
+history) runs the full suite rather than guess, and so does a scope job that fails: the jobs run whatever
+the scope job did, so a required check is never left skipped. Job names do not change with the scope.
+A test that reads a documentation file belongs outside `docs-paths`. Public safety is the exception: it scans every push, a documentation one included, because that
+is where a leaked term would be published.
+
 Inputs of the reusable workflows:
 
 | Workflow       | Input            | Default                           | Meaning                                                                    |
@@ -91,6 +120,11 @@ Inputs of the reusable workflows:
 | go-qa          | `module-dir`     | `.`                               | the directory of the `go.mod` with the tool directive                      |
 |                | `command`        | `go tool go-qa run`               | the go-qa command line, run in `module-dir`                                |
 |                | `runners`        | `["ubuntu-24.04", "ubuntu-24.04-arm"]` | one job per runner label                                              |
+| go-qa, cross build | `scope`      | `auto`                            | `full` forces the whole suite                                              |
+|                | `judge-paths`    | workflows, `qa/`, go.mod, go.sum, tools.lock, golangci config | globs, one per line: a change to one runs the full suite |
+|                | `docs-paths`     | `*.md`, `docs/*`, `LICENSE*`, `CHANGELOG*` | globs, one per line: a change of only these runs no test           |
+|                | `release-branch-regex` | `^release([/-].*)?$`        | a pull request from such a branch cuts a release: the full suite runs         |
+|                | `release-title-regex` | `^Release v?[0-9]+\.[0-9]+\.[0-9]+` | a pull request with such a title cuts a release: the full suite runs |
 | cross build    | `module-dir`     | `.`                               | the module                                                                 |
 |                | `commands`       | required                          | one package path per line                                                  |
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |

@@ -5,6 +5,15 @@ name: go-qa (reusable)
 # by default. The coverage floor, the record and the tagged project stages are the consumer's
 # go-qa.toml, not inputs here: one place states them. docs/consumer-starter.md has the caller.
 #
+# What runs is decided by the change (the owner's rule: QA proves that CHANGES are SAFE, anything not
+# changed is not tested, and a comprehensive run only where it really matters). The scope job reads
+# the event and the diff: a docs-only change runs only the repo-wide defences (record, suppression,
+# summary, docs, ci: seconds; the job still runs, so its required check reports under its own name); an ordinary push or pull request runs `go-qa run --changed` (the changed packages
+# and what imports them); the full suite runs on a release tag, a pull request that cuts a release (a
+# release branch or a "Release X.Y.Z" title), workflow_dispatch, a schedule, and a judge-change (a workflow, QA or lint
+# configuration, go.mod/go.sum or pinned tool version: a diff cannot bound its effect). The caller
+# lists the triggers it wants; docs/consumer-starter.md has them.
+#
 # expect-failure is for proving the gate (.github/workflows/consumer-proof.yml): the job passes only
 # when the command fails, so a planted defect that goes unnoticed turns the job red.
 on:
@@ -22,6 +31,48 @@ on:
         description: JSON array of runner labels, one go-qa job each.
         type: string
         default: '["ubuntu-24.04", "ubuntu-24.04-arm"]'
+      scope:
+        description: auto decides from the event and the change (docs-only, diff or full); full forces the whole suite.
+        type: string
+        default: auto
+      judge-paths:
+        description: Globs of files whose change a diff cannot bound (a change to one runs the full suite), one per line.
+        type: string
+        default: |
+          .github/workflows/*
+          .github/actions/*
+          .github/scripts/*
+          go.mod
+          */go.mod
+          go.sum
+          */go.sum
+          go.work
+          */go.work
+          go.work.sum
+          */go.work.sum
+          tools.lock
+          */tools.lock
+          qa/*
+          */qa/*
+          .golangci*
+          */.golangci*
+      docs-paths:
+        description: Globs of documentation files; a change of only these runs only the repo-wide defences, one per line.
+        type: string
+        default: |
+          *.md
+          docs/*.md
+          LICENSE
+          LICENSE.*
+          CHANGELOG
+      release-branch-regex:
+        description: A pull request from a branch matching this cuts a release and runs the full suite.
+        type: string
+        default: ^release([/-].*)?$
+      release-title-regex:
+        description: A pull request whose title matches this cuts a release and runs the full suite.
+        type: string
+        default: ^Release v?[0-9]+\.[0-9]+\.[0-9]+
       expect-failure:
         description: Pass only when the command fails (proves the gate on a planted defect).
         type: boolean
@@ -35,8 +86,158 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: Scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      reason: ${{ steps.scope.outputs.reason }}
+      base: ${{ steps.scope.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide how much QA this run owes
+        id: scope
+        env:
+          FORCE_SCOPE: ${{ inputs.scope }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          JUDGE_PATHS: ${{ inputs.judge-paths }}
+          DOCS_PATHS: ${{ inputs.docs-paths }}
+          RELEASE_BRANCH_REGEX: ${{ inputs.release-branch-regex }}
+          RELEASE_TITLE_REGEX: ${{ inputs.release-title-regex }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          if [[ "${FORCE_SCOPE}" == "full" ]]; then
+            printf 'mode=full\nreason=manual\nbase=\n' >> "${GITHUB_OUTPUT}"
+            echo "scope: full (forced by the scope input)"
+            exit 0
+          fi
+          # ci-scope begin
+          # Decides how much QA a run owes (the owner's rule: QA proves that CHANGES are SAFE; anything not
+          # changed is not tested; a comprehensive run only where it really matters). Writes mode, reason
+          # and base to $GITHUB_OUTPUT:
+          #   mode full      everything: the whole suite
+          #   mode diff      only what changed against base, and what depends on it
+          #   mode docs-only only documentation changed: the repo-wide defences (record, suppression, summary,
+          #                  docs, ci) still run, the Go stages and the cross build do not
+          # reason names the trigger: release-pr (a pull request that cuts a release: a release branch or a
+          # "Release X.Y.Z" title), release-tag, manual, scheduled, judge-change (a change a
+          # diff cannot bound: workflows, QA and lint configuration, go.mod/go.sum, pinned tool versions),
+          # docs-only, no-change or diff.
+          # The same block is inlined in reusable-go-qa.yml and reusable-cross-build.yml; tests/ci holds the
+          # copies equal to .github/scripts/ci-scope.sh and runs it on every case.
+          set -euo pipefail
+
+          event="${GITHUB_EVENT_NAME:?}"
+          ref="${GITHUB_REF:-}"
+          head_ref="${HEAD_REF:-}"
+          base_ref="${BASE_REF:-}"
+          before="${BEFORE:-}"
+          default_branch="${DEFAULT_BRANCH:-main}"
+          judge_paths="${JUDGE_PATHS:?}"
+          docs_paths="${DOCS_PATHS:?}"
+          release_regex="${RELEASE_BRANCH_REGEX:?}"
+          release_title_regex="${RELEASE_TITLE_REGEX:?}"
+          pr_title="${PR_TITLE:-}"
+
+          emit() {
+            printf 'mode=%s\nreason=%s\nbase=%s\n' "$1" "$2" "$3" >> "${GITHUB_OUTPUT:?}"
+            echo "scope: ${1} (${2})${3:+, against ${3}}"
+          }
+
+          if [[ "${event}" == "workflow_dispatch" ]]; then
+            emit full manual ""
+            exit 0
+          fi
+          if [[ "${event}" == "schedule" ]]; then
+            emit full scheduled ""
+            exit 0
+          fi
+          if [[ "${event}" == "push" && "${ref}" == refs/tags/v* ]]; then
+            emit full release-tag ""
+            exit 0
+          fi
+          # A push to the default branch is never a full run by itself: that line is often the dev line.
+          if [[ "${event}" == "pull_request" ]] && { [[ "${head_ref}" =~ ${release_regex} ]] || [[ "${pr_title}" =~ ${release_title_regex} ]]; }; then
+            emit full release-pr "origin/${base_ref}"
+            exit 0
+          fi
+
+          # What the change is measured against. A pull request: its target branch. A branch other than the
+          # default one: the merge base with the default branch, the whole branch, not the last push, so a
+          # documentation commit cannot carry a red code commit through. The default branch is often the dev
+          # line: a push to it is measured against what it was before the push (a history the push rewrote
+          # can be missing from the clone, and nothing can then be measured: the whole suite runs).
+          if [[ "${event}" == "pull_request" ]]; then
+            base="origin/${base_ref}"
+          elif [[ "${ref}" != "refs/heads/${default_branch}" ]]; then
+            base="origin/${default_branch}"
+          elif [[ -n "${before}" && ! "${before}" =~ ^0+$ ]]; then
+            if ! git cat-file -e "${before}^{commit}" 2> /dev/null; then
+              emit full no-base ""
+              exit 0
+            fi
+            base="${before}"
+          else
+            base="origin/${default_branch}"
+          fi
+          if ! git rev-parse --verify --quiet "${base}^{commit}" > /dev/null; then
+            emit full no-base ""
+            exit 0
+          fi
+
+          # Patterns are git pathspecs: a "*" crosses "/", a pattern without one names a path from the root.
+          # Pathspec magic (a leading ":") is refused: it would change what the pattern means.
+          mapfile -t judge < <(printf '%s\n' "${judge_paths}" | grep -v '^[[:space:]]*$' || true)
+          mapfile -t docs < <(printf '%s\n' "${docs_paths}" | grep -v '^[[:space:]]*$' || true)
+          excludes=()
+          for pattern in "${judge[@]}" "${docs[@]}"; do
+            if [[ "${pattern}" == :* ]]; then
+              echo "scope: the pattern '${pattern}' starts with ':'; pathspec magic is not allowed in judge-paths or docs-paths" >&2
+              exit 2
+            fi
+          done
+          for pattern in "${docs[@]}"; do
+            excludes+=(":(exclude)${pattern}")
+          done
+
+          # The files changed since the base (its merge base, for a pull request), narrowed by pathspecs. A
+          # failing git is a failing script, never "nothing changed".
+          changed_files() {
+            git diff --name-only "${base}...HEAD" -- "$@" 2> /dev/null || git diff --name-only "${base}" HEAD -- "$@"
+          }
+
+          judged=""
+          if (( ${#judge[@]} > 0 )); then
+            judged="$(changed_files "${judge[@]}")"
+          fi
+          everything="$(changed_files)"
+          undocumented="$(changed_files . "${excludes[@]}")"
+
+          if [[ -n "${judged}" ]]; then
+            emit full judge-change "${base}"
+          elif [[ -z "${everything}" ]]; then
+            emit docs-only no-change "${base}"
+          elif [[ -z "${undocumented}" ]]; then
+            emit docs-only docs-only "${base}"
+          else
+            emit diff diff "${base}"
+          fi
+          # ci-scope end
+
   go-qa:
     name: go-qa (${{ matrix.runner }})
+    needs: scope
+    # Runs whatever the scope job did, even when it failed: the job's name is a required check, and a
+    # skipped job would pass it. A scope that did not answer means the full suite.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
@@ -60,7 +261,22 @@ jobs:
         working-directory: ${{ inputs.module-dir }}
         env:
           COMMAND: ${{ inputs.command }}
-        run: bash -c "$COMMAND" 2>&1 | tee "${RUNNER_TEMP}/gate.log"
+          MODE: ${{ needs.scope.outputs.mode }}
+          BASE: ${{ needs.scope.outputs.base }}
+        run: |
+          set -euo pipefail
+          case "${MODE}" in
+            diff)
+              COMMAND="${COMMAND} --changed --base ${BASE}"
+              ;;
+            docs-only)
+              # Only documentation changed: the defences that judge the repository as a whole (and
+              # that read documentation) still run; the Go stages have nothing to prove.
+              COMMAND="${COMMAND} -t record -t suppression -t summary -t docs -t ci"
+              ;;
+          esac
+          echo "go-qa: ${COMMAND}"
+          bash -c "${COMMAND}" 2>&1 | tee "${RUNNER_TEMP}/gate.log"
       - name: The planted defect must have been caught, for the planted reason
         if: ${{ inputs.expect-failure }}
         env:
