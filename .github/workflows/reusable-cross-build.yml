@@ -1,0 +1,67 @@
+name: Cross build (reusable)
+
+# Every command of a consumer repository must build without cgo for every platform it ships:
+# CGO_ENABLED=0 for linux/amd64 and linux/arm64 by default. A command that needs cgo, or a file that
+# only builds on the runner's own platform, fails here instead of at release time.
+#
+# expect-failure is for proving the gate (.github/workflows/consumer-proof.yml): the job passes only
+# when the build fails.
+on:
+  workflow_call:
+    inputs:
+      module-dir:
+        description: Directory of the Go module.
+        type: string
+        default: "."
+      commands:
+        description: Package paths of the commands to build, one per line (for example ./cmd/tool).
+        type: string
+        required: true
+      platforms:
+        description: GOOS/GOARCH pairs to build for, separated by spaces.
+        type: string
+        default: linux/amd64 linux/arm64
+      expect-failure:
+        description: Pass only when the build fails (proves the gate on a planted defect).
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  cross-build:
+    name: Cross build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: ${{ inputs.module-dir }}/go.mod
+          cache-dependency-path: ${{ inputs.module-dir }}/go.sum
+      - name: Build every command for every platform
+        id: gate
+        continue-on-error: ${{ inputs.expect-failure }}
+        working-directory: ${{ inputs.module-dir }}
+        env:
+          COMMANDS: ${{ inputs.commands }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          for platform in ${PLATFORMS}; do
+            goos="${platform%/*}"
+            goarch="${platform#*/}"
+            while IFS= read -r package; do
+              [[ -z "${package}" ]] && continue
+              echo "build ${package} for ${platform}"
+              CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" go build -trimpath -buildvcs=false -o /dev/null "${package}"
+            done <<< "${COMMANDS}"
+          done
+      - name: The planted defect must have been caught
+        if: ${{ inputs.expect-failure && steps.gate.outcome != 'failure' }}
+        run: |
+          echo "::error::the cross build passed although a defect was planted: the gate did not catch it"
+          exit 1

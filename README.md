@@ -342,6 +342,14 @@ This repository's CI installs its tools with `scripts/install-tools.sh`, a thin 
 `go-qa install-tools` built from the checkout, then runs `go-qa run --ci` over itself (job
 `self-gate`).
 
+## Adopting go-qa-ci in a new repository
+
+A repository takes the whole pipeline (go-qa on amd64 and arm64, a cross build, public safety, a
+signed release) by calling the reusable workflows of this repository
+(`.github/workflows/reusable-*.yml`). [docs/consumer-starter.md](docs/consumer-starter.md) lists the
+exact files to add. `.github/workflows/consumer-proof.yml` runs each gate green on a fixture
+consumer and red on a planted defect.
+
 ## Public-safety guard
 
 This repository must stay safe to publish. Two scans guard it:

@@ -1,0 +1,149 @@
+# A new Go repository on go-qa-ci: the files to add
+
+A repository adopts go-qa-ci's whole pipeline with the files below and nothing else. Every workflow
+is a reusable workflow of this repository (`.github/workflows/reusable-*.yml`), so the pipeline is
+maintained here and a consumer only calls it. Replace `<sha>` with one go-qa-ci commit, the same one
+in every `uses:` and `go-qa-ci-ref` below and in `go.mod`: the pipeline that runs is then the one
+that was reviewed, and moving to a new go-qa-ci is one reviewed change of that value.
+
+| Gate                | Where it runs                                  | What it is                                                                                                                         |
+| ------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| go-qa               | `reusable-go-qa.yml`, amd64 and arm64          | `go tool go-qa run`: tests under `-race`, vet, golangci-lint, govulncheck, the coverage floor, the project record, project stages |
+| cross build         | `reusable-cross-build.yml`                     | `CGO_ENABLED=0`, every command, linux/amd64 and linux/arm64                                                                        |
+| public safety       | `reusable-public-safety.yml`                   | gitleaks over the tree and every commit, and the denylist from the `PRIVATE_TERMS` secret                                          |
+| workflows           | `LongTermSupport/actions-qa-ci`                | lint of the workflows themselves                                                                                                   |
+| release             | `reusable-release.yml`, on a `vX.Y.Z` tag      | `-trimpath -buildvcs=false` builds, `sha256sums.txt`, an SSH signature, a GitHub release                                           |
+
+## 1. The tool directive (`go.mod`)
+
+```sh
+go get -tool github.com/LongTermSupport/go-qa-ci/cmd/go-qa@<sha>
+```
+
+This adds `tool github.com/LongTermSupport/go-qa-ci/cmd/go-qa` to `go.mod` and pins the version in
+`go.sum`. `go tool go-qa` is then the one entry point, locally and in CI. A module that is not at the
+repository root has its own `go.mod` and gets the directive there (`module-dir` below).
+
+## 2. The configuration (`qa/go-qa.toml`)
+
+```toml
+[record]
+# Who may sign a project-record decision (docs/record.md). A role is enough.
+deciders = ["repository-owner"]
+
+[coverage]
+fail_under_statements = 90
+
+# A project stage runs a command go-qa does not know, with its own build tags: see docs/stages.md.
+# [[stage]]
+# name = "tagged-tests"
+# phase = "runners"
+# says = "tests behind the integration build tag"
+# command = ["go", "test", "-tags", "integration", "./..."]
+```
+
+The coverage floor, the record and the project stages live here, in one place; the workflows take
+no input for them.
+
+## 3. The caller (`.github/workflows/ci.yml`)
+
+```yaml
+name: CI
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  go-qa:
+    uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-go-qa.yml@<sha>
+    # with:
+    #   module-dir: src      # a module that is not at the root
+  cross-build:
+    uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-cross-build.yml@<sha>
+    with:
+      commands: |
+        ./cmd/tool
+        ./cmd/other
+  public-safety:
+    uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-public-safety.yml@<sha>
+    with:
+      go-qa-ci-ref: <sha>
+    secrets:
+      PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+  workflows:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: LongTermSupport/actions-qa-ci@2784a484769348f14ed780db9b45cd3a402bf31e # v0.1.0
+```
+
+Inputs of the reusable workflows:
+
+| Workflow       | Input            | Default                           | Meaning                                                                    |
+| -------------- | ---------------- | --------------------------------- | -------------------------------------------------------------------------- |
+| go-qa          | `module-dir`     | `.`                               | the directory of the `go.mod` with the tool directive                      |
+|                | `command`        | `go tool go-qa run`               | the go-qa command line, run in `module-dir`                                |
+|                | `runners`        | `["ubuntu-24.04", "ubuntu-24.04-arm"]` | one job per runner label                                              |
+| cross build    | `module-dir`     | `.`                               | the module                                                                 |
+|                | `commands`       | required                          | one package path per line                                                  |
+|                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
+| public safety  | `go-qa-ci-ref`   | required                          | the go-qa-ci commit, the same as after the `@` of `uses:`                  |
+| release        | `module-dir`     | `.`                               | the module                                                                 |
+|                | `commands`       | required                          | one `./cmd/tool` or `name=./cmd/tool` per line                             |
+|                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
+|                | `tag`            | the pushed tag                    | `vX.Y.Z`                                                                   |
+|                | `publish`        | `true`                            | `false` builds, signs and verifies without a release (a dry run)           |
+
+`expect-failure` exists on every reusable workflow and is for proving a gate on a planted defect
+(`.github/workflows/consumer-proof.yml` does); a consumer does not set it.
+
+## 4. The release caller (`.github/workflows/release.yml`)
+
+```yaml
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: write
+jobs:
+  release:
+    uses: LongTermSupport/go-qa-ci/.github/workflows/reusable-release.yml@<sha>
+    with:
+      commands: |
+        ./cmd/tool
+        ./cmd/other
+    secrets:
+      RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+```
+
+A downloader verifies a release with the key's public half:
+
+```sh
+echo "release $(cat release-key.pub)" > allowed_signers
+ssh-keygen -Y verify -f allowed_signers -I release -n goqaci-release -s sha256sums.txt.sig < sha256sums.txt
+sha256sum --check sha256sums.txt
+```
+
+## What the repository owner sets, once
+
+Two repository secrets, and nothing else in the settings:
+
+- `PRIVATE_TERMS`: the denylist, one extended regular expression per line (`docs/denylist.example`
+  shows the format). It never enters the repository or a log. A run with no such secret **fails**, a
+  pull request from a fork included: a scan that could not run does not read as one that passed.
+- `RELEASE_SIGNING_KEY`: an unencrypted OpenSSH private key. A release with no key fails: a release
+  is signed or it is not made.
+
+## What this does not include
+
+- The go-deps allowlist (vendored, pinned, a reason per module) is not part of go-qa-ci.
+- Branch protection (required checks, signed commits, no force push) is a repository setting.
+- A repository's own agent tooling and hooks.

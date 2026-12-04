@@ -31,6 +31,10 @@ func setupGoCacheProblems(repo fs.FS, name string, w workflow) []string {
 			}
 			patterns := []string{defaultCacheKey}
 			if value, set := s.With["cache-dependency-path"]; set {
+				// A GitHub expression (a reusable workflow's module-dir input) is not judged here.
+				if strings.Contains(fmt.Sprint(value), "${{") {
+					continue
+				}
 				patterns = strings.Fields(fmt.Sprint(value))
 			}
 			for _, pattern := range patterns {

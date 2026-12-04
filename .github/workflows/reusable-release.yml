@@ -1,0 +1,132 @@
+name: Release (reusable)
+
+# Builds every command of a consumer repository for every platform it ships, with
+# CGO_ENABLED=0 -trimpath -buildvcs=false, writes sha256sums.txt, signs it with the release key
+# (an SSH key, the RELEASE_SIGNING_KEY secret) as sha256sums.txt.sig, checks the signature, and
+# attaches everything to the GitHub release of the tag. The tag must be vX.Y.Z and must exist.
+# A missing key fails the run: a release is signed or it is not made.
+#
+# Verify a download with the key's public half:
+#   echo "release <public key>" > allowed_signers
+#   ssh-keygen -Y verify -f allowed_signers -I release -n goqaci-release -s sha256sums.txt.sig < sha256sums.txt
+#   sha256sum --check sha256sums.txt
+#
+# publish: false builds, signs and verifies without creating the release (a dry run).
+# expect-failure is for proving the gate (.github/workflows/consumer-proof.yml): the job passes only
+# when the release step fails.
+on:
+  workflow_call:
+    inputs:
+      module-dir:
+        description: Directory of the Go module.
+        type: string
+        default: "."
+      commands:
+        description: The commands to ship, one per line, as a package path (./cmd/tool) or name=package.
+        type: string
+        required: true
+      platforms:
+        description: GOOS/GOARCH pairs to build for, separated by spaces.
+        type: string
+        default: linux/amd64 linux/arm64
+      tag:
+        description: The version tag, vX.Y.Z; the pushed tag when empty.
+        type: string
+        default: ""
+      publish:
+        description: Create the GitHub release; false is a dry run.
+        type: boolean
+        default: true
+      expect-failure:
+        description: Pass only when the release step fails (proves the gate on a planted defect).
+        type: boolean
+        default: false
+    secrets:
+      RELEASE_SIGNING_KEY:
+        description: An unencrypted OpenSSH private key that signs sha256sums.txt.
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: ${{ inputs.module-dir }}/go.mod
+          cache-dependency-path: ${{ inputs.module-dir }}/go.sum
+      - name: Build, sign and publish
+        id: gate
+        continue-on-error: ${{ inputs.expect-failure }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODULE_DIR: ${{ inputs.module-dir }}
+          COMMANDS: ${{ inputs.commands }}
+          PLATFORMS: ${{ inputs.platforms }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          PUBLISH: ${{ inputs.publish }}
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-${REF_NAME}}"
+          if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::the release tag '${tag}' is not vX.Y.Z"
+            exit 1
+          fi
+          if [[ "${PUBLISH}" == "true" ]] && ! git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
+            echo "::error::the tag ${tag} does not exist in this repository"
+            exit 1
+          fi
+          if [[ -z "${SIGNING_KEY}" ]]; then
+            echo "::error::secret RELEASE_SIGNING_KEY is not set: a release is signed or it is not made"
+            exit 1
+          fi
+
+          dist="${GITHUB_WORKSPACE}/dist"
+          mkdir -p "${dist}"
+          for platform in ${PLATFORMS}; do
+            goos="${platform%/*}"
+            goarch="${platform#*/}"
+            while IFS= read -r spec; do
+              [[ -z "${spec}" ]] && continue
+              package="${spec#*=}"
+              name="${spec%%=*}"
+              [[ "${spec}" == *=* ]] || name="$(basename -- "${package}")"
+              echo "build ${name} (${package}) for ${platform}"
+              (cd "${MODULE_DIR}" && CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" \
+                go build -trimpath -buildvcs=false -o "${dist}/${name}_${tag}_${goos}_${goarch}" "${package}")
+            done <<< "${COMMANDS}"
+          done
+
+          (cd "${dist}" && sha256sum -- * > "${RUNNER_TEMP}/sha256sums.txt" && mv "${RUNNER_TEMP}/sha256sums.txt" sha256sums.txt)
+
+          umask 077
+          key="${RUNNER_TEMP}/release-key"
+          trap 'rm -f "${key}" "${key}.pub" "${RUNNER_TEMP}/allowed_signers"' EXIT
+          printf '%s\n' "${SIGNING_KEY}" > "${key}"
+          ssh-keygen -Y sign -q -f "${key}" -n goqaci-release "${dist}/sha256sums.txt"
+          ssh-keygen -y -f "${key}" > "${key}.pub"
+          ssh-keygen -lf "${key}.pub"
+          printf 'release %s\n' "$(cat "${key}.pub")" > "${RUNNER_TEMP}/allowed_signers"
+          ssh-keygen -Y verify -f "${RUNNER_TEMP}/allowed_signers" -I release -n goqaci-release \
+            -s "${dist}/sha256sums.txt.sig" < "${dist}/sha256sums.txt"
+
+          if [[ "${PUBLISH}" == "true" ]]; then
+            gh release create "${tag}" "${dist}"/* --verify-tag --title "${tag}" --generate-notes
+          else
+            echo "dry run: the release ${tag} was built, signed and verified, not published"
+          fi
+      - name: The planted defect must have been caught
+        if: ${{ inputs.expect-failure && steps.gate.outcome != 'failure' }}
+        run: |
+          echo "::error::the release passed although a defect was planted: the gate did not catch it"
+          exit 1

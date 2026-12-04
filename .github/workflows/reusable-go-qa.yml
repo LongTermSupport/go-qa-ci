@@ -1,0 +1,63 @@
+name: go-qa (reusable)
+
+# The Go gate of a consumer repository: `go tool go-qa run` (go-qa-ci pinned by the repository's own
+# `tool` directive, configured by its qa/go-qa.toml) on every runner in `runners`, amd64 and arm64
+# by default. The coverage floor, the record and the tagged project stages are the consumer's
+# go-qa.toml, not inputs here: one place states them. docs/consumer-starter.md has the caller.
+#
+# expect-failure is for proving the gate (.github/workflows/consumer-proof.yml): the job passes only
+# when the command fails, so a planted defect that goes unnoticed turns the job red.
+on:
+  workflow_call:
+    inputs:
+      module-dir:
+        description: Directory of the Go module that holds the go.mod with the go-qa tool directive.
+        type: string
+        default: "."
+      command:
+        description: The go-qa command line, run in module-dir.
+        type: string
+        default: go tool go-qa run
+      runners:
+        description: JSON array of runner labels, one go-qa job each.
+        type: string
+        default: '["ubuntu-24.04", "ubuntu-24.04-arm"]'
+      expect-failure:
+        description: Pass only when the command fails (proves the gate on a planted defect).
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  go-qa:
+    name: go-qa (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.runners) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The record ratchet compares against the merge base, which needs the history.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: ${{ inputs.module-dir }}/go.mod
+          cache-dependency-path: ${{ inputs.module-dir }}/go.sum
+      - name: go-qa
+        id: gate
+        continue-on-error: ${{ inputs.expect-failure }}
+        working-directory: ${{ inputs.module-dir }}
+        env:
+          COMMAND: ${{ inputs.command }}
+        run: bash -c "$COMMAND"
+      - name: The planted defect must have been caught
+        if: ${{ inputs.expect-failure && steps.gate.outcome != 'failure' }}
+        run: |
+          echo "::error::go-qa passed although a defect was planted: the gate did not catch it"
+          exit 1
