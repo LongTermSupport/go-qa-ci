@@ -1,0 +1,244 @@
+package ci_test
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	scopeBegin = "# ci-scope begin"
+	scopeEnd   = "# ci-scope end"
+)
+
+var (
+	defaultJudge = ".github/workflows/*\n.github/actions/*\n.github/scripts/*\ngo.mod\n*/go.mod\ngo.sum\n*/go.sum\ngo.work\ngo.work.sum\ntools.lock\nqa/*\n.golangci*\n*/.golangci*\n"
+	defaultDocs  = "*.md\ndocs/*\nLICENSE*\nCHANGELOG*\n"
+)
+
+func readRepoFile(t *testing.T, elems ...string) string {
+	t.Helper()
+	root, err := os.OpenRoot(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := root.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	data, err := root.ReadFile(filepath.Join(elems...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// scopeBlock is the lines from the begin marker to the end marker, with the indentation of the
+// begin marker removed.
+func scopeBlock(t *testing.T, text, where string) string {
+	t.Helper()
+	var out []string
+	indent := -1
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		switch {
+		case indent < 0 && trimmed == scopeBegin:
+			indent = len(line) - len(trimmed)
+			out = append(out, trimmed)
+		case indent >= 0:
+			if len(line) >= indent && strings.TrimSpace(line[:indent]) == "" {
+				out = append(out, line[indent:])
+			} else {
+				out = append(out, strings.TrimLeft(line, " "))
+			}
+			if trimmed == scopeEnd {
+				return strings.Join(out, "\n")
+			}
+		}
+	}
+	t.Fatalf("%s has no %q ... %q block", where, scopeBegin, scopeEnd)
+	return ""
+}
+
+// The scope decision is one script and two inlined copies; a copy that drifted would decide
+// differently from the one the cases below prove.
+func TestTheInlinedScopeBlocksAreTheScript(t *testing.T) {
+	want := scopeBlock(t, readRepoFile(t, ".github", "scripts", "ci-scope.sh"), "ci-scope.sh")
+	for _, name := range []string{"reusable-go-qa.yml", "reusable-cross-build.yml"} {
+		if got := scopeBlock(t, readRepoFile(t, ".github", "workflows", name), name); got != want {
+			t.Errorf("%s holds a scope block that is not .github/scripts/ci-scope.sh", name)
+		}
+	}
+}
+
+type scopeCase struct {
+	name    string
+	env     map[string]string
+	changed map[string]string // files changed on the branch
+	want    string            // mode/reason
+	base    string            // expected base, "" when none is reported
+}
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, errOut.String())
+	}
+	return strings.TrimSpace(out.String())
+}
+
+func writeIn(t *testing.T, dir, name, content string) {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := root.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if parent := filepath.Dir(name); parent != "." {
+		if err = root.MkdirAll(parent, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = root.WriteFile(name, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readIn(t *testing.T, dir, name string) string {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := root.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	data, err := root.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func runScope(t *testing.T, c scopeCase) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	writeIn(t, dir, "main.go", "package main\n")
+	writeIn(t, dir, "README.md", "x\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "base")
+	git(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	before := git(t, dir, "rev-parse", "HEAD")
+	git(t, dir, "checkout", "-q", "-b", "work")
+	for name, content := range c.changed {
+		writeIn(t, dir, name, content)
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "--allow-empty", "-m", "change")
+
+	outDir := t.TempDir()
+	outFile := filepath.Join(outDir, "output")
+	script, err := filepath.Abs(filepath.Join("..", "..", ".github", "scripts", "ci-scope.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "bash", script)
+	cmd.Dir = dir
+	env := []string{
+		"PATH=" + os.Getenv("PATH"), "GITHUB_OUTPUT=" + outFile, "DEFAULT_BRANCH=main",
+		"JUDGE_PATHS=" + defaultJudge, "DOCS_PATHS=" + defaultDocs, `RELEASE_BRANCH_REGEX=^release([/-].*)?$`,
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+	}
+	for k, v := range c.env {
+		if v == "$BEFORE" {
+			v = before
+		}
+		env = append(env, k+"="+v)
+	}
+	cmd.Env = env
+	var errOut bytes.Buffer
+	cmd.Stderr = &errOut
+	if err = cmd.Run(); err != nil {
+		t.Fatalf("%s: %v: %s", c.name, err, errOut.String())
+	}
+	data := readIn(t, outDir, "output")
+	fields := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(data), "\n") {
+		k, v, _ := strings.Cut(line, "=")
+		fields[k] = v
+	}
+	return fields["mode"] + "/" + fields["reason"], fields["base"]
+}
+
+func TestScopeDecidesHowMuchQAAChangeOwes(t *testing.T) {
+	pr := map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "feature"}
+	cases := []scopeCase{
+		{name: "manual run", env: map[string]string{"GITHUB_EVENT_NAME": "workflow_dispatch"}, want: "full/manual"},
+		{name: "scheduled run", env: map[string]string{"GITHUB_EVENT_NAME": "schedule"}, want: "full/scheduled"},
+		{name: "release tag", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/tags/v1.2.3"}, want: "full/release-tag"},
+		{
+			name: "a branch is not a tag", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/v1-fix", "BEFORE": "$BEFORE"},
+			changed: map[string]string{"main.go": "package main\n// x\n"}, want: "diff/diff",
+		},
+		{name: "release branch into main", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "release/1.2"}, want: "full/release-merge"},
+		{name: "release- branch into main", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "release-1.2"}, want: "full/release-merge"},
+		{
+			name: "a branch that only starts with release", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "main", "HEAD_REF": "releases"},
+			changed: map[string]string{"main.go": "package main\n// x\n"}, want: "diff/diff", base: "origin/main",
+		},
+		{
+			name: "release branch into another branch", env: map[string]string{"GITHUB_EVENT_NAME": "pull_request", "BASE_REF": "develop", "HEAD_REF": "release/1.2"},
+			changed: map[string]string{"main.go": "package main\n// x\n"}, want: "full/no-base",
+		},
+		{name: "docs only", env: pr, changed: map[string]string{"README.md": "y\n", "docs/guide/a.md": "z\n"}, want: "docs-only/docs-only", base: "origin/main"},
+		{name: "no change at all", env: pr, want: "docs-only/no-change", base: "origin/main"},
+		{name: "one go file", env: pr, changed: map[string]string{"pkg/a.go": "package pkg\n"}, want: "diff/diff", base: "origin/main"},
+		{name: "docs and code", env: pr, changed: map[string]string{"README.md": "y\n", "pkg/a.go": "package pkg\n"}, want: "diff/diff", base: "origin/main"},
+		{name: "a workflow changes", env: pr, changed: map[string]string{".github/workflows/ci.yml": "name: x\n"}, want: "full/judge-change", base: "origin/main"},
+		{name: "go.mod changes", env: pr, changed: map[string]string{"go.mod": "module m\n"}, want: "full/judge-change", base: "origin/main"},
+		{name: "a nested go.sum changes", env: pr, changed: map[string]string{"src/go.sum": "x\n"}, want: "full/judge-change", base: "origin/main"},
+		{name: "the go-qa configuration changes", env: pr, changed: map[string]string{"qa/go-qa.toml": "x\n"}, want: "full/judge-change", base: "origin/main"},
+		{name: "the lint configuration changes", env: pr, changed: map[string]string{".golangci.yml": "x\n"}, want: "full/judge-change", base: "origin/main"},
+		{name: "a pinned tool changes", env: pr, changed: map[string]string{"tools.lock": "x\n"}, want: "full/judge-change", base: "origin/main"},
+		{
+			name: "a push is measured against what the branch was", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/work", "BEFORE": "$BEFORE"},
+			changed: map[string]string{"pkg/a.go": "package pkg\n"}, want: "diff/diff",
+		},
+		{
+			name: "a new branch is measured against the default branch", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/work", "BEFORE": strings.Repeat("0", 40)},
+			changed: map[string]string{"pkg/a.go": "package pkg\n"}, want: "diff/diff", base: "origin/main",
+		},
+		{
+			name: "a docs push", env: map[string]string{"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/work", "BEFORE": "$BEFORE"},
+			changed: map[string]string{"docs/a.md": "x\n"}, want: "docs-only/docs-only",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, base := runScope(t, c)
+			if got != c.want {
+				t.Errorf("mode/reason %s, want %s", got, c.want)
+			}
+			if c.base != "" && base != c.base {
+				t.Errorf("base %q, want %q", base, c.base)
+			}
+		})
+	}
+}

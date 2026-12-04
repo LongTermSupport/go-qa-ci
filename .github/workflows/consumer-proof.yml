@@ -42,12 +42,14 @@ jobs:
     name: go-qa, clean consumer
     uses: ./.github/workflows/reusable-go-qa.yml
     with:
+      scope: full
       module-dir: tests/fixtures/consumer/clean
 
   go-qa-planted:
     name: go-qa, planted failing test
     uses: ./.github/workflows/reusable-go-qa.yml
     with:
+      scope: full
       module-dir: tests/fixtures/consumer/planted-test
       runners: '["ubuntu-24.04"]'
       expect-failure: true
@@ -57,6 +59,7 @@ jobs:
     name: cross build, clean consumer
     uses: ./.github/workflows/reusable-cross-build.yml
     with:
+      scope: full
       module-dir: tests/fixtures/consumer/clean
       commands: ./cmd/hello
 
@@ -64,6 +67,7 @@ jobs:
     name: cross build, planted cgo command
     uses: ./.github/workflows/reusable-cross-build.yml
     with:
+      scope: full
       module-dir: tests/fixtures/consumer/planted-cgo
       commands: ./cmd/hello
       expect-failure: true

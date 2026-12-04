@@ -6,6 +6,15 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Added
 
+- **The reusable go-qa and cross-build workflows test only what changed.** A `scope` job reads the event
+  and the diff: a docs-only change runs no test (the heavy jobs skip, so required checks still
+  report), an ordinary push or pull request runs `go-qa run --changed --base <base>`, and the full
+  suite runs on a `vX.Y.Z` tag, a pull request from a release branch into the default branch,
+  `workflow_dispatch`, a schedule, or a judge-change (a workflow, `qa/`, golangci configuration,
+  `go.mod`, `go.sum` or `tools.lock`: a diff cannot bound its effect). New inputs `scope`,
+  `judge-paths`, `docs-paths` and `release-branch-regex`; job names are unchanged. The decision is
+  `.github/scripts/ci-scope.sh`, run by `tests/ci` on every case.
+
 - **Reusable workflows for a consumer repository** (`.github/workflows/reusable-*.yml`, called with
   `workflow_call`): go-qa on amd64 and arm64, a `CGO_ENABLED=0` cross build for linux/amd64 and
   linux/arm64, public safety (gitleaks over the tree and history, and a denylist from a
