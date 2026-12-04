@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -49,7 +50,7 @@ type Store struct {
 	GoInstall func(ctx context.Context, pkg, gobin string) error
 	// GoVersion is the version of the go command that builds the Go tools.
 	GoVersion func() (string, error)
-	// Platform is "GOOS/GOARCH"; release archives exist for ReleasePlatform only.
+	// Platform is "GOOS/GOARCH"; release archives exist for ReleasePlatforms only.
 	Platform string
 	// MaxArchiveBytes caps a release download; zero means DefaultMaxArchiveBytes.
 	MaxArchiveBytes int64
@@ -83,9 +84,11 @@ func DefaultDir() (string, error) {
 	return filepath.Join(cache, "go-qa", "tools"), nil
 }
 
-// dir is where the tool is installed; a Go tool's directory depends on the Go that builds it.
+// dir is where the tool is installed; its directory names the platform, so one cache directory
+// shared by an amd64 and an arm64 machine never serves one the other's binary, and a Go tool's
+// also names the Go that builds it.
 func (s *Store) dir(tool Tool) (string, error) {
-	key := tool.Version
+	key := tool.Version + "+" + strings.ReplaceAll(s.Platform, "/", "-")
 	if tool.Kind == KindGo {
 		goVersion, err := s.GoVersion()
 		if err != nil {
@@ -249,14 +252,14 @@ func (s *Store) checkInstallable(tool Tool) error {
 	if tool.Kind != KindRelease {
 		return nil
 	}
-	if s.Platform != ReleasePlatform {
-		return fmt.Errorf("release archives are pinned for %s only, not %s", ReleasePlatform, s.Platform)
+	if !slices.Contains(ReleasePlatforms, s.Platform) {
+		return fmt.Errorf("release archives are pinned for %s only, not %s", strings.Join(ReleasePlatforms, " and "), s.Platform)
 	}
 	if _, known := releases[tool.Name]; !known {
 		return fmt.Errorf("no archive layout is known for %s", tool.Name)
 	}
-	if tool.SHA256 == "" {
-		return fmt.Errorf("%s is a [release] tool, so tools.lock [checksums] must pin its sha256", tool.Name)
+	if tool.Sum(s.Platform) == "" {
+		return fmt.Errorf("%s is a [release] tool, so tools.lock must pin its sha256 for %s (section %s)", tool.Name, s.Platform, checksumSection(s.Platform))
 	}
 	return nil
 }
@@ -272,6 +275,8 @@ func (s *Store) buildGo(ctx context.Context, tool Tool, stage string) error {
 // extracts the binary.
 func (s *Store) fetchRelease(ctx context.Context, tool Tool, stage string) error {
 	spec := releases[tool.Name]
+	goarch := arch(s.Platform)
+	url := spec.url(tool.Version, goarch)
 	limit := s.MaxArchiveBytes
 	if limit == 0 {
 		limit = DefaultMaxArchiveBytes
@@ -279,16 +284,16 @@ func (s *Store) fetchRelease(ctx context.Context, tool Tool, stage string) error
 	var archive bytes.Buffer
 	hash := sha256.New()
 	capped := &cappedWriter{w: io.MultiWriter(&archive, hash), left: limit}
-	if err := s.Download(ctx, spec.url(tool.Version), capped); err != nil {
+	if err := s.Download(ctx, url, capped); err != nil {
 		if errors.Is(err, errArchiveTooLarge) {
-			return fmt.Errorf("the archive at %s exceeds %d bytes", spec.url(tool.Version), limit)
+			return fmt.Errorf("the archive at %s exceeds %d bytes", url, limit)
 		}
-		return fmt.Errorf("downloading %s: %w", spec.url(tool.Version), err)
+		return fmt.Errorf("downloading %s: %w", url, err)
 	}
-	if got := hex.EncodeToString(hash.Sum(nil)); got != tool.SHA256 {
-		return fmt.Errorf("the archive has sha256 %s, tools.lock pins %s", got, tool.SHA256)
+	if got := hex.EncodeToString(hash.Sum(nil)); got != tool.Sum(s.Platform) {
+		return fmt.Errorf("the archive has sha256 %s, tools.lock pins %s", got, tool.Sum(s.Platform))
 	}
-	return extract(archive.Bytes(), spec.zipped, spec.member(tool.Version), filepath.Join(stage, tool.Name))
+	return extract(archive.Bytes(), spec.zipped, spec.member(tool.Version, goarch), filepath.Join(stage, tool.Name))
 }
 
 func httpDownload(ctx context.Context, url string, w io.Writer) error {

@@ -325,16 +325,17 @@ tool; it fetches nothing for a tool that is already installed. `--check` install
 line, for a CI step that must put them on `PATH` (`go-qa install-tools --print-path >> "$GITHUB_PATH"`).
 
 The tools live under `$GOQA_TOOLS_DIR`, else `<user cache directory>/go-qa/tools`, as
-`<name>/<version>/<name>`, so two versions never overwrite each other. Every release archive
+`<name>/<version>+<os>-<arch>/<name>`, so two versions, or two architectures sharing one cache
+directory, never overwrite each other. Every release archive
 (golangci-lint, ast-grep, gitleaks, actionlint) is verified against the sha256 pinned in
 `tools.lock` before it is unpacked, never against a checksum file published beside it, and a
 release tool with no pinned sha256 is refused; the Go tools (deadcode, govulncheck, gremlins) are
 built with `go install <package>@<version>`, verified by the Go checksum database. A tool is built
 in a scratch directory and renamed into place, so a failed download, checksum, extraction or build
-leaves nothing that looks installed. Release archives are linux/amd64 only; on another platform
-installing a release tool fails naming the platform. `go-qa install-tools` with no names, and a
-`go-qa run` whose steps need a release tool, therefore fail there; a run whose steps need only
-Go tools works. The Go
+leaves nothing that looks installed. Release archives are pinned for linux/amd64 and linux/arm64 (a sha256 for each, in `[checksums]`
+and `[checksums.linux_arm64]`); on another platform installing a release tool fails naming the
+platforms. `go-qa install-tools` with no names, and a `go-qa run` whose steps need a release tool,
+therefore fail there; a run whose steps need only Go tools works. The Go
 toolchain itself is the one the project's `go.mod` requires.
 
 This repository's CI installs its tools with `scripts/install-tools.sh`, a thin call of

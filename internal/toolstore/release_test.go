@@ -96,8 +96,13 @@ func TestExtractReadsAZipMember(t *testing.T) {
 
 func TestEveryReleaseToolHasAnArchiveLayout(t *testing.T) {
 	for name, spec := range releases {
-		if !strings.HasPrefix(spec.url("1.2.3"), "https://") || spec.member("1.2.3") == "" {
-			t.Errorf("%s: %q, %q", name, spec.url("1.2.3"), spec.member("1.2.3"))
+		for _, goarch := range []string{"amd64", "arm64"} {
+			if !strings.HasPrefix(spec.url("1.2.3", goarch), "https://") || spec.member("1.2.3", goarch) == "" {
+				t.Errorf("%s %s: %q, %q", name, goarch, spec.url("1.2.3", goarch), spec.member("1.2.3", goarch))
+			}
+		}
+		if spec.url("1.2.3", "amd64") == spec.url("1.2.3", "arm64") {
+			t.Errorf("%s: the amd64 and arm64 archives share a URL", name)
 		}
 	}
 }

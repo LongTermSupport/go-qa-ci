@@ -89,7 +89,7 @@ func TestToolsLockVersionsArePinnedExactly(t *testing.T) {
 			if strings.Trim(e.value, "0123456789.") != "" {
 				t.Errorf("%s: %q is not an exact version", e.name, e.value)
 			}
-		case "checksums":
+		case "checksums", "checksums.linux_arm64":
 			if len(e.value) != 64 || strings.Trim(e.value, "0123456789abcdef") != "" {
 				t.Errorf("%s: %q is not a sha256", e.name, e.value)
 			}
@@ -100,15 +100,17 @@ func TestToolsLockVersionsArePinnedExactly(t *testing.T) {
 }
 
 func TestEveryReleaseToolPinsTheSha256OfItsArchive(t *testing.T) {
-	pinned := map[string]bool{}
-	for _, e := range readLock(t) {
-		if e.section == "checksums" {
-			pinned[e.name] = true
+	for _, section := range []string{"checksums", "checksums.linux_arm64"} {
+		pinned := map[string]bool{}
+		for _, e := range readLock(t) {
+			if e.section == section {
+				pinned[e.name] = true
+			}
 		}
-	}
-	for _, e := range readLock(t) {
-		if e.section == "release" && !pinned[e.name] {
-			t.Errorf("%s is a [release] tool with no sha256 in [checksums]: trusting the checksum file of the same release lets a replaced asset vouch for itself", e.name)
+		for _, e := range readLock(t) {
+			if e.section == "release" && !pinned[e.name] {
+				t.Errorf("%s is a [release] tool with no sha256 in [%s]: trusting the checksum file of the same release lets a replaced asset vouch for itself", e.name, section)
+			}
 		}
 	}
 }

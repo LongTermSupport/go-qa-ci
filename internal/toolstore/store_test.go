@@ -157,7 +157,9 @@ func TestInstallPlacesEveryToolUnderItsVersion(t *testing.T) {
 	for name, version := range map[string]string{"golangci-lint": "2.14.0", "ast-grep": "0.50.0", "deadcode": "v0.52.0"} {
 		path, ok := f.store.Resolve(name)
 		if name == "deadcode" {
-			version += "+go1.25.1" // a Go tool is keyed by the Go that builds it too
+			version += "+linux-amd64+go1.25.1" // a Go tool is keyed by the Go that builds it too
+		} else {
+			version += "+linux-amd64"
 		}
 		want := filepath.Join(f.store.Dir, name, version, name)
 		if !ok || path != want {
@@ -297,7 +299,7 @@ func TestEnsureInstallsWhatIsMissingAndPutsThePinnedCopyFirstOnPath(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(f.store.Dir, "ast-grep", "0.50.0", "ast-grep"); found != want {
+	if want := filepath.Join(f.store.Dir, "ast-grep", "0.50.0+linux-amd64", "ast-grep"); found != want {
 		t.Errorf("a PATH copy answers for the pinned tool: %s, want %s", found, want)
 	}
 	if len(f.downloads) != 1 {
@@ -443,5 +445,80 @@ func TestAnArchiveBeyondTheSizeCapIsRefusedBeforeItIsHashed(t *testing.T) {
 	}
 	if left := entries(t, f.store.Dir); len(left) != 0 {
 		t.Errorf("left files behind: %v", left)
+	}
+}
+
+const golangciARM64URL = "https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-arm64.tar.gz"
+
+// On linux/arm64 the arm64 archive is fetched and judged against the arm64 pin, not the amd64 one.
+func TestInstallOnArm64FetchesTheArm64ArchiveAgainstTheArm64Pin(t *testing.T) {
+	archive := tarGz(t, "golangci-lint-2.14.0-linux-arm64/golangci-lint", []byte("golangci-arm64"))
+	lock, err := toolstore.ParseLock("[release]\ngolangci-lint = \"2.14.0\"\n[checksums]\ngolangci-lint = \"" + sum([]byte("the amd64 archive")) + "\"\n" +
+		"[checksums.linux_arm64]\ngolangci-lint = \"" + sum(archive) + "\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	store := &toolstore.Store{
+		Dir: t.TempDir(), Lock: lock, Platform: "linux/arm64", Log: io.Discard,
+		Download: func(_ context.Context, url string, w io.Writer) error {
+			asked = append(asked, url)
+			_, err := w.Write(archive)
+			return err
+		},
+	}
+	if err = store.Install(t.Context(), "golangci-lint"); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != golangciARM64URL {
+		t.Errorf("downloaded %v, want %s", asked, golangciARM64URL)
+	}
+	if _, ok := store.Resolve("golangci-lint"); !ok {
+		t.Error("the installed tool does not resolve")
+	}
+}
+
+func TestInstallOnArm64RefusesAToolWithOnlyAnAmd64PinBeforeDownloading(t *testing.T) {
+	lock, err := toolstore.ParseLock("[release]\ngolangci-lint = \"2.14.0\"\n[checksums]\ngolangci-lint = \"" + sum([]byte("x")) + "\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloaded := false
+	store := &toolstore.Store{
+		Dir: t.TempDir(), Lock: lock, Platform: "linux/arm64", Log: io.Discard,
+		Download: func(context.Context, string, io.Writer) error {
+			downloaded = true
+			return nil
+		},
+	}
+	err = store.Install(t.Context(), "golangci-lint")
+	if err == nil || !strings.Contains(err.Error(), "[checksums.linux_arm64]") || downloaded {
+		t.Fatalf("got %v, downloaded %v", err, downloaded)
+	}
+}
+
+// One cache directory shared by an amd64 and an arm64 machine keeps each one's binary apart.
+func TestOnePlatformNeverResolvesAnotherPlatformsInstall(t *testing.T) {
+	archive := tarGz(t, "golangci-lint-2.14.0-linux-arm64/golangci-lint", []byte("arm"))
+	lock, err := toolstore.ParseLock("[release]\ngolangci-lint = \"2.14.0\"\n[checksums]\ngolangci-lint = \"" + sum([]byte("amd")) + "\"\n" +
+		"[checksums.linux_arm64]\ngolangci-lint = \"" + sum(archive) + "\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	newStore := func(platform string) *toolstore.Store {
+		return &toolstore.Store{
+			Dir: dir, Lock: lock, Platform: platform, Log: io.Discard,
+			Download: func(_ context.Context, _ string, w io.Writer) error { _, err := w.Write(archive); return err },
+		}
+	}
+	if err = newStore("linux/arm64").Install(t.Context(), "golangci-lint"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := newStore("linux/amd64").Resolve("golangci-lint"); found {
+		t.Error("the amd64 store resolved the arm64 install")
+	}
+	if _, found := newStore("linux/arm64").Resolve("golangci-lint"); !found {
+		t.Error("the arm64 store lost its own install")
 	}
 }

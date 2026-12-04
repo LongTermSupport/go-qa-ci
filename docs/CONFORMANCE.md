@@ -67,7 +67,7 @@ account. Further known limits that are not a failure of a named clause, kept her
 mistaken for conformance:
 
 - The pinned external tools are installed from the `tools.lock` embedded in the binary by
-  `go-qa install-tools`; release archives are pinned for linux/amd64 only.
+  `go-qa install-tools`; release archives are pinned for linux/amd64 and linux/arm64.
 - `govulncheck` needs the network to fetch the vulnerability database, so `vuln` cannot run offline.
 - The `licences` runner of the design brief is not built.
 - TOOLING-SPEC 9.1 grades the project level against the toolchain spec and also against section 7
