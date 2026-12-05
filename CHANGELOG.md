@@ -4,6 +4,11 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+## v0.1.0 (2026-12-05)
+
+The first release. A consumer pins the commit this tag points at (`go get -tool
+github.com/LongTermSupport/go-qa-ci/cmd/go-qa@v0.1.0`) or the tag itself.
+
 ### Added
 
 - **The reusable go-qa and cross-build workflows test only what changed.** A `scope` job reads the event

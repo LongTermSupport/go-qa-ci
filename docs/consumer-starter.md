@@ -2,7 +2,8 @@
 
 A repository adopts go-qa-ci's whole pipeline with the files below and nothing else. Every workflow
 is a reusable workflow of this repository (`.github/workflows/reusable-*.yml`), so the pipeline is
-maintained here and a consumer only calls it. Replace `<sha>` with one go-qa-ci commit, the same one
+maintained here and a consumer only calls it. Replace `<sha>` with one go-qa-ci commit (the one a release tag such as `v0.1.0` points at is a good
+choice; a `uses:` pinned by commit cannot be moved by retagging), the same one
 in every `uses:` and `go-qa-ci-ref` below and in `go.mod`: the pipeline that runs is then the one
 that was reviewed, and moving to a new go-qa-ci is one reviewed change of that value.
 
