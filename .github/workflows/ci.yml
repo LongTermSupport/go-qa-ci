@@ -142,11 +142,15 @@ jobs:
           BASE: ${{ needs.scope.outputs.base }}
         run: |
           set -euo pipefail
-          case "$SCOPE" in
-            docs) go-qa run --ci -t record -t suppression -t summary -t docs -t ci ;;
-            changed) go-qa run --ci --changed --base "$BASE" ;;
-            *) go-qa run --ci ;;
-          esac
+          # The full run is a line of its own: tests/selfgate holds the job to `go-qa run --ci`
+          # (TOOLING-SPEC 8.2).
+          if [ "$SCOPE" = docs ]; then
+            go-qa run --ci -t record -t suppression -t summary -t docs -t ci
+          elif [ "$SCOPE" = changed ]; then
+            go-qa run --ci --changed --base "$BASE"
+          else
+            go-qa run --ci
+          fi
 
   workflows:
     name: Workflow and script lint
