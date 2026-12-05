@@ -8,3 +8,19 @@ exceptions:
     hazard: "A documentation push that leaks a secret or a private term would be published without the scan that exists to catch it"
     scope: "Only the public-safety workflow, whose gitleaks and denylist jobs take under a minute per push"
     decision: https://github.com/LongTermSupport/go-qa-ci/blob/main/.github/workflows/public-safety.yml
+
+  # public-safety.yml has jobs of its own (the denylist and text scans) that scan every push, so it
+  # has no scope gate: a gate would skip the scan for a documentation push, the text a leak is in.
+  - id: actionsqaci.scopedRun
+    path: .github/workflows/public-safety.yml
+    hazard: "A scope gate would skip the secret and denylist scans for a documentation push, and a leak is published in exactly that text"
+    scope: "Only the public-safety workflow, which runs more than the standard asks for, never less"
+    decision: "taken by the coordinator under the owner's unattended rule, 5 Dec; reversible by the owner"
+
+  # consumer-proof.yml proves each reusable workflow on a fixture; the gates it calls scope
+  # themselves. Its one own job makes the throwaway key the reusable release proofs sign with.
+  - id: actionsqaci.scopedRun
+    path: .github/workflows/consumer-proof.yml
+    hazard: "The one job of its own (release-key, a throwaway signing key for the release proofs) is not a scope gate, so the standard asks for a gate this workflow's callers already carry"
+    scope: "Only the consumer-proof workflow, whose called workflows scope themselves and which runs more than the standard asks for, never less"
+    decision: "taken by the coordinator under the owner's unattended rule, 5 Dec; reversible by the owner"

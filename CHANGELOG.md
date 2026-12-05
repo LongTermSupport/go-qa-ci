@@ -6,7 +6,7 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Changed
 
-- The consumer starter and this repository's CI pin actions-qa-ci v0.3.0 (`cedb67d172c093bdc27fcd36ea15de262910b244`), which judges the scope gate by what it does (skip polarity, a failed gate runs the job, `--no-renames`, merge-base), takes the QA and lint configuration and `tools.lock` as full-run files, and no longer asks a caller of reusable workflows for a gate of its own.
+- The consumer starter and this repository's CI pin actions-qa-ci v0.3.0 (`cedb67d172c093bdc27fcd36ea15de262910b244`), which judges the scope gate by what it does (skip polarity, a failed gate runs the job, `--no-renames`, merge-base), takes the QA and lint configuration and `tools.lock` as full-run files, and no longer asks a caller of reusable workflows for a gate of its own. This repository's own CI now starts with a scope gate: documentation alone runs only the self-gate's repository-wide stages, an ordinary change runs the self-gate over what it touches (`go-qa run --changed`), and the full suite runs on the named triggers.
 
 ## v0.1.0 (2026-12-05)
 
