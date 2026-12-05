@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: LongTermSupport/actions-qa-ci@ad81f5c1a62b26b8dbffd51a2180df7ba3c0120b # v0.2.0
+      - uses: LongTermSupport/actions-qa-ci@cedb67d172c093bdc27fcd36ea15de262910b244 # v0.3.0
 ```
 
 Public safety is its own workflow (`.github/workflows/public-safety.yml`), because it scans more

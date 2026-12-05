@@ -1,5 +1,27 @@
 version: 1
 
+# Documentation that the tests or the program read is code to a docs-only change: the scope gate
+# must run the tests when one of these changes (these were the Markdown the old push path filter
+# kept in).
+docsOnly:
+  inputs:
+    - path: docs/CONFORMANCE.md
+      reason: The conformance and pack tests read the recorded conformance gaps, so a change to this page can break them
+    - path: docs/analyzers.md
+      reason: The conformance and pack tests read this page, so an edit to it can fail them and the build
+    - path: docs/defences.md
+      reason: The conformance and pack tests read this page, so an edit to it can fail them and the build
+    - path: docs/golangci.md
+      reason: The self-gate test reads this page to hold the golangci configuration to it, so an edit can fail the build
+    - path: docs/astgrep.md
+      reason: The ast-grep pack test reads this page, so an edit to it can fail the build
+    - path: README.md
+      reason: The conformance, pack and configuration tests read the README, so an edit to it can break the build
+    - path: ruledocs/**
+      reason: These pages are embedded in the go-qa binary and printed by rule-doc, so an edit changes the program
+    - path: internal/**
+      reason: Markdown under internal is embedded in the binary by go:embed, so an edit changes the program
+
 exceptions:
   # The secret and denylist scans exist to catch a leak in exactly the text a docs-only push
   # publishes, and this repository is public, so they run on every push.
@@ -8,3 +30,19 @@ exceptions:
     hazard: "A documentation push that leaks a secret or a private term would be published without the scan that exists to catch it"
     scope: "Only the public-safety workflow, whose gitleaks and denylist jobs take under a minute per push"
     decision: https://github.com/LongTermSupport/go-qa-ci/blob/main/.github/workflows/public-safety.yml
+
+  # public-safety.yml has jobs of its own (the denylist and text scans) that scan every push, so it
+  # has no scope gate: a gate would skip the scan for a documentation push, the text a leak is in.
+  - id: actionsqaci.scopedRun
+    path: .github/workflows/public-safety.yml
+    hazard: "A scope gate would skip the secret and denylist scans for a documentation push, and a leak is published in exactly that text"
+    scope: "Only the public-safety workflow, which runs more than the standard asks for, never less"
+    decision: "Owner: standing rule Q57 (answered with the recommended option unless controversial), applied by the coordinator on 2026-12-05 (go-qa-ci pull request 34); reversible by the owner"
+
+  # consumer-proof.yml proves each reusable workflow on a fixture; the gates it calls scope
+  # themselves. Its one own job makes the throwaway key the reusable release proofs sign with.
+  - id: actionsqaci.scopedRun
+    path: .github/workflows/consumer-proof.yml
+    hazard: "The one job of its own (release-key, a throwaway signing key for the release proofs) is not a scope gate, so the standard asks for a gate this workflow's callers already carry"
+    scope: "Only the consumer-proof workflow, whose called workflows scope themselves and whose push trigger keeps its own path filter for documentation"
+    decision: "Owner: standing rule Q57 (answered with the recommended option unless controversial), applied by the coordinator on 2026-12-05 (go-qa-ci pull request 34); reversible by the owner"
