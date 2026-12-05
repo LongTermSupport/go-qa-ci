@@ -11,8 +11,12 @@ docsOnly:
       reason: The conformance and pack tests read this page, so an edit to it can fail them and the build
     - path: docs/defences.md
       reason: The conformance and pack tests read this page, so an edit to it can fail them and the build
+    - path: docs/golangci.md
+      reason: The self-gate test reads this page to hold the golangci configuration to it, so an edit can fail the build
+    - path: docs/astgrep.md
+      reason: The ast-grep pack test reads this page, so an edit to it can fail the build
     - path: README.md
-      reason: The pack and scope tests read the README, so an edit to it can break the build
+      reason: The conformance, pack and configuration tests read the README, so an edit to it can break the build
     - path: ruledocs/**
       reason: These pages are embedded in the go-qa binary and printed by rule-doc, so an edit changes the program
     - path: internal/**
@@ -33,12 +37,12 @@ exceptions:
     path: .github/workflows/public-safety.yml
     hazard: "A scope gate would skip the secret and denylist scans for a documentation push, and a leak is published in exactly that text"
     scope: "Only the public-safety workflow, which runs more than the standard asks for, never less"
-    decision: "Owner: standing rule Q57 (answered with the recommended option unless controversial), applied by the coordinator on 5 Dec 2026; reversible by the owner"
+    decision: "Owner: standing rule Q57 (answered with the recommended option unless controversial), applied by the coordinator on 2026-12-05 (go-qa-ci pull request 34); reversible by the owner"
 
   # consumer-proof.yml proves each reusable workflow on a fixture; the gates it calls scope
   # themselves. Its one own job makes the throwaway key the reusable release proofs sign with.
   - id: actionsqaci.scopedRun
     path: .github/workflows/consumer-proof.yml
     hazard: "The one job of its own (release-key, a throwaway signing key for the release proofs) is not a scope gate, so the standard asks for a gate this workflow's callers already carry"
-    scope: "Only the consumer-proof workflow, whose called workflows scope themselves and which runs more than the standard asks for, never less"
-    decision: "Owner: standing rule Q57 (answered with the recommended option unless controversial), applied by the coordinator on 5 Dec 2026; reversible by the owner"
+    scope: "Only the consumer-proof workflow, whose called workflows scope themselves and whose push trigger keeps its own path filter for documentation"
+    decision: "Owner: standing rule Q57 (answered with the recommended option unless controversial), applied by the coordinator on 2026-12-05 (go-qa-ci pull request 34); reversible by the owner"
