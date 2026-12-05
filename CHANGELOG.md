@@ -4,6 +4,10 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Changed
+
+- The consumer starter and this repository's CI pin actions-qa-ci v0.3.0 (`cedb67d172c093bdc27fcd36ea15de262910b244`), which judges the scope gate by what it does (skip polarity, a failed gate runs the job, `--no-renames`, merge-base), takes the QA and lint configuration and `tools.lock` as full-run files, and no longer asks a caller of reusable workflows for a gate of its own.
+
 ## v0.1.0 (2026-12-05)
 
 The first release. A consumer pins the commit this tag points at (`go get -tool

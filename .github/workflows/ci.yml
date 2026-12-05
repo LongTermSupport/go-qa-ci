@@ -121,4 +121,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: LongTermSupport/actions-qa-ci@2784a484769348f14ed780db9b45cd3a402bf31e # v0.1.0
+      - uses: LongTermSupport/actions-qa-ci@cedb67d172c093bdc27fcd36ea15de262910b244 # v0.3.0
