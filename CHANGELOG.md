@@ -2,6 +2,17 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.3.0 (2026-12-07)
+
+### Changed
+
+- **Every reusable workflow runs on arm64 as well as amd64 by default**, the same work on both
+  (go-qa, cross build, public safety and release). A caller opts out only with the new input
+  `arm64: false`, never by omission. The release workflow's arm64 job is a dry run: only the amd64
+  job publishes. **Required checks change**: cross-build, public-safety and release job names gain a
+  `(<runner>)` suffix (docs/consumer-starter.md lists them). `tests/ci` fails if the default ever
+  stops including arm64.
+
 ## v0.2.1 (2026-12-07)
 
 ### Fixed

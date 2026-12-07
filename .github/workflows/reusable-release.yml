@@ -38,6 +38,10 @@ on:
         description: GOOS/GOARCH pairs to build for, separated by spaces.
         type: string
         default: linux/amd64 linux/arm64
+      arm64:
+        description: Also build, sign and verify on an arm64 runner as a dry run (nothing published), the same work as on amd64. The default is true; false is the explicit opt-out.
+        type: boolean
+        default: true
       tag:
         description: The version tag, vX.Y.Z; the pushed tag when empty.
         type: string
@@ -64,9 +68,13 @@ permissions:
 
 jobs:
   release:
-    name: Release
-    runs-on: ubuntu-24.04
+    name: Release (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.arm64 && '["ubuntu-24.04", "ubuntu-24.04-arm"]' || '["ubuntu-24.04"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,7 +95,8 @@ jobs:
           PLATFORMS: ${{ inputs.platforms }}
           INPUT_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
-          PUBLISH: ${{ inputs.publish }}
+          # Only the amd64 job publishes; the arm64 job is the same build, signed and verified, as a dry run.
+          PUBLISH: ${{ inputs.publish && matrix.runner == 'ubuntu-24.04' }}
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           set -euo pipefail

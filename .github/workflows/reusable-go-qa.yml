@@ -36,9 +36,13 @@ on:
         type: string
         default: go tool go-qa run
       runners:
-        description: JSON array of runner labels, one go-qa job each.
+        description: JSON array of runner labels, one go-qa job each. Used only while arm64 is true.
         type: string
         default: '["ubuntu-24.04", "ubuntu-24.04-arm"]'
+      arm64:
+        description: Run on arm64 as well, the same work as on amd64. The default is true; false is the explicit opt-out and leaves amd64 alone.
+        type: boolean
+        default: true
       scope:
         description: auto decides from the event and the change (docs-only, diff or full); full forces the whole suite.
         type: string
@@ -256,7 +260,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON(inputs.runners) }}
+        runner: ${{ fromJSON(inputs.arm64 && inputs.runners || '["ubuntu-24.04"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

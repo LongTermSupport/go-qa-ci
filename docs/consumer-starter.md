@@ -128,9 +128,9 @@ prefix; a `name:` on the caller job replaces it):
 | Caller job      | Checks to require                                                                                    |
 | --------------- | ---------------------------------------------------------------------------------------------------- |
 | `go-qa`         | `go-qa / go-qa (ubuntu-24.04)`, `go-qa / go-qa (ubuntu-24.04-arm)`, `go-qa / Scope`                   |
-| `cross-build`   | `cross-build / Cross build`, `cross-build / Scope`                                                    |
-| `public-safety` | `public-safety / Secret scan (gitleaks)`, `public-safety / Denylist scan (tree and history)` (the caller job of `public-safety.yml`) |
-| `release`       | `release / Release` (on a tag only: do not require it on branches)                                    |
+| `cross-build`   | `cross-build / Cross build (ubuntu-24.04)`, `... (ubuntu-24.04-arm)`, `cross-build / Scope`           |
+| `public-safety` | `public-safety / Secret scan (gitleaks) (<runner>)`, `public-safety / Denylist scan (tree and history) (<runner>)`, each for both runners |
+| `release`       | `release / Release (ubuntu-24.04)`, `... (ubuntu-24.04-arm)` (on a tag only: do not require it on branches) |
 | `workflows`     | `workflows`                                                                                           |
 
 The `go-qa (...)` names follow `runners`: a repository that passes a different list requires those.
@@ -200,7 +200,8 @@ Inputs of the reusable workflows:
 |                | `command`        | `go tool go-qa run`               | the go-qa command line, run in `module-dir`; the scope appends its flags   |
 |                | `go-version-file` | `<module-dir>/go.mod`            | the go.mod whose toolchain is installed (all but public safety)            |
 |                | `cache-dependency-path` | `<module-dir>/go.sum`      | the go.sum files the caches are keyed on, one per line (all but public safety) |
-|                | `runners`        | `["ubuntu-24.04", "ubuntu-24.04-arm"]` | one job per runner label                                              |
+|                | `runners`        | `["ubuntu-24.04", "ubuntu-24.04-arm"]` | one job per runner label, while `arm64` is true                       |
+| every workflow | `arm64`          | `true`                            | `false` is the explicit opt-out: amd64 only                                |
 | go-qa, cross build | `scope`      | `auto`                            | `full` forces the whole suite                                              |
 |                | `judge-paths`    | workflows, `qa/`, go.mod, go.sum, tools.lock, golangci config | globs, one per line: a change to one runs the full suite |
 |                | `docs-paths`     | `*.md`, `docs/*.md`, `LICENSE`, `LICENSE.*`, `CHANGELOG` | globs, one per line: a change of only these runs only the repo-wide defences |
@@ -218,9 +219,11 @@ Inputs of the reusable workflows:
 |                | `tag`            | the pushed tag                    | `vX.Y.Z`                                                                   |
 |                | `publish`        | `true`                            | `false` builds, signs and verifies without a release (a dry run)           |
 
-The arm64 job needs a runner labelled `ubuntu-24.04-arm`. GitHub provides it free to public
-repositories; a private repository without such a runner would queue that job forever, so it passes
-`runners: '["ubuntu-24.04"]'` until it has one.
+Every reusable workflow runs on arm64 as well as amd64 by default, the same work on both. A caller
+opts out only with `arm64: false`, never by omission. The arm64 job needs a runner labelled
+`ubuntu-24.04-arm`. GitHub provides it free to public repositories; a private repository without
+such a runner would queue that job forever, so it passes `arm64: false` until it has one. The
+release workflow's arm64 job is a dry run: only the amd64 job publishes.
 
 `expect-failure` (with `expected-message`) exists on every reusable workflow and is for proving a
 gate on a planted defect (`.github/workflows/consumer-proof.yml` does): the job passes only when the
