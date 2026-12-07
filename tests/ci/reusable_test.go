@@ -156,7 +156,7 @@ func TestEveryReusableWorkflowRunsOnArm64ByDefault(t *testing.T) {
 			if j.RunsOn != "${{ matrix.runner }}" {
 				t.Errorf("%s job %s runs on %q, not on the runner matrix, so it never runs on arm64", name, jobName, j.RunsOn)
 			}
-			expr, _ := j.Strategy.Matrix["runner"].(string)
+			expr := fmt.Sprint(j.Strategy.Matrix["runner"])
 			if !strings.Contains(expr, "inputs.arm64") {
 				t.Errorf("%s job %s: the runner matrix %q does not depend on the arm64 input", name, jobName, expr)
 			}

@@ -154,8 +154,8 @@ jobs:
               # anything is signed; the runner of the other platform runs that platform's binaries.
               if [[ "${platform}" == "${native}" && -n "${SMOKE_ARGS}" ]]; then
                 echo "smoke run: ${name}_${tag}_${goos}_${goarch} ${SMOKE_ARGS}"
-                # shellcheck disable=SC2086 # SMOKE_ARGS is a word list by design
-                if ! "${dist}/${name}_${tag}_${goos}_${goarch}" ${SMOKE_ARGS}; then
+                read -r -a smoke <<< "${SMOKE_ARGS}"
+                if ! "${dist}/${name}_${tag}_${goos}_${goarch}" "${smoke[@]}"; then
                   echo "::error::smoke run failed: ${name} for ${platform} did not run cleanly with '${SMOKE_ARGS}'"
                   exit 1
                 fi
