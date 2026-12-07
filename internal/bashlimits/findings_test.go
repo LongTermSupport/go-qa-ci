@@ -375,8 +375,7 @@ func TestWrittenAllowlistIsWorldReadable(t *testing.T) {
 // os.Root follows a link at the last name, so a write in place would land on the file it names.
 func TestRewriteReplacesALinkedAllowlist(t *testing.T) {
 	root := repo(t)
-	elsewhere := filepath.Join(root, "elsewhere")
-	before, err := os.ReadFile(filepath.Join(root, allowlistRel))
+	before, err := inRoot(t, root).ReadFile(allowlistRel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +390,7 @@ func TestRewriteReplacesALinkedAllowlist(t *testing.T) {
 	if r := run(t, root, "--base", "HEAD", "--update"); r.code != ExitOK {
 		t.Fatalf("exit %d: %s", r.code, r.err)
 	}
-	after, err := os.ReadFile(elsewhere)
+	after, err := inRoot(t, root).ReadFile("elsewhere")
 	if err != nil {
 		t.Fatal(err)
 	}

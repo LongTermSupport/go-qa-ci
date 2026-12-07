@@ -78,6 +78,13 @@ func Run(ctx context.Context, git Git, opts Options, mode Mode) (res Result, err
 		}
 		root = top
 	}
+	top, err := gitRepo{git, root}.topLevel(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	if !sameDir(top, root) {
+		return Result{}, fmt.Errorf("the root %s is not the git top level %s: paths git reports are relative to the top level, so the root must be it", root, top)
+	}
 	repo, err := os.OpenRoot(root)
 	if err != nil {
 		return Result{}, err
@@ -126,7 +133,7 @@ func (s *session) check(ctx context.Context, root string) (Result, error) {
 		return Result{}, err
 	}
 	if len(refused) > 0 {
-		s.res.Findings = append(unshipped, refused...)
+		s.res.Findings = slices.Concat(unshipped, refused)
 		return s.res, nil
 	}
 	findings := slices.Concat(unshipped, Evaluate(list.Records, scan), MaskedFindings(scan))
@@ -134,7 +141,7 @@ func (s *session) check(ctx context.Context, root string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	s.res.Findings = append(findings, more...)
+	s.res.Findings = slices.Concat(findings, more)
 	if len(s.res.Findings) == 0 {
 		checked := len(scan.Measured)
 		s.res.Verdict = fmt.Sprintf("%d bash files: %d exempt, %d checked (%d allowlisted, %d within limits); %d judged by %s",
@@ -195,6 +202,9 @@ func (s *session) write(old, next File, refused []Finding, mode string) (File, [
 // the link instead. The mode is set on the temporary, so the umask never narrows it.
 func (s *session) writeAllowlist(list Allowlist) (err error) {
 	rel := s.opts.Allowlist
+	if err := s.repo.MkdirAll(filepath.Dir(rel), 0o750); err != nil {
+		return fmt.Errorf("write %s: %w", rel, err)
+	}
 	tmp := rel + ".tmp." + rand.Text()
 	f, err := s.repo.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, allowlistMode)
 	if err != nil {
@@ -278,6 +288,13 @@ func (s *session) againstBase(ctx context.Context, root string, list File, scan 
 		return nil, err
 	}
 	return CompareBase(base, list, scan), nil
+}
+
+// sameDir reports whether a and b are one directory, however their paths are spelt.
+func sameDir(a, b string) bool {
+	ai, aerr := os.Stat(a)
+	bi, berr := os.Stat(b)
+	return aerr == nil && berr == nil && os.SameFile(ai, bi)
 }
 
 // readRegular is name's bytes when it is a regular file under root, opened without waiting on a

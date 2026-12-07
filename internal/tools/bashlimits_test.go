@@ -60,7 +60,7 @@ func TestBashLimitsPassesACleanTreeWithAnEmptyAllowlist(t *testing.T) {
 }
 
 func TestBashLimitsFailsABreachNamingTheRuleAndTheFile(t *testing.T) {
-	root, cfg := bashRepo(t, map[string]string{"qa/bash-limits.allowlist": emptyBashAllowlist, "scripts/big.bash": bigScript(70)})
+	root, cfg := bashRepo(t, map[string]string{"qa/bash-limits.allowlist": emptyBashAllowlist, "scripts/big.bash": bigScript(61)})
 	outcome, stderr := runBashLimits(t, root, cfg)
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error["+builtin.BashLimitsBreach+"]") || !strings.Contains(stderr, "--> scripts/big.bash") {
 		t.Fatalf("outcome %+v, stderr %q", outcome, stderr)

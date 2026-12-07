@@ -405,3 +405,32 @@ func TestAnInvalidPolicyIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestARootBelowTheGitTopLevelIsRefused(t *testing.T) {
+	root := repo(t)
+	put(t, root, "sub/keep", "x\n")
+	r := runMode(t, root, ModeCheck, func(o *Options) { o.Root = filepath.Join(root, "sub") })
+	wantError(t, "root below the top level", r, "git top level")
+}
+
+func TestSeedCreatesTheAllowlistsDirectory(t *testing.T) {
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q")
+	put(t, root, "scripts/small.bash", script(5))
+	r := runMode(t, root, ModeSeed, func(o *Options) { o.Allowlist = "deep/er/bash-limits.allowlist" })
+	wantPass(t, "seed into a new directory", r)
+}
+
+func TestAPolicyEntryThatCouldNeverMatchIsRefused(t *testing.T) {
+	root := repo(t)
+	for name, pol := range map[string]Policy{
+		"daemon-owned not in normal form": {DaemonOwned: []Exemption{{Pattern: "./a.bash", Reason: "r"}}},
+		"daemon-owned absolute":           {DaemonOwned: []Exemption{{Pattern: "/a.bash", Reason: "r"}}},
+		"directory pattern that is bad":   {Exemptions: []Exemption{{Pattern: "[/", Reason: "r"}}},
+	} {
+		r := runMode(t, root, ModeCheck, func(o *Options) { o.Policy = pol })
+		if r.failure == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

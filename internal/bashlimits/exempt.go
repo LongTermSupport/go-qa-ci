@@ -3,6 +3,7 @@ package bashlimits
 import (
 	"fmt"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -100,15 +101,17 @@ func (pol Policy) ExemptionFor(p string) (string, bool, error) {
 // no reason, or a daemon-owned entry that is a pattern or a directory.
 func (pol Policy) Validate() error {
 	for _, e := range pol.Exemptions {
-		if _, err := matchPattern(e.Pattern, "x"); err != nil {
-			return err
+		for seg := range strings.SplitSeq(strings.TrimSuffix(e.Pattern, "/"), "/") {
+			if _, err := path.Match(seg, "x"); err != nil {
+				return fmt.Errorf("exemption pattern %q: %w", e.Pattern, err)
+			}
 		}
 		if strings.TrimSpace(e.Reason) == "" {
 			return fmt.Errorf("exemption %q has no reason", e.Pattern)
 		}
 	}
 	for _, e := range pol.DaemonOwned {
-		if e.Pattern == "" || strings.ContainsAny(e.Pattern, "*?[") || strings.HasSuffix(e.Pattern, "/") {
+		if e.Pattern == "" || strings.ContainsAny(e.Pattern, "*?[") || strings.HasSuffix(e.Pattern, "/") || !filepath.IsLocal(e.Pattern) || path.Clean(e.Pattern) != e.Pattern {
 			return fmt.Errorf("daemon-owned entry %q is not one exact file path", e.Pattern)
 		}
 		if strings.TrimSpace(e.Reason) == "" {
