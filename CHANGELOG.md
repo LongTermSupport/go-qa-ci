@@ -2,7 +2,14 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.2.1 (2026-12-07)
+
+### Fixed
+
+- **The reusable cross-build job checks out the full history.** Its scoped build runs
+  `go-qa run -t build --changed --base <base>`, and a shallow clone has no base ref, so diff mode failed
+  in every consumer that used it ([issue 39](https://github.com/LongTermSupport/go-qa-ci/issues/39)).
+  `tests/ci` now fails any reusable job that runs `--changed` without `fetch-depth: 0`.
 
 ## v0.2.0 (2026-12-07)
 

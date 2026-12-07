@@ -100,3 +100,32 @@ func TestTheProofRunsEveryReusableWorkflowGreenAndOnAPlantedDefect(t *testing.T)
 		}
 	}
 }
+
+// Diff mode compares with a base ref (origin/main, a merge base), which a shallow checkout does not
+// have: every job of a reusable workflow that runs go-qa with --changed checks out the full history.
+func TestEveryJobThatRunsDiffModeChecksOutTheFullHistory(t *testing.T) {
+	for _, name := range reusableNames(t) {
+		for jobName, j := range readReusable(t, name).Jobs {
+			runsDiff := false
+			for _, s := range j.Steps {
+				runsDiff = runsDiff || strings.Contains(s.Run, "--changed")
+			}
+			if !runsDiff {
+				continue
+			}
+			checkouts := 0
+			for _, s := range j.Steps {
+				if !strings.HasPrefix(s.Uses, "actions/checkout@") {
+					continue
+				}
+				checkouts++
+				if s.With["fetch-depth"] != 0 {
+					t.Errorf("%s job %s runs --changed but its checkout has fetch-depth %v, not 0: diff mode cannot find its base in a shallow clone", name, jobName, s.With["fetch-depth"])
+				}
+			}
+			if checkouts == 0 {
+				t.Errorf("%s job %s runs --changed but checks nothing out", name, jobName)
+			}
+		}
+	}
+}
