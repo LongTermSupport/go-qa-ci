@@ -38,11 +38,11 @@ func (e Executor) goDepsOf(module, dir string) ([]finding.Finding, error) {
 	invalid := func(file, message string) []finding.Finding {
 		return []finding.Finding{{Rule: builtin.GoDepsInvalid, Path: file, Message: message}}
 	}
-	goMod, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	goMod, err := readBeneath(dir, "go.mod")
 	if err != nil {
 		return invalid(goModPath, fmt.Sprintf("go.mod cannot be read: %v", err)), nil
 	}
-	text, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(e.Ctx.Config.GoDeps.Allowlist)))
+	text, err := readBeneath(dir, filepath.FromSlash(e.Ctx.Config.GoDeps.Allowlist))
 	if errors.Is(err, fs.ErrNotExist) {
 		return invalid(allowPath, fmt.Sprintf("no dependency allowlist at %s: create it listing every module go.mod requires, each with the reason it is needed (gqaci.godeps.invalid shows the format)", allowPath)), nil
 	}
@@ -70,4 +70,17 @@ func (e Executor) goDepsOf(module, dir string) ([]finding.Finding, error) {
 		findings = append(findings, finding.Finding{Rule: f.Rule, Path: file, Message: f.Message, Line: f.Line})
 	}
 	return findings, nil
+}
+
+// readBeneath reads rel from inside dir, never from outside it; a missing file keeps fs.ErrNotExist.
+func readBeneath(dir, rel string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	data, readErr := root.ReadFile(rel)
+	if closeErr := root.Close(); readErr == nil && closeErr != nil {
+		return nil, closeErr
+	}
+	return data, readErr
 }
