@@ -216,6 +216,7 @@ Inputs of the reusable workflows:
 | release        | `module-dir`     | `.`                               | the module                                                                 |
 |                | `commands`       | empty                             | one `./cmd/tool` or `name=./cmd/tool` per line; empty ships the source archive (a library) |
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
+|                | `smoke-args`     | `--version`                       | every built command is run with these, on a runner of its own platform, before signing; empty skips |
 |                | `tag`            | the pushed tag                    | `vX.Y.Z`                                                                   |
 |                | `publish`        | `true`                            | `false` builds, signs and verifies without a release (a dry run)           |
 

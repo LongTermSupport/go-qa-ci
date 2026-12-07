@@ -42,6 +42,10 @@ on:
         description: Also build, sign and verify on an arm64 runner as a dry run (nothing published), the same work as on amd64. The default is true; false is the explicit opt-out.
         type: boolean
         default: true
+      smoke-args:
+        description: Arguments each built command is run with, on a runner of its own platform, before anything is signed; it must exit 0. Empty skips the run.
+        type: string
+        default: --version
       tag:
         description: The version tag, vX.Y.Z; the pushed tag when empty.
         type: string
@@ -93,6 +97,7 @@ jobs:
           MODULE_DIR: ${{ inputs.module-dir }}
           COMMANDS: ${{ inputs.commands }}
           PLATFORMS: ${{ inputs.platforms }}
+          SMOKE_ARGS: ${{ inputs.smoke-args }}
           INPUT_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
           # Only the amd64 job publishes; the arm64 job is the same build, signed and verified, as a dry run.
@@ -133,6 +138,7 @@ jobs:
             git archive --format=tar.gz --prefix="${repository}-${tag}/" \
               -o "${dist}/${repository}_${tag}_source.tar.gz" "${source_ref}"
           fi
+          native="$(cd "${MODULE_DIR}" && go env GOOS)/$(cd "${MODULE_DIR}" && go env GOARCH)"
           for platform in ${PLATFORMS}; do
             goos="${platform%/*}"
             goarch="${platform#*/}"
@@ -144,6 +150,18 @@ jobs:
               echo "build ${name} (${package}) for ${platform}"
               (cd "${MODULE_DIR}" && CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" \
                 go build -trimpath -buildvcs=false -o "${dist}/${name}_${tag}_${goos}_${goarch}" "${package}")
+              # A binary nobody ran is not shipped: on a runner of its own platform it is run before
+              # anything is signed; the runner of the other platform runs that platform's binaries.
+              if [[ "${platform}" == "${native}" && -n "${SMOKE_ARGS}" ]]; then
+                echo "smoke run: ${name}_${tag}_${goos}_${goarch} ${SMOKE_ARGS}"
+                # shellcheck disable=SC2086 # SMOKE_ARGS is a word list by design
+                if ! "${dist}/${name}_${tag}_${goos}_${goarch}" ${SMOKE_ARGS}; then
+                  echo "::error::smoke run failed: ${name} for ${platform} did not run cleanly with '${SMOKE_ARGS}'"
+                  exit 1
+                fi
+              elif [[ "${platform}" != "${native}" ]]; then
+                echo "not run here: ${name} for ${platform} is run by the runner of that platform"
+              fi
             done <<< "${COMMANDS}"
           done
 
