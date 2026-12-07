@@ -90,7 +90,9 @@ jobs:
             actions-qa scope --event "$EVENT" --ref "$REF" --head-ref "$HEAD_REF" --title "$TITLE" >> "$GITHUB_OUTPUT"
 
   go:
-    name: Go (fmt, vet, test, lint) (${{ matrix.runner }})
+    # The name does not use the matrix: GitHub appends the runner to each entry's check, and a
+    # docs-only skip still reports one check under this name.
+    name: Go (fmt, vet, test, lint)
     needs: scope
     # A failed gate leaves the scope empty, which is not docs, so the job runs.
     if: ${{ !cancelled() && needs.scope.outputs.scope != 'docs' }}
@@ -121,7 +123,7 @@ jobs:
       - run: golangci-lint run ./...
 
   self-gate:
-    name: Self-gate (go-qa run --ci) (${{ matrix.runner }})
+    name: Self-gate (go-qa run --ci)
     needs: scope
     # It runs for every scope and chooses its own work from it, so documentation still meets the
     # repository-wide stages. A failed gate leaves the scope empty: the full run.
