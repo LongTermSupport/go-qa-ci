@@ -4,6 +4,8 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+## v0.2.0 (2026-12-07)
+
 ### Added
 
 - **`bash-limits` tool (off by default).** Keeps bash to very small helpers: every bash file is measured
