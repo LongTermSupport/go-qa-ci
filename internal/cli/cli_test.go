@@ -68,6 +68,7 @@ ast-grep     detectors  enabled
 golangci     detectors  enabled
 analyzers    detectors  enabled
 deadcode     detectors  enabled
+go-deps      detectors  disabled
 vuln         runners    enabled
 mod          runners    enabled
 build        runners    enabled

@@ -55,6 +55,18 @@ const (
 	TestClock = "gqaci_test_clock"
 	// UnconditionalSkip marks a test that skips itself unconditionally.
 	UnconditionalSkip = "gqaci_unconditional_skip"
+	// GoDepsUnlisted marks a module go.mod requires that the dependency allowlist does not list.
+	GoDepsUnlisted = "gqaci.godeps.unlisted"
+	// GoDepsPseudo marks a module required at a pseudo-version with no pseudo row.
+	GoDepsPseudo = "gqaci.godeps.pseudo"
+	// GoDepsReplace marks a replace directive with no replace row.
+	GoDepsReplace = "gqaci.godeps.replace"
+	// GoDepsStale marks an allowlist row go.mod no longer needs.
+	GoDepsStale = "gqaci.godeps.stale"
+	// GoDepsKeepout marks a package that reaches a module an allowlist keepout row keeps out of it.
+	GoDepsKeepout = "gqaci.godeps.keepout"
+	// GoDepsInvalid marks a dependency allowlist or go.mod that cannot be read or is missing.
+	GoDepsInvalid = "gqaci.godeps.invalid"
 	// RulesUnnamed marks a project ast-grep rule that has no id.
 	RulesUnnamed = "gqaci.rules.unnamed"
 	// RulesUntested marks a project ast-grep rule without valid and invalid test cases.
@@ -83,6 +95,12 @@ var descriptions = map[string]string{
 	ShellExec:                "no shell is started with -c",
 	TestClock:                "no test reads the wall clock",
 	UnconditionalSkip:        "no test skips itself unconditionally",
+	GoDepsUnlisted:           "every module go.mod requires is on the dependency allowlist with its reason",
+	GoDepsPseudo:             "no module is required at a pseudo-version without a row saying why",
+	GoDepsReplace:            "no replace directive lacks a row saying why",
+	GoDepsStale:              "every dependency allowlist row is still needed by go.mod",
+	GoDepsKeepout:            "no package reaches a module the allowlist keeps out of it",
+	GoDepsInvalid:            "the dependency allowlist and go.mod can be read",
 	RulesUnnamed:             "every project ast-grep rule has an id",
 	RulesUntested:            "every project ast-grep rule has valid and invalid test cases",
 }

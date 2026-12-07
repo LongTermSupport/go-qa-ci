@@ -38,6 +38,7 @@ func Catalogue() []Tool {
 		{Name: "golangci", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Golangci }},
 		{Name: "analyzers", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Analyzers }},
 		{Name: "deadcode", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Deadcode }},
+		{Name: "go-deps", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.GoDeps }},
 		{Name: "vuln", Phase: pipeline.PhaseRunners, Enabled: func(t config.Tools) bool { return t.Vuln }},
 		{Name: "mod", Phase: pipeline.PhaseRunners, Enabled: func(t config.Tools) bool { return t.Mod }},
 		{Name: "build", Phase: pipeline.PhaseRunners, Enabled: func(t config.Tools) bool { return t.Build }},

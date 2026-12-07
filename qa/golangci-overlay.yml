@@ -26,6 +26,8 @@ linters:
             - go.yaml.in/yaml/v3
             - gopkg.in/yaml.v3
             - golang.org/x/tools
+            - golang.org/x/mod/modfile # go-deps reads go.mod
+            - golang.org/x/mod/module # go-deps tells pseudo-versions from tags
     gosec:
       excludes:
         - G204 # go-qa is a tool runner that starts programs from an argument vector by design; gqaci_shell_exec already forbids a shell with -c

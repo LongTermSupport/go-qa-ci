@@ -155,7 +155,7 @@ func (c Config) problems(root string) []string {
 			problems = append(problems, fmt.Sprintf("%s %q must be a git ref, not an option", ref.key, ref.value))
 		}
 	}
-	local := map[string]string{"record.path": c.Record.Path, "docs_dir": c.DocsDir}
+	local := map[string]string{"record.path": c.Record.Path, "docs_dir": c.DocsDir, "go_deps.allowlist": c.GoDeps.Allowlist}
 	if c.Summary.File != "" {
 		local["summary.file"] = c.Summary.File
 	}

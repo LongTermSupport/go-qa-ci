@@ -41,6 +41,14 @@ type Config struct {
 	Tools Tools `toml:"tools"`
 	// AstGrep configures the ast-grep detector.
 	AstGrep AstGrep `toml:"ast_grep"`
+	// GoDeps configures the go-deps detector.
+	GoDeps GoDeps `toml:"go_deps"`
+}
+
+// GoDeps configures the go-deps detector.
+type GoDeps struct {
+	// Allowlist is the dependency allowlist, relative to each Go module's directory.
+	Allowlist string `toml:"allowlist"`
 }
 
 // Resolver is a [[resolver]] entry: the documentation of every identifier matching a glob.
@@ -146,6 +154,7 @@ type Tools struct {
 	Test        bool `toml:"test"`
 	Coverage    bool `toml:"coverage"`
 	Mutants     bool `toml:"mutants"`
+	GoDeps      bool `toml:"go_deps"`
 }
 
 // AstGrep configures the ast-grep detector.
@@ -244,6 +253,7 @@ func Default() Config {
 			Coverage: true, Mutants: true,
 		},
 		AstGrep:  AstGrep{Bundled: true},
+		GoDeps:   GoDeps{Allowlist: "go-deps.allowlist"},
 		Coverage: Coverage{FailUnderStatements: 80},
 		Test:     Test{Cache: true},
 		Mutants:  Mutants{Mode: MutantsOff, Base: "origin/main", ThresholdEfficacy: 100},
