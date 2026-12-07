@@ -57,6 +57,7 @@ func TestParseRefusesWhatItCannotRead(t *testing.T) {
 		"duplicate row":         "module\texample.com/direct\ta\nmodule\texample.com/direct\tb\n",
 		"keepout, no module":    "keepout\texample.com/direct\t./cmd/small\twhy\n",
 		"keepout, bad package":  "module\texample.com/direct\ta\nkeepout\texample.com/direct\tcmd/small\twhy\n",
+		"keepout, escapes":      "module\texample.com/direct\ta\nkeepout\texample.com/direct\t./a/../../x\twhy\n",
 		"keepout, three fields": "module\texample.com/direct\ta\nkeepout\texample.com/direct\twhy\n",
 	}
 	for name, text := range cases {

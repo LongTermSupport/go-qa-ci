@@ -120,7 +120,7 @@ func parseRow(fields []string, n int) (Row, error) {
 	case KindModule, KindPseudo, KindReplace:
 	case KindKeepout:
 		r.Package = strings.TrimSpace(fields[2])
-		if !keepoutPackage.MatchString(r.Package) {
+		if !keepoutPackage.MatchString(r.Package) || slices.Contains(strings.Split(r.Package, "/"), "..") {
 			return Row{}, fmt.Errorf("line %d: keepout package %q is not a directory of the module written ./<dir>", n, r.Package)
 		}
 	default:
@@ -166,7 +166,7 @@ func Judge(goMod []byte, allow Allowlist) ([]Finding, error) {
 		}
 		findings = append(findings, Finding{
 			Rule:      builtin.GoDepsStale,
-			Message:   fmt.Sprintf("%s %s is allowed but go.mod does not need it: remove the row", r.Kind, r.Module),
+			Message:   fmt.Sprintf("%s %s is allowed but go.mod does not need it: remove the row (and any keepout row for the module)", r.Kind, r.Module),
 			Line:      r.Line,
 			Allowlist: true,
 		})

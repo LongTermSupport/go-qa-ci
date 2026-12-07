@@ -16,7 +16,8 @@ import (
 )
 
 // runGoDeps holds each Go module's go.mod to its dependency allowlist. The allowlist and go.mod are
-// the project's, not a package's, so a diff-mode run does not narrow it.
+// the project's, not a package's, so a diff-mode run does not narrow it to packages; it still skips
+// a module none of whose paths are in scope.
 func (e Executor) runGoDeps() pipeline.Outcome {
 	var findings []finding.Finding
 	err := e.eachModuleInScope(func(module, dir string) error {

@@ -30,7 +30,7 @@ One row per line, fields separated by a tab; `#` starts a comment line and blank
 module	golang.org/x/mod	Parses go.mod and judges pseudo-versions.
 pseudo	example.com/forked	Pinned to a commit: upstream has no tag with the fix (issue 123).
 replace	example.com/lib	Replaced by ../lib while both change together.
-keepout	example.com/heavy	Nothing under ./internal/core may reach it.	./internal/core
+keepout	example.com/heavy	./internal/core	Nothing under ./internal/core may reach it.
 ```
 
 | Kind      | Fields                              | Licenses                                                              |
@@ -38,7 +38,7 @@ keepout	example.com/heavy	Nothing under ./internal/core may reach it.	./internal
 | `module`  | module, reason                      | a required module (direct or indirect)                                |
 | `pseudo`  | module, reason                      | a requirement at a pseudo-version (a commit, not a tag)               |
 | `replace` | module, reason                      | a `replace` directive for the module                                  |
-| `keepout` | module, reason, package `./dir`     | nothing: it forbids the package's dependency closure from reaching it |
+| `keepout` | module, package `./dir`, reason     | nothing: it forbids the package's dependency closure from reaching it |
 
 A `keepout` row needs a `module` row for the same module, and its package is a directory of the
 module (`./dir`). The reason is required on every row.
@@ -61,4 +61,4 @@ a row without a reason does not parse. Each finding's page says how to fix it co
 ## Diff mode
 
 `go.mod` and its allowlist belong to the project, not to a package, so `go-qa run --changed` does not
-narrow the tool: it judges every module every time.
+narrow the tool to changed packages; it judges each module a changed path falls in.
