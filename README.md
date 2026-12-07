@@ -37,6 +37,7 @@ fails as not implemented; neither counts as a pass. Within a phase the built-in 
 |           | `analyzers`      | `go/analysis` analyzers through `go vet -vettool`: the 9 bundled analyzers (docs/analyzers.md) and the project's own driver; every finding prints its analyzer name                 |
 |           | `deadcode`       | functions unreachable from every `main` function and test (modules with a `main` package)                                                                                           |
 |           | `go-deps`        | off by default: every module `go.mod` requires is on a dependency allowlist with its reason (`gqaci.godeps.unlisted`, `.pseudo`, `.replace`, `.stale`, `.keepout`, `.invalid`; docs/go-deps.md) |
+|           | `bash-limits`    | off by default: every bash file is held to small-helper limits (60 code lines, 90 statements, 4 functions, no associative arrays, no interactive UI, no data parsing past one `jq`) with a ratchet allowlist that only shrinks; `gqaci.bashlimits.*`, docs/bash-limits.md |
 | runners   | `vuln`           | govulncheck, symbol-level                                                                                                                                                           |
 |           | `mod`            | `go mod tidy -diff`, then `go mod verify`                                                                                                                                           |
 |           | `build`          | `go build -o /dev/null ./...`: every package, for the host GOOS/GOARCH and default tags, compiled without its tests     |
@@ -140,6 +141,7 @@ Other commands, none of which run a defence:
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `go-qa tools`                                            | the tool catalogue in execution order, with phase and enabled or disabled                                                                                                   |
 | `go-qa install-tools [--check] [--print-path] [tool...]` | install the pinned external tools (see "Installing"); needs no module                                                                                                       |
+| `go-qa bash-limits [--update]`                           | lower the bash-limits ratchet allowlist; `--seed` writes the first one, `--remeasure` rewrites it after a measurer change (docs/bash-limits.md) |
 | `go-qa rules [--json]`                                   | every active defence, derived from the configuration, with its identifier, one-line statement and documentation route; also the record and its budget (docs/enumeration.md) |
 | `go-qa rule-doc <id>`                                    | the page for an identifier, offline; exit 1 when it is dangling                                                                                                             |
 | `go-qa docs-check`                                       | the docs detector: dangling identifiers, orphan pages, malformed bundled pages                                                                                              |
@@ -241,12 +243,25 @@ test = true
 coverage = true
 mutants = true
 go_deps = false              # opt in: see [go_deps] and docs/go-deps.md
+bash_limits = false           # opt in: see [bash_limits] and docs/bash-limits.md
 
 [ast_grep]
 bundled = true               # run the bundled gqaci.ast.* pack beside the project's own rules
 
 [go_deps]
 allowlist = "go-deps.allowlist"  # the dependency allowlist, relative to each Go module's directory
+
+[bash_limits]
+allowlist = "qa/bash-limits.allowlist"  # the ratchet allowlist, relative to the root
+base = ""                    # ref the allowlist is compared with; empty = merge-base with origin's default branch
+# [[bash_limits.exempt]]     # kinds of file the limits do not judge
+# pattern = "tests/"         # a path, or a directory when it ends in /
+# reason = "test suites"
+# tests = true               # test code: its allowlist row may be dropped where the file stands
+# unjudged = false           # vendored or daemon-owned bash that no rule of the gate judges
+# [[bash_limits.daemon_owned]]  # a file a hooks daemon overwrites on every upgrade; proven by an upgrade commit
+# path = ".claude/init.sh"
+# reason = "deployed by the hooks daemon"
 
 [analyzers]
 # driver = "./internal/qa/vetdriver"  # your analyzer driver package; unset = go-qa is the vet tool

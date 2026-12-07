@@ -67,6 +67,18 @@ const (
 	GoDepsKeepout = "gqaci.godeps.keepout"
 	// GoDepsInvalid marks a dependency allowlist or go.mod that cannot be read or is missing.
 	GoDepsInvalid = "gqaci.godeps.invalid"
+	// BashLimitsBreach marks a bash file over a limit that the ratchet allowlist does not hold.
+	BashLimitsBreach = "gqaci.bashlimits.breach"
+	// BashLimitsRatchet marks a ratchet allowlist that grew: a record raised, an entry added or dropped.
+	BashLimitsRatchet = "gqaci.bashlimits.ratchet"
+	// BashLimitsStale marks a ratchet allowlist row that no longer matches its file.
+	BashLimitsStale = "gqaci.bashlimits.stale"
+	// BashLimitsUnshipped marks a daemon-owned file that no hooks-daemon upgrade commit names.
+	BashLimitsUnshipped = "gqaci.bashlimits.unshipped"
+	// BashLimitsMasked marks an assignment that hides a command substitution's failure.
+	BashLimitsMasked = "gqaci.bashlimits.masked"
+	// BashLimitsInvalid marks a bash-limits allowlist or configuration that cannot be judged.
+	BashLimitsInvalid = "gqaci.bashlimits.invalid"
 	// RulesUnnamed marks a project ast-grep rule that has no id.
 	RulesUnnamed = "gqaci.rules.unnamed"
 	// RulesUntested marks a project ast-grep rule without valid and invalid test cases.
@@ -101,6 +113,12 @@ var descriptions = map[string]string{
 	GoDepsStale:              "every dependency allowlist row is still needed by go.mod",
 	GoDepsKeepout:            "no package reaches a module the allowlist keeps out of it",
 	GoDepsInvalid:            "the dependency allowlist and go.mod can be read",
+	BashLimitsBreach:         "every bash file is within the small-helper limits or held on the ratchet allowlist",
+	BashLimitsRatchet:        "the bash-limits allowlist only shrinks: no record raised, no entry added or dropped",
+	BashLimitsStale:          "every bash-limits allowlist row matches its file's current measurement",
+	BashLimitsUnshipped:      "every daemon-owned bash file is named by a hooks-daemon upgrade commit",
+	BashLimitsMasked:         "no assignment hides the failure of a command substitution from errexit",
+	BashLimitsInvalid:        "the bash-limits allowlist and configuration can be read",
 	RulesUnnamed:             "every project ast-grep rule has an id",
 	RulesUntested:            "every project ast-grep rule has valid and invalid test cases",
 }

@@ -150,12 +150,12 @@ func (c Config) problems(root string) []string {
 		problems = append(problems, fmt.Sprintf("mutants.mode %q is unknown (want off, diff or full)", c.Mutants.Mode))
 	}
 	problems = append(problems, c.Record.Problems()...)
-	for _, ref := range []struct{ key, value string }{{"record.history_base", c.Record.HistoryBase}, {"mutants.base", c.Mutants.Base}} {
+	for _, ref := range []struct{ key, value string }{{"record.history_base", c.Record.HistoryBase}, {"mutants.base", c.Mutants.Base}, {"bash_limits.base", c.BashLimits.Base}} {
 		if strings.HasPrefix(ref.value, "-") {
 			problems = append(problems, fmt.Sprintf("%s %q must be a git ref, not an option", ref.key, ref.value))
 		}
 	}
-	local := map[string]string{"record.path": c.Record.Path, "docs_dir": c.DocsDir, "go_deps.allowlist": c.GoDeps.Allowlist}
+	local := map[string]string{"record.path": c.Record.Path, "docs_dir": c.DocsDir, "go_deps.allowlist": c.GoDeps.Allowlist, "bash_limits.allowlist": c.BashLimits.Allowlist}
 	if c.Summary.File != "" {
 		local["summary.file"] = c.Summary.File
 	}
@@ -165,6 +165,7 @@ func (c Config) problems(root string) []string {
 			problems = append(problems, fmt.Sprintf("%s %q must be a relative path inside the root", key, value))
 		}
 	}
+	problems = append(problems, c.BashLimits.problems()...)
 	problems = append(problems, c.analyzerProblems(root)...)
 	problems = append(problems, c.stageProblems()...)
 	for _, module := range c.Modules {
