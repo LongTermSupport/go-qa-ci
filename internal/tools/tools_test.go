@@ -14,7 +14,7 @@ import (
 func TestCatalogueIsInPhaseOrder(t *testing.T) {
 	want := []string{
 		"fmt",
-		"record", "suppression", "summary", "docs", "ci", "ast-grep", "golangci", "analyzers", "deadcode",
+		"record", "suppression", "summary", "docs", "ci", "ast-grep", "golangci", "analyzers", "deadcode", "go-deps",
 		"vuln", "mod", "build", "test", "coverage", "mutants",
 	}
 	var got []string
@@ -62,7 +62,7 @@ func TestEnabledFollowsConfig(t *testing.T) {
 func TestEverySwitchControlsExactlyOneTool(t *testing.T) {
 	all := config.Tools{
 		Fmt: true, Record: true, Suppression: true, Summary: true, Docs: true, CI: true, AstGrep: true,
-		Golangci: true, Analyzers: true, Deadcode: true, Vuln: true, Mod: true, Build: true, Test: true,
+		Golangci: true, Analyzers: true, Deadcode: true, GoDeps: true, Vuln: true, Mod: true, Build: true, Test: true,
 		Coverage: true, Mutants: true,
 	}
 	for _, tool := range tools.Catalogue() {

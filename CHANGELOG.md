@@ -4,6 +4,15 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Added
+
+- **`go-deps` tool (off by default).** Holds each module's `go.mod` to a dependency allowlist
+  (`go-deps.allowlist`, one tab-separated `kind module reason` row per line): every required module, every
+  pseudo-version, every `replace` is listed with its reason, a row for a module no longer required is
+  stale, and a `keepout` row bars a module from a package's dependency closure. Findings:
+  `gqaci.godeps.unlisted`, `.pseudo`, `.replace`, `.stale`, `.keepout`, `.invalid`. Switch it on with
+  `go_deps = true`; the file name is `[go_deps] allowlist`. See docs/go-deps.md.
+
 ### Changed
 
 - The consumer starter and this repository's CI pin actions-qa-ci v0.3.0 (`cedb67d172c093bdc27fcd36ea15de262910b244`), which judges the scope gate by what it does (skip polarity, a failed gate runs the job, `--no-renames`, merge-base), takes the QA and lint configuration and `tools.lock` as full-run files, and no longer asks a caller of reusable workflows for a gate of its own. This repository's own CI now starts with a scope gate: documentation alone runs only the self-gate's repository-wide stages, an ordinary change runs the self-gate over what it touches (`go-qa run --changed`), and the full suite runs on the named triggers. The push path filter is gone (the gate decides) and the actions-qa-ci job now runs on pushes as well as pull requests.

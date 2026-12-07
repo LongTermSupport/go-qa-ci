@@ -53,6 +53,8 @@ func (e Executor) run(step pipeline.Step) pipeline.Outcome {
 		return e.runDocs()
 	case "ci":
 		return e.runCI()
+	case "go-deps":
+		return e.runGoDeps()
 	case "ast-grep":
 		return e.runAstGrep()
 	case "golangci":

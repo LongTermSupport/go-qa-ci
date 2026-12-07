@@ -36,6 +36,7 @@ fails as not implemented; neither counts as a pass. Within a phase the built-in 
 |           | `golangci`       | golangci-lint over a strict bundled baseline; every finding prints its linter (and check code)                                                                                      |
 |           | `analyzers`      | `go/analysis` analyzers through `go vet -vettool`: the 9 bundled analyzers (docs/analyzers.md) and the project's own driver; every finding prints its analyzer name                 |
 |           | `deadcode`       | functions unreachable from every `main` function and test (modules with a `main` package)                                                                                           |
+|           | `go-deps`        | off by default: every module `go.mod` requires is on a dependency allowlist with its reason (`gqaci.godeps.unlisted`, `.pseudo`, `.replace`, `.stale`, `.keepout`, `.invalid`; docs/go-deps.md) |
 | runners   | `vuln`           | govulncheck, symbol-level                                                                                                                                                           |
 |           | `mod`            | `go mod tidy -diff`, then `go mod verify`                                                                                                                                           |
 |           | `build`          | `go build -o /dev/null ./...`: every package, for the host GOOS/GOARCH and default tags, compiled without its tests     |
@@ -239,9 +240,13 @@ build = true
 test = true
 coverage = true
 mutants = true
+go_deps = false              # opt in: see [go_deps] and docs/go-deps.md
 
 [ast_grep]
 bundled = true               # run the bundled gqaci.ast.* pack beside the project's own rules
+
+[go_deps]
+allowlist = "go-deps.allowlist"  # the dependency allowlist, relative to each Go module's directory
 
 [analyzers]
 # driver = "./internal/qa/vetdriver"  # your analyzer driver package; unset = go-qa is the vet tool

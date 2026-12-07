@@ -27,7 +27,7 @@ func TestStepsAreInExecutionOrderWithProjectStagesAfterTheBuiltInsOfTheirPhase(t
 	joined := strings.Join(got, " ")
 	for _, want := range []string{
 		"format:fmt detectors:record",
-		"detectors:deadcode detectors:examples runners:vuln",
+		"detectors:go-deps detectors:examples runners:vuln",
 		"runners:coverage runners:mutants runners:e2e",
 	} {
 		if !strings.Contains(joined, want) {
