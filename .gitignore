@@ -7,4 +7,3 @@
 # ClaudeMdInjector backup (session artifact, never commit)
 .CLAUDE.md.pre-inject
 /untracked/
-.claude/ccy/
