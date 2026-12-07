@@ -3,7 +3,10 @@
 package config
 
 import (
+	"fmt"
+	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/stage"
 )
@@ -43,12 +46,51 @@ type Config struct {
 	AstGrep AstGrep `toml:"ast_grep"`
 	// GoDeps configures the go-deps detector.
 	GoDeps GoDeps `toml:"go_deps"`
+	// BashLimits configures the bash-limits detector.
+	BashLimits BashLimits `toml:"bash_limits"`
 }
 
 // GoDeps configures the go-deps detector.
 type GoDeps struct {
 	// Allowlist is the dependency allowlist, relative to each Go module's directory.
 	Allowlist string `toml:"allowlist"`
+}
+
+// BashLimits configures the bash-limits detector: bash is held to small-helper limits, with a
+// ratchet allowlist for the files already over them.
+type BashLimits struct {
+	// Allowlist is the ratchet allowlist, relative to the root.
+	Allowlist string `toml:"allowlist"`
+	// Base is the ref the allowlist is compared with; empty means the merge-base of HEAD and
+	// origin's default branch.
+	Base string `toml:"base"`
+	// Exempt are the kinds of file the limits do not judge, each with its reason.
+	Exempt []BashExemption `toml:"exempt"`
+	// DaemonOwned are single files a hooks daemon deploys and overwrites on every upgrade; each
+	// counts only while an upgrade commit in the history names it.
+	DaemonOwned []BashDaemonOwned `toml:"daemon_owned"`
+}
+
+// BashExemption is a [[bash_limits.exempt]] entry. A pattern ending in "/" covers every file
+// below that directory; any other is matched against the whole path; "*" and "[...]" match
+// within one path segment.
+type BashExemption struct {
+	// Pattern is the path or directory the entry exempts.
+	Pattern string `toml:"pattern"`
+	// Reason says why the files are not judged.
+	Reason string `toml:"reason"`
+	// Tests marks test code: an allowlist row for such a file may be dropped where the file stands.
+	Tests bool `toml:"tests"`
+	// Unjudged marks bash no rule of the gate judges (vendored, daemon-owned, rule fixtures).
+	Unjudged bool `toml:"unjudged"`
+}
+
+// BashDaemonOwned is a [[bash_limits.daemon_owned]] entry: one exact file path.
+type BashDaemonOwned struct {
+	// Path is the file, relative to the root.
+	Path string `toml:"path"`
+	// Reason says why the daemon owns the file.
+	Reason string `toml:"reason"`
 }
 
 // Resolver is a [[resolver]] entry: the documentation of every identifier matching a glob.
@@ -155,6 +197,7 @@ type Tools struct {
 	Coverage    bool `toml:"coverage"`
 	Mutants     bool `toml:"mutants"`
 	GoDeps      bool `toml:"go_deps"`
+	BashLimits  bool `toml:"bash_limits"`
 }
 
 // AstGrep configures the ast-grep detector.
@@ -252,12 +295,36 @@ func Default() Config {
 			Golangci: true, Analyzers: true, Deadcode: true, Vuln: true, Mod: true, Build: true, Test: true,
 			Coverage: true, Mutants: true,
 		},
-		AstGrep:  AstGrep{Bundled: true},
-		GoDeps:   GoDeps{Allowlist: "go-deps.allowlist"},
-		Coverage: Coverage{FailUnderStatements: 80},
-		Test:     Test{Cache: true},
-		Mutants:  Mutants{Mode: MutantsOff, Base: "origin/main", ThresholdEfficacy: 100},
+		AstGrep:    AstGrep{Bundled: true},
+		GoDeps:     GoDeps{Allowlist: "go-deps.allowlist"},
+		BashLimits: BashLimits{Allowlist: "qa/bash-limits.allowlist"},
+		Coverage:   Coverage{FailUnderStatements: 80},
+		Test:       Test{Cache: true},
+		Mutants:    Mutants{Mode: MutantsOff, Base: "origin/main", ThresholdEfficacy: 100},
 	}
 }
 
 func intPtr(n int) *int { return &n }
+
+// problems checks what the decoder cannot: a pattern that does not parse, an entry with no
+// reason, and a daemon-owned entry that is not one exact file.
+func (b BashLimits) problems() []string {
+	var problems []string
+	for _, e := range b.Exempt {
+		if _, err := path.Match(strings.TrimSuffix(e.Pattern, "/"), "x"); err != nil || e.Pattern == "" {
+			problems = append(problems, fmt.Sprintf("bash_limits.exempt pattern %q does not parse as a path pattern", e.Pattern))
+		}
+		if strings.TrimSpace(e.Reason) == "" {
+			problems = append(problems, fmt.Sprintf("bash_limits.exempt %q needs a reason", e.Pattern))
+		}
+	}
+	for _, d := range b.DaemonOwned {
+		if d.Path == "" || strings.ContainsAny(d.Path, "*?[\\") || strings.HasSuffix(d.Path, "/") || !filepath.IsLocal(d.Path) {
+			problems = append(problems, fmt.Sprintf("bash_limits.daemon_owned path %q must be one exact file path inside the root", d.Path))
+		}
+		if strings.TrimSpace(d.Reason) == "" {
+			problems = append(problems, fmt.Sprintf("bash_limits.daemon_owned %q needs a reason", d.Path))
+		}
+	}
+	return problems
+}

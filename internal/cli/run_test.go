@@ -66,7 +66,7 @@ func TestRunAllPassExitsZeroWithSummaryAndNoPointer(t *testing.T) {
 	if strings.Contains(out, "Defence Before Fix") {
 		t.Errorf("pointer printed on success:\n%s", out)
 	}
-	want := slices.DeleteFunc(tools.Names(), func(name string) bool { return name == "go-deps" }) // opt-in: off by default
+	want := slices.DeleteFunc(tools.Names(), func(name string) bool { return name == "go-deps" || name == "bash-limits" }) // opt-in: off by default
 	if !reflect.DeepEqual(rec.ran, want) {
 		t.Errorf("ran %v, want %v", rec.ran, want)
 	}

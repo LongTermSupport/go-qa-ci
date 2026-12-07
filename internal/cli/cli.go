@@ -49,7 +49,7 @@ const (
 	ExitUsage   = 2
 )
 
-const usage = "usage: go-qa [--root DIR] [--config FILE] tools | install-tools [--check] [--print-path] [TOOL]... | run [-t TOOL]... [-p PATH]... [--ci] [--no-fix] [--fail-fast] [--changed [--base REF] [--also-packages DIR,...]] [--shard I/N --coverage-out DIR] [--merge-coverage DIR] | record check|list|explain | rule-doc ID | rules [--json] | summary [--check] | docs-check | go-qa --version"
+const usage = "usage: go-qa [--root DIR] [--config FILE] tools | install-tools [--check] [--print-path] [TOOL]... | run [-t TOOL]... [-p PATH]... [--ci] [--no-fix] [--fail-fast] [--changed [--base REF] [--also-packages DIR,...]] [--shard I/N --coverage-out DIR] [--merge-coverage DIR] | record check|list|explain | rule-doc ID | rules [--json] | summary [--check] | docs-check | bash-limits --seed|--update|--remeasure | go-qa --version"
 
 // ExecutorFactory builds the executor for one run from its context.
 type ExecutorFactory func(ctx tools.Context, stderr io.Writer) pipeline.Executor
@@ -127,6 +127,10 @@ func RunWithToolchain(args []string, stdout, stderr io.Writer, newExecutor Execu
 				return emit(stderr, ExitFailure, "go-qa: %v", err)
 			}
 			return runSummary(rootPath, cfg, rest[1:], stdout, stderr)
+		})
+	case "bash-limits":
+		return withConfig(*rootDir, *configFile, stderr, func(rootPath string, cfg config.Config) int {
+			return runBashLimits(rootPath, cfg, rest[1:], stdout, stderr)
 		})
 	case "docs-check":
 		return withConfig(*rootDir, *configFile, stderr, func(rootPath string, cfg config.Config) int {

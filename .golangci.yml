@@ -50,6 +50,7 @@ linters:
             - golang.org/x/tools
             - golang.org/x/mod/modfile # go-deps reads go.mod
             - golang.org/x/mod/module # go-deps tells pseudo-versions from tags
+            - mvdan.cc/sh/v3/syntax # bash-limits measures bash from its syntax tree
     gosec:
       excludes:
         - G204 # go-qa is a tool runner that starts programs from an argument vector by design; gqaci_shell_exec already forbids a shell with -c

@@ -6,6 +6,13 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Added
 
+- **`bash-limits` tool (off by default).** Keeps bash to very small helpers: every bash file is measured
+  from its syntax tree (60 code lines, 90 statements, 4 functions, no associative arrays, no interactive
+  UI, no data parsing past one `jq`) and fails unless it is held on a ratchet allowlist that only shrinks
+  against the base ref. A file a hooks daemon overwrites can be exempt (`[[bash_limits.daemon_owned]]`),
+  proven by an upgrade commit that names it. Findings `gqaci.bashlimits.breach`, `.ratchet`, `.stale`,
+  `.unshipped`, `.masked` (an assignment that hides a command substitution's failure) and `.invalid`.
+  `go-qa bash-limits --seed|--update|--remeasure` writes the allowlist. See docs/bash-limits.md.
 - **`go-deps` tool (off by default).** Holds each module's `go.mod` to a dependency allowlist
   (`go-deps.allowlist`, one tab-separated `kind module reason` row per line): every required module, every
   pseudo-version, every `replace` is listed with its reason, a row for a module no longer required is
