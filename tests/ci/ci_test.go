@@ -19,6 +19,7 @@ type step struct {
 	Env  map[string]string `yaml:"env"`
 	Run  string            `yaml:"run"`
 	Uses string            `yaml:"uses"`
+	If   any               `yaml:"if"`
 }
 
 type job struct {

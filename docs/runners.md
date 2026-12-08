@@ -57,6 +57,11 @@ another's leftovers. go treats `-shuffle` as uncacheable, so a cached run cannot
 local run is cached and in source order. `--no-cache` (one run) or `test.cache = false` (every run)
 forces a local run the same way, for a nightly or release run that wants a fresh verdict.
 
+**A longer timeout for a heavy suite.** `go test` kills a package that runs past 10 minutes.
+`test.timeout = "30m"` (a Go duration) is passed as `-timeout` to every `go test` invocation of the
+test and coverage steps; empty keeps Go's default. A value that is not a positive duration is a
+configuration error.
+
 A cached run fails, naming the flag, when `GOFLAGS` (including what `go env -w` set) holds `-count`
 or `-shuffle`: the run would claim the cache and silently not use it.
 

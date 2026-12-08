@@ -201,6 +201,8 @@ Inputs of the reusable workflows:
 |                | `go-version-file` | `<module-dir>/go.mod`            | the go.mod whose toolchain is installed (all but public safety)            |
 |                | `cache-dependency-path` | `<module-dir>/go.sum`      | the go.sum files the caches are keyed on, one per line (all but public safety) |
 |                | `runners`        | `["ubuntu-24.04", "ubuntu-24.04-arm"]` | one job per runner label, while `arm64` is true                       |
+|                | `setup-python`   | empty                             | a Python version installed before go-qa (`3.13`), for tests that run it    |
+|                | `apt-packages`   | empty                             | packages `apt-get install`ed before go-qa (`tmux`), separated by spaces    |
 | every workflow | `arm64`          | `true`                            | `false` is the explicit opt-out: amd64 only                                |
 | go-qa, cross build | `scope`      | `auto`                            | `full` forces the whole suite                                              |
 |                | `judge-paths`    | workflows, `qa/`, go.mod, go.sum, tools.lock, golangci config | globs, one per line: a change to one runs the full suite |

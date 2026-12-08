@@ -42,6 +42,9 @@ type TestPlan struct {
 	Batches []Batch
 	// Forced reruns every test, uncached and shuffled.
 	Forced bool
+	// Timeout, when not empty, is go test's -timeout for every batch (a Go duration such as 30m);
+	// empty leaves go's own default of 10 minutes.
+	Timeout string
 	// Report, when set, receives the slowest packages and tests once every batch has run.
 	Report io.Writer
 	// ProfileOut, when set, is where a measured run keeps its merged coverage profile, for a later
@@ -85,6 +88,9 @@ func (p TestPlan) args(b Batch, extra ...string) []string {
 	}
 	if p.Forced {
 		args = append(args, forcedFlags...)
+	}
+	if p.Timeout != "" {
+		args = append(args, "-timeout", p.Timeout)
 	}
 	return slices.Concat(args, extra, orAll(b.Packages))
 }

@@ -271,6 +271,7 @@ fail_under_statements = 80   # percent of statements covered, 0 to 100
 
 [test]
 cache = true                 # local runs: the test cache answers unchanged tests; false (or --no-cache, or --ci) reruns all, shuffled
+timeout = ""                 # go test -timeout for the test and coverage steps, a Go duration ("30m"); empty keeps go's 10m
 
 [mutants]
 mode = "off"                 # off | diff | full

@@ -157,6 +157,8 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		{"unknown record key via shorthand table", "[record.trust.high]\nmax_days = 3\n", []string{"record.trust.high.max_days"}},
 		{"several unknown keys all named", "one = 1\n[tools]\ntwo = 2\n", []string{"one", "tools.two"}},
 		{"unknown mutants mode", "[mutants]\nmode = \"sometimes\"\n", []string{"mutants", "sometimes"}},
+		{"test timeout that is no duration", "[test]\ntimeout = \"soon\"\n", []string{"test.timeout", "soon"}},
+		{"test timeout of zero", "[test]\ntimeout = \"0s\"\n", []string{"test.timeout"}},
 		{"unknown tier", "[record.trust]\nmodels = { x = \"cosmic\" }\n", []string{"cosmic"}},
 		{"record of wrong type", "record = 5\n", []string{"record", "path or a table"}},
 		{"coverage above 100", "[coverage]\nfail_under_statements = 101\n", []string{"fail_under_statements", "100"}},

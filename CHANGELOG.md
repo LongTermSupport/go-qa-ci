@@ -2,6 +2,21 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.5.0 (2026-12-08)
+
+### Added
+
+- **`reusable-go-qa.yml` can install Python and apt packages for the test stage**
+  ([issue 58](https://github.com/LongTermSupport/go-qa-ci/issues/58)): the new inputs `setup-python`
+  (a version such as `3.13`, run through `actions/setup-python`) and `apt-packages` (separated by
+  spaces, `apt-get install`ed) default to empty, so a caller that sets neither changes nothing. The
+  steps run on every runner of the matrix, amd64 and arm64.
+
+- **`test.timeout` in `qa/go-qa.toml` sets `go test -timeout`** for the test and coverage steps (a Go
+  duration such as `"30m"`; empty keeps Go's 10 minutes; a value that is not a positive duration is a
+  configuration error). A legitimately heavy suite that outruns 10 minutes on a small runner needs a
+  longer limit, not fewer tests (asked by the lts-agentic-ccy seat).
+
 ## v0.4.0 (2026-12-08)
 
 ### Changed

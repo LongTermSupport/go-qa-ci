@@ -120,3 +120,21 @@ func runProbe(race, forced bool) map[string]string {
 			"\t\tt.Errorf(\"-shuffle=%s, want " + shuffle + "\", got)\n\t}\n}\n",
 	}
 }
+
+// A suite that is legitimately heavy needs a longer go test -timeout than the default 10 minutes:
+// the plan carries one. A test that outlives the timeout of its plan is killed and reported, and the
+// same test passes under a timeout that is long enough.
+func TestTheTimeoutOfThePlanIsPassedToGoTest(t *testing.T) {
+	dir := module(t, map[string]string{
+		"f.go":      passingSource,
+		"f_test.go": "package fixture\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestSlow(t *testing.T) {\n\ttime.Sleep(3 * time.Second)\n}\n",
+	})
+	output, passed, err := runners.Test(ctx(), dir, runners.TestPlan{Timeout: "1s", Batches: []runners.Batch{{}}})
+	if err != nil || passed || !strings.Contains(output, "timed out after 1s") {
+		t.Errorf("under a 1s timeout: got %q, %v, %v; want a failure naming the timeout", output, passed, err)
+	}
+	output, passed, err = runners.Test(ctx(), dir, runners.TestPlan{Timeout: "1m", Batches: []runners.Batch{{}}})
+	if err != nil || !passed {
+		t.Errorf("under a 1m timeout: got %q, %v, %v; want a pass", output, passed, err)
+	}
+}

@@ -85,6 +85,14 @@ on:
         description: A pull request whose title matches this cuts a release and runs the full suite.
         type: string
         default: ^Release v?[0-9]+\.[0-9]+\.[0-9]+
+      setup-python:
+        description: A Python version to install before go-qa (3.13, say), for tests that run it; empty installs nothing.
+        type: string
+        default: ""
+      apt-packages:
+        description: Packages to apt-get install before go-qa (tmux, say), separated by spaces; empty installs nothing.
+        type: string
+        default: ""
       expect-failure:
         description: Pass only when the command fails (proves the gate on a planted defect).
         type: boolean
@@ -271,6 +279,20 @@ jobs:
         with:
           go-version-file: ${{ inputs.go-version-file || format('{0}/go.mod', inputs.module-dir) }}
           cache-dependency-path: ${{ inputs.cache-dependency-path || format('{0}/go.sum', inputs.module-dir) }}
+      - name: Install apt packages
+        if: ${{ inputs.apt-packages != '' }}
+        env:
+          APT_PACKAGES: ${{ inputs.apt-packages }}
+        run: |
+          set -euo pipefail
+          read -r -a packages <<< "${APT_PACKAGES}"
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends -- "${packages[@]}"
+      - name: Set up Python
+        if: ${{ inputs.setup-python != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.setup-python }}
       - name: go-qa
         id: gate
         continue-on-error: ${{ inputs.expect-failure }}
