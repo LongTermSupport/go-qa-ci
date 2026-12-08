@@ -90,37 +90,46 @@ jobs:
             actions-qa scope --event "$EVENT" --ref "$REF" --head-ref "$HEAD_REF" --title "$TITLE" >> "$GITHUB_OUTPUT"
 
   go:
-    # The name does not use the matrix: GitHub appends the runner to each entry's check, and a
-    # docs-only skip still reports one check under this name.
+    # The name does not use the matrix: GitHub appends the runner to each entry's check.
     name: Go (fmt, vet, test, lint)
     needs: scope
-    # A failed gate leaves the scope empty, which is not docs, so the job runs.
-    if: ${{ !cancelled() && needs.scope.outputs.scope != 'docs' }}
+    # The job always runs, and a docs-only change skips its steps instead. A job skipped by its own
+    # condition reports one check under the unexpanded name, never the per-runner names that
+    # branch protection requires, so a documentation PR would wait on them for ever.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    # A failed gate leaves the scope empty, which is not docs, so the steps run.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: ${{ needs.scope.outputs.scope != 'docs' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - if: ${{ needs.scope.outputs.scope != 'docs' }}
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
         env:
           GOTOOLCHAIN: auto
       # ast-grep and gremlins: their tests run the real binary, and a test that cannot run fails.
       - name: Install golangci-lint, ast-grep and gremlins (versions from tools.lock)
+        if: ${{ needs.scope.outputs.scope != 'docs' }}
         run: scripts/install-tools.sh --print-path golangci-lint ast-grep gremlins >> "${GITHUB_PATH}"
       - name: gofmt
+        if: ${{ needs.scope.outputs.scope != 'docs' }}
         run: test -z "$(gofmt -l .)"
-      - run: go vet ./...
+      - if: ${{ needs.scope.outputs.scope != 'docs' }}
+        run: go vet ./...
       # CI runs are forced: every test again, shuffled, whatever the test cache holds, as the
       # self-gate's go-qa run --ci does. Local runs are the ones the cache serves.
-      - run: go test -race -shuffle=on -count=1 ./...
-      - run: golangci-lint run ./...
+      - if: ${{ needs.scope.outputs.scope != 'docs' }}
+        run: go test -race -shuffle=on -count=1 ./...
+      - if: ${{ needs.scope.outputs.scope != 'docs' }}
+        run: golangci-lint run ./...
 
   self-gate:
     name: Self-gate (go-qa run --ci)
