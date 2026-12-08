@@ -2,6 +2,20 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.6.0 (2026-12-08)
+
+### Added
+
+- **`reusable-public-safety.yml` fails a branch that adds an unsigned commit**: the new job
+  `Signed commits (<runner>)` asks GitHub for the commits a pull request or push adds (the compare API,
+  `contents: read`) and fails when any has no verified signature, a merge commit included, naming each
+  one. A main that requires signed commits refused such a commit only at the push, after a full CI run
+  (fedora-desktop lost an hour to one unsigned merge commit). The new input `require-signed-commits`
+  defaults to `true`; `false` is the explicit opt-out, and the job then reports as skipped. **Required
+  checks change**: a repository that requires signed commits adds `public-safety / Signed commits
+  (ubuntu-24.04)` and `... (ubuntu-24.04-arm)`. The logic is `scripts/unsigned-commits.sh`, tested by
+  `tests/ci`.
+
 ## v0.5.0 (2026-12-08)
 
 ### Added
