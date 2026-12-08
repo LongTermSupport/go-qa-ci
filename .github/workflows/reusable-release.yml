@@ -2,19 +2,30 @@ name: Release (reusable)
 
 # Builds every command of a consumer repository for every platform it ships (a library with no
 # command ships its source archive instead), with
-# CGO_ENABLED=0 -trimpath -buildvcs=false, writes sha256sums.txt, signs it with the release key
-# (an SSH key, the RELEASE_SIGNING_KEY secret) as sha256sums.txt.sig, checks the signature, and
-# attaches everything to the GitHub release of the tag. The tag must be vX.Y.Z and must exist.
+# CGO_ENABLED=0 -trimpath -buildvcs=false, runs each built command on a runner of its own platform,
+# and only then writes sha256sums.txt, signs it with the release key (an SSH key, the
+# RELEASE_SIGNING_KEY secret) as sha256sums.txt.sig, checks the signature, and attaches everything
+# to the GitHub release of the tag. The tag must be vX.Y.Z and must exist.
 # A missing key fails the run: a release is signed or it is not made.
+#
+# Three jobs, in order:
+#   build    builds every platform once, on amd64, and keeps the result as a workflow artifact
+#   smoke    one job per runner (amd64, and arm64 unless arm64 is false) downloads that artifact and
+#            runs the commands built for its own platform with smoke-args, refusing a runner whose
+#            machine is not the platform it claims
+#   publish  needs both: signs and publishes the very files smoke ran
+# A binary that fails its smoke run is therefore never signed.
 #
 # Verify a download with the key's public half:
 #   echo "release <public key>" > allowed_signers
 #   ssh-keygen -Y verify -f allowed_signers -I release -n goqaci-release -s sha256sums.txt.sig < sha256sums.txt
 #   sha256sum --check sha256sums.txt
 #
-# publish: false builds, signs and verifies without creating the release (a dry run).
-# expect-failure is for proving the gate (.github/workflows/consumer-proof.yml): the job passes only
-# when the release step fails.
+# publish: false builds, runs, signs and verifies without creating the release (a dry run).
+# expect-failure is for proving the gate (.github/workflows/consumer-proof.yml): the run passes only
+# when a job fails, and every failure printed the expected message.
+# artifact-name names the artifact the jobs share; a run that calls this workflow more than once
+# gives each call its own.
 on:
   workflow_call:
     inputs:
@@ -39,7 +50,7 @@ on:
         type: string
         default: linux/amd64 linux/arm64
       arm64:
-        description: Also build, sign and verify on an arm64 runner as a dry run (nothing published), the same work as on amd64. The default is true; false is the explicit opt-out.
+        description: Run the linux/arm64 binaries on an arm64 runner before they are signed. The default is true; false is the explicit opt-out, and the arm64 binaries are then published unrun.
         type: boolean
         default: true
       smoke-args:
@@ -54,12 +65,16 @@ on:
         description: Create the GitHub release; false is a dry run.
         type: boolean
         default: true
+      artifact-name:
+        description: Name of the workflow artifact the jobs share; distinct for each call within one run.
+        type: string
+        default: release-dist
       expect-failure:
-        description: Pass only when the release step fails (proves the gate on a planted defect).
+        description: Pass only when a job fails (proves the gate on a planted defect).
         type: boolean
         default: false
       expected-message:
-        description: With expect-failure, the text the planted failure must print; another failure does not count.
+        description: With expect-failure, the text every planted failure must print; another failure does not count.
         type: string
         default: ""
     secrets:
@@ -71,14 +86,13 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Release (${{ matrix.runner }})
-    runs-on: ${{ matrix.runner }}
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: ${{ fromJSON(inputs.arm64 && '["ubuntu-24.04", "ubuntu-24.04-arm"]' || '["ubuntu-24.04"]') }}
+    outputs:
+      built: ${{ steps.built.outputs.built }}
+      tag: ${{ steps.gate.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,25 +102,23 @@ jobs:
         with:
           go-version-file: ${{ inputs.go-version-file || format('{0}/go.mod', inputs.module-dir) }}
           cache-dependency-path: ${{ inputs.cache-dependency-path || format('{0}/go.sum', inputs.module-dir) }}
-      - name: Build, sign and publish
+      - name: Check the tag and the key, build every platform
         id: gate
         continue-on-error: ${{ inputs.expect-failure }}
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
           MODULE_DIR: ${{ inputs.module-dir }}
           COMMANDS: ${{ inputs.commands }}
           PLATFORMS: ${{ inputs.platforms }}
-          SMOKE_ARGS: ${{ inputs.smoke-args }}
           INPUT_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
-          # Only the amd64 job publishes; the arm64 job is the same build, signed and verified, as a dry run.
-          PUBLISH: ${{ inputs.publish && matrix.runner == 'ubuntu-24.04' }}
+          PUBLISH: ${{ inputs.publish }}
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           set -euo pipefail
           {
           tag="${INPUT_TAG:-${REF_NAME}}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
           if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::the release tag '${tag}' is not vX.Y.Z"
             exit 1
@@ -138,7 +150,6 @@ jobs:
             git archive --format=tar.gz --prefix="${repository}-${tag}/" \
               -o "${dist}/${repository}_${tag}_source.tar.gz" "${source_ref}"
           fi
-          native="$(cd "${MODULE_DIR}" && go env GOOS)/$(cd "${MODULE_DIR}" && go env GOARCH)"
           for platform in ${PLATFORMS}; do
             goos="${platform%/*}"
             goarch="${platform#*/}"
@@ -150,21 +161,138 @@ jobs:
               echo "build ${name} (${package}) for ${platform}"
               (cd "${MODULE_DIR}" && CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" \
                 go build -trimpath -buildvcs=false -o "${dist}/${name}_${tag}_${goos}_${goarch}" "${package}")
-              # A binary nobody ran is not shipped: on a runner of its own platform it is run before
-              # anything is signed; the runner of the other platform runs that platform's binaries.
-              if [[ "${platform}" == "${native}" && -n "${SMOKE_ARGS}" ]]; then
-                echo "smoke run: ${name}_${tag}_${goos}_${goarch} ${SMOKE_ARGS}"
-                read -r -a smoke <<< "${SMOKE_ARGS}"
-                if ! "${dist}/${name}_${tag}_${goos}_${goarch}" "${smoke[@]}"; then
-                  echo "::error::smoke run failed: ${name} for ${platform} did not run cleanly with '${SMOKE_ARGS}'"
-                  exit 1
-                fi
-              elif [[ "${platform}" != "${native}" ]]; then
-                echo "not run here: ${name} for ${platform} is run by the runner of that platform"
-              fi
             done <<< "${COMMANDS}"
           done
+          } 2>&1 | tee "${RUNNER_TEMP}/gate.log"
+      - id: built
+        if: ${{ steps.gate.outcome == 'success' }}
+        run: echo "built=true" >> "${GITHUB_OUTPUT}"
+      - if: ${{ steps.gate.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+      - name: Keep the outcome for the verdict
+        if: ${{ always() && inputs.expect-failure }}
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+          LOG_DIR: ${{ runner.temp }}/outcome
+        run: |
+          set -euo pipefail
+          mkdir -p "${LOG_DIR}"
+          { echo "OUTCOME=${OUTCOME}"; cat "${RUNNER_TEMP}/gate.log"; } > "${LOG_DIR}/build.log"
+      - if: ${{ always() && inputs.expect-failure }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}-outcome-build
+          path: ${{ runner.temp }}/outcome
+          retention-days: 1
 
+  smoke:
+    name: Smoke (${{ matrix.platform }})
+    needs: build
+    if: ${{ needs.build.outputs.built == 'true' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.arm64 && '[{"runner":"ubuntu-24.04","platform":"linux/amd64","machine":"x86_64"},{"runner":"ubuntu-24.04-arm","platform":"linux/arm64","machine":"aarch64"}]' || '[{"runner":"ubuntu-24.04","platform":"linux/amd64","machine":"x86_64"}]') }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: dist
+      - name: Run the commands built for this platform
+        id: gate
+        continue-on-error: ${{ inputs.expect-failure }}
+        shell: bash
+        env:
+          COMMANDS: ${{ inputs.commands }}
+          PLATFORMS: ${{ inputs.platforms }}
+          SMOKE_ARGS: ${{ inputs.smoke-args }}
+          TAG: ${{ needs.build.outputs.tag }}
+          PLATFORM: ${{ matrix.platform }}
+          MACHINE: ${{ matrix.machine }}
+        run: |
+          set -euo pipefail
+          {
+          # A runner that is not the platform it is named for would run nothing of that platform.
+          if [[ "$(uname -m)" != "${MACHINE}" ]]; then
+            echo "::error::this runner is $(uname -m), not ${MACHINE}: it cannot run the ${PLATFORM} binaries"
+            exit 1
+          fi
+          if [[ -z "${SMOKE_ARGS}" ]]; then
+            echo "smoke-args is empty: nothing is run"
+            exit 0
+          fi
+          if [[ -z "${COMMANDS//[[:space:]]/}" ]]; then
+            echo "no commands: there is no binary to run"
+            exit 0
+          fi
+          if [[ " ${PLATFORMS} " != *" ${PLATFORM} "* ]]; then
+            echo "${PLATFORM} is not among the platforms built: nothing to run here"
+            exit 0
+          fi
+          goos="${PLATFORM%/*}"
+          goarch="${PLATFORM#*/}"
+          read -r -a smoke <<< "${SMOKE_ARGS}"
+          while IFS= read -r spec; do
+            [[ -z "${spec}" ]] && continue
+            package="${spec#*=}"
+            name="${spec%%=*}"
+            [[ "${spec}" == *=* ]] || name="$(basename -- "${package}")"
+            binary="dist/${name}_${TAG}_${goos}_${goarch}"
+            chmod +x -- "${binary}"
+            echo "smoke run: ${binary##*/} ${SMOKE_ARGS}"
+            if ! "./${binary}" "${smoke[@]}"; then
+              echo "::error::smoke run failed: ${name} for ${PLATFORM} did not run cleanly with '${SMOKE_ARGS}'"
+              exit 1
+            fi
+          done <<< "${COMMANDS}"
+          } 2>&1 | tee "${RUNNER_TEMP}/gate.log"
+      - name: Keep the outcome for the verdict
+        if: ${{ always() && inputs.expect-failure }}
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+          LOG_DIR: ${{ runner.temp }}/outcome
+        run: |
+          set -euo pipefail
+          mkdir -p "${LOG_DIR}"
+          { echo "OUTCOME=${OUTCOME}"; cat "${RUNNER_TEMP}/gate.log"; } > "${LOG_DIR}/smoke.log"
+      - if: ${{ always() && inputs.expect-failure }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}-outcome-smoke-${{ matrix.runner }}
+          path: ${{ runner.temp }}/outcome
+          retention-days: 1
+
+  publish:
+    name: Sign and publish
+    needs: [build, smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: dist
+      - name: Sign, verify and publish
+        id: gate
+        continue-on-error: ${{ inputs.expect-failure }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PUBLISH: ${{ inputs.publish }}
+          TAG: ${{ needs.build.outputs.tag }}
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          {
+          dist="${GITHUB_WORKSPACE}/dist"
           (cd "${dist}" && sha256sum -- * > "${RUNNER_TEMP}/sha256sums.txt" && mv "${RUNNER_TEMP}/sha256sums.txt" sha256sums.txt)
 
           umask 077
@@ -179,26 +307,61 @@ jobs:
             -s "${dist}/sha256sums.txt.sig" < "${dist}/sha256sums.txt"
 
           if [[ "${PUBLISH}" == "true" ]]; then
-            gh release create "${tag}" "${dist}"/* --verify-tag --title "${tag}" --generate-notes
+            gh release create "${TAG}" "${dist}"/* --verify-tag --title "${TAG}" --generate-notes
           else
-            echo "dry run: the release ${tag} was built, signed and verified, not published"
+            echo "dry run: the release ${TAG} was built, run, signed and verified, not published"
           fi
           } 2>&1 | tee "${RUNNER_TEMP}/gate.log"
-      - name: The planted defect must have been caught, for the planted reason
-        if: ${{ inputs.expect-failure }}
+      - name: Keep the outcome for the verdict
+        if: ${{ always() && inputs.expect-failure }}
         env:
           OUTCOME: ${{ steps.gate.outcome }}
+          LOG_DIR: ${{ runner.temp }}/outcome
+        run: |
+          set -euo pipefail
+          mkdir -p "${LOG_DIR}"
+          { echo "OUTCOME=${OUTCOME}"; cat "${RUNNER_TEMP}/gate.log"; } > "${LOG_DIR}/publish.log"
+      - if: ${{ always() && inputs.expect-failure }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}-outcome-publish
+          path: ${{ runner.temp }}/outcome
+          retention-days: 1
+
+  verdict:
+    name: The planted defect was caught
+    if: ${{ always() && inputs.expect-failure }}
+    needs: [build, smoke, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ inputs.artifact-name }}-outcome-*
+          path: outcomes
+          merge-multiple: true
+      - name: Some job failed, and every failure printed the planted message
+        env:
           EXPECTED: ${{ inputs.expected-message }}
         run: |
-          if [[ "${OUTCOME}" != "failure" ]]; then
-            echo "::error::the release passed although a defect was planted: the gate did not catch it"
-            exit 1
-          fi
+          set -euo pipefail
           if [[ -z "${EXPECTED}" ]]; then
             echo "::error::expect-failure needs expected-message: the text the planted failure prints"
             exit 1
           fi
-          if ! grep -qF -- "${EXPECTED}" "${RUNNER_TEMP}/gate.log"; then
-            echo "::error::the release failed, but not for the planted reason (expected: ${EXPECTED})"
+          failed=0
+          shopt -s nullglob
+          for log in outcomes/*.log; do
+            read -r first < "${log}"
+            [[ "${first}" == "OUTCOME=failure" ]] || continue
+            failed=$((failed + 1))
+            if ! grep -qF -- "${EXPECTED}" "${log}"; then
+              echo "::error::${log##*/} failed, but not for the planted reason (expected: ${EXPECTED})"
+              exit 1
+            fi
+          done
+          if [[ "${failed}" -eq 0 ]]; then
+            echo "::error::the release passed although a defect was planted: the gate did not catch it"
             exit 1
           fi
+          echo "${failed} job(s) failed, each with: ${EXPECTED}"
