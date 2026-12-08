@@ -129,7 +129,7 @@ prefix; a `name:` on the caller job replaces it):
 | --------------- | ---------------------------------------------------------------------------------------------------- |
 | `go-qa`         | `go-qa / go-qa (ubuntu-24.04)`, `go-qa / go-qa (ubuntu-24.04-arm)`, `go-qa / Scope`                   |
 | `cross-build`   | `cross-build / Cross build (ubuntu-24.04)`, `... (ubuntu-24.04-arm)`, `cross-build / Scope`           |
-| `public-safety` | `public-safety / Secret scan (gitleaks) (<runner>)`, `public-safety / Denylist scan (tree and history) (<runner>)`, each for both runners |
+| `public-safety` | `public-safety / Secret scan (gitleaks) (<runner>)`, `public-safety / Denylist scan (tree and history) (<runner>)`, `public-safety / Signed commits (<runner>)`, each for both runners |
 | `release`       | `release / Build`, `release / Smoke (linux/amd64)`, `... (linux/arm64)`, `release / Sign and publish` (on a tag only: do not require it on branches) |
 | `workflows`     | `workflows`                                                                                           |
 
@@ -215,6 +215,7 @@ Inputs of the reusable workflows:
 |                | `commands`       | required                          | one package path per line                                                  |
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
 | public safety  | `go-qa-ci-ref`   | required                          | the go-qa-ci commit, the same as after the `@` of `uses:`                  |
+|                | `require-signed-commits` | `true`                    | fails a pull request or push that adds a commit GitHub does not verify (a merge commit too); `false` is the explicit opt-out |
 | release        | `module-dir`     | `.`                               | the module                                                                 |
 |                | `commands`       | empty                             | one `./cmd/tool` or `name=./cmd/tool` per line; empty ships the source archive (a library) |
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
