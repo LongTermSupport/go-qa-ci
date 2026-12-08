@@ -2,6 +2,19 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.4.0 (2026-12-08)
+
+### Changed
+
+- **The release workflow signs only binaries that every runner has run** ([issue 44](https://github.com/LongTermSupport/go-qa-ci/issues/44)).
+  In v0.3.0 the amd64 job built, signed and published the arm64 binaries without waiting for the arm64
+  job, so they were published unrun. It is now three jobs: `Build` (once, on amd64), `Smoke` (one job
+  per runner, running that platform's binaries from the built artifact with `smoke-args`), and
+  `Sign and publish`, which needs both and builds nothing. **Required checks change**: `release / Build`,
+  `release / Smoke (linux/amd64)`, `... (linux/arm64)`, `release / Sign and publish`. A new input
+  `artifact-name` (default `release-dist`) names the shared artifact; a run that calls the workflow more
+  than once gives each call its own. `tests/ci` fails if publish stops waiting for smoke.
+
 ## v0.3.1 (2026-12-08)
 
 ### Fixed
