@@ -149,6 +149,22 @@ jobs:
     secrets:
       RELEASE_SIGNING_KEY: ${{ needs.release-key.outputs.key }}
 
+  release-planted-smoke:
+    name: release, binary fails its smoke run
+    needs: release-key
+    permissions:
+      contents: write
+    uses: ./.github/workflows/reusable-release.yml
+    with:
+      module-dir: tests/fixtures/consumer/planted-smoke
+      commands: ./cmd/broken
+      tag: v0.0.1
+      publish: false
+      expect-failure: true
+      expected-message: "smoke run failed"
+    secrets:
+      RELEASE_SIGNING_KEY: ${{ needs.release-key.outputs.key }}
+
   release-planted-no-key:
     name: release, no signing key
     permissions:
