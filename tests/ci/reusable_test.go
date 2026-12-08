@@ -1,6 +1,7 @@
 package ci_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,6 +19,10 @@ type reusable struct {
 		} `yaml:"workflow_call"`
 	} `yaml:"on"`
 	Jobs map[string]struct {
+		RunsOn   string `yaml:"runs-on"`
+		Strategy struct {
+			Matrix map[string]any `yaml:"matrix"`
+		} `yaml:"strategy"`
 		Uses  string         `yaml:"uses"`
 		With  map[string]any `yaml:"with"`
 		Steps []step         `yaml:"steps"`
@@ -127,5 +132,41 @@ func TestEveryJobThatRunsDiffModeChecksOutTheFullHistory(t *testing.T) {
 				t.Errorf("%s job %s runs --changed but checks nothing out", name, jobName)
 			}
 		}
+	}
+}
+
+// arm64 is part of the estate: every reusable workflow runs on it by default, and a caller leaves it
+// out only by setting the arm64 input to false, never by omission. The scope job reads the change
+// and builds nothing, so it stays on amd64.
+func TestEveryReusableWorkflowRunsOnArm64ByDefault(t *testing.T) {
+	for _, name := range reusableNames(t) {
+		w := readReusable(t, name)
+		in, ok := w.On.WorkflowCall.Inputs["arm64"].(map[string]any)
+		if !ok {
+			t.Errorf("%s has no arm64 input: a caller could not opt out explicitly", name)
+			continue
+		}
+		if in["type"] != "boolean" || in["default"] != true {
+			t.Errorf("%s: the arm64 input must be a boolean defaulting to true, not %v", name, in)
+		}
+		for jobName, j := range w.Jobs {
+			if jobName == "scope" {
+				continue
+			}
+			if j.RunsOn != "${{ matrix.runner }}" {
+				t.Errorf("%s job %s runs on %q, not on the runner matrix, so it never runs on arm64", name, jobName, j.RunsOn)
+			}
+			expr := fmt.Sprint(j.Strategy.Matrix["runner"])
+			if !strings.Contains(expr, "inputs.arm64") {
+				t.Errorf("%s job %s: the runner matrix %q does not depend on the arm64 input", name, jobName, expr)
+			}
+			if !strings.Contains(expr, "ubuntu-24.04-arm") && !strings.Contains(expr, "inputs.runners") {
+				t.Errorf("%s job %s: the runner matrix %q names no arm64 runner", name, jobName, expr)
+			}
+		}
+	}
+	runners, ok := readReusable(t, "reusable-go-qa.yml").On.WorkflowCall.Inputs["runners"].(map[string]any)
+	if !ok || !strings.Contains(fmt.Sprint(runners["default"]), "ubuntu-24.04-arm") {
+		t.Errorf("reusable-go-qa.yml: the default runners must include ubuntu-24.04-arm, got %v", runners)
 	}
 }

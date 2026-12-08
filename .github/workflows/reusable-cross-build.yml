@@ -40,6 +40,10 @@ on:
         description: GOOS/GOARCH pairs to build for, separated by spaces.
         type: string
         default: linux/amd64 linux/arm64
+      arm64:
+        description: Run the build on an arm64 runner as well as amd64, the same work on both. The default is true; false is the explicit opt-out.
+        type: boolean
+        default: true
       go-qa-tool:
         description: The name of the go-qa tool directive, for the scoped build of a diff run.
         type: string
@@ -251,12 +255,16 @@ jobs:
           # ci-scope end
 
   cross-build:
-    name: Cross build
+    name: Cross build (${{ matrix.runner }})
     needs: scope
     # Runs whatever the scope job did, even when it failed: a skipped job would pass the required check.
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.arm64 && '["ubuntu-24.04", "ubuntu-24.04-arm"]' || '["ubuntu-24.04"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
