@@ -90,8 +90,14 @@ jobs:
 
   release-key:
     name: a throwaway release key
-    runs-on: ubuntu-24.04
+    # Generated on both architectures (ssh-keygen is the tool the release signs with); whichever
+    # job finishes last sets the output, and either key is as good as the other.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
