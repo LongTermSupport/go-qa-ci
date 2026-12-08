@@ -23,6 +23,10 @@ on:
         description: Run both scans on an arm64 runner as well as amd64, the same work on both. The default is true; false is the explicit opt-out.
         type: boolean
         default: true
+      require-signed-commits:
+        description: Fail a pull request or push that adds a commit without a signature GitHub verified, a merge commit included. The default is true; false is the explicit opt-out.
+        type: boolean
+        default: true
       expect-failure:
         description: Pass the denylist job only when it fails (proves the gate on a planted defect).
         type: boolean
@@ -69,6 +73,58 @@ jobs:
         run: .go-qa-ci/scripts/install-tools.sh --print-path gitleaks >> "${GITHUB_PATH}"
       - run: .go-qa-ci/scripts/secret-scan.sh --history
       - run: .go-qa-ci/scripts/secret-scan.sh --tree
+
+  signatures:
+    name: Signed commits (${{ matrix.runner }})
+    # A main that requires signed commits refuses an unsigned one only at the push; this fails the
+    # branch or pull request first, naming the commit. Skipped, it reports as passed.
+    if: ${{ inputs.require-signed-commits }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.arm64 && '["ubuntu-24.04", "ubuntu-24.04-arm"]' || '["ubuntu-24.04"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LongTermSupport/go-qa-ci
+          ref: ${{ inputs.go-qa-ci-ref }}
+          path: .go-qa-ci
+          persist-credentials: false
+      - name: Every commit this change adds carries a verified signature
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # What the unsigned-commits script reads: sha, GitHub's verdict, its reason and the subject.
+          normalise='[.[] | {sha, verified: .commit.verification.verified, reason: .commit.verification.reason, subject: (.commit.message | split("\n")[0])}]'
+          case "${EVENT_NAME}" in
+            pull_request)
+              gh api "repos/${REPOSITORY}/compare/${PR_BASE_SHA}...${PR_HEAD_SHA}" | jq '.commits' | jq "${normalise}" | .go-qa-ci/scripts/unsigned-commits.sh
+              ;;
+            push)
+              base="${BEFORE}"
+              if [[ -z "${base}" || "${base}" =~ ^0+$ ]] || ! gh api "repos/${REPOSITORY}/compare/${base}...${SHA}" > "${RUNNER_TEMP}/compare.json"; then
+                # A new branch, or a history that was rewritten: what it adds is what main lacks.
+                gh api "repos/${REPOSITORY}/compare/${DEFAULT_BRANCH}...${SHA}" > "${RUNNER_TEMP}/compare.json"
+              fi
+              jq '.commits' "${RUNNER_TEMP}/compare.json" | jq "${normalise}" | .go-qa-ci/scripts/unsigned-commits.sh
+              ;;
+            *)
+              echo "${EVENT_NAME} adds no commit to judge: nothing to check"
+              ;;
+          esac
 
   denylist:
     name: Denylist scan (tree and history) (${{ matrix.runner }})
