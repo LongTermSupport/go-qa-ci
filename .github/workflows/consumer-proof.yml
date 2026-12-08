@@ -44,6 +44,9 @@ jobs:
     with:
       scope: full
       module-dir: tests/fixtures/consumer/clean
+      # The two install inputs run here too: a clean pass proves they do not break the gate.
+      setup-python: "3.13"
+      apt-packages: tmux
 
   go-qa-planted:
     name: go-qa, planted failing test

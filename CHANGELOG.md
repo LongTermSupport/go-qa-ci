@@ -2,6 +2,16 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.5.0 (2026-12-08)
+
+### Added
+
+- **`reusable-go-qa.yml` can install Python and apt packages for the test stage**
+  ([issue 58](https://github.com/LongTermSupport/go-qa-ci/issues/58)): the new inputs `setup-python`
+  (a version such as `3.13`, run through `actions/setup-python`) and `apt-packages` (separated by
+  spaces, `apt-get install`ed) default to empty, so a caller that sets neither changes nothing. The
+  steps run on every runner of the matrix, amd64 and arm64.
+
 ## v0.4.0 (2026-12-08)
 
 ### Changed
