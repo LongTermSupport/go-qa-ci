@@ -2,6 +2,15 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Fixed
+
+- **A test file of the analyzer module no longer widens a `--changed` run.** The whole `analyzers.module`
+  directory was a rule source, so a changed `_test.go` under it ran the whole project (40 minutes of race
+  tests, in one consumer). Only the files the driver binary is built from widen it; the build closure is
+  read with `go list -deps`, and an unlistable driver still widens the whole directory.
+
 ## v0.3.0 (2026-12-07)
 
 ### Changed

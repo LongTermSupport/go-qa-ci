@@ -213,7 +213,7 @@ func TestRunChangedWidensOnTheRuleSourcesTheConfigurationNames(t *testing.T) {
 		{"an ast-grep test directory", map[string]string{"sgconfig.yml": "ruleDirs: [rules]\ntestConfigs:\n  - testDir: rule-tests\n", "rule-tests/r-test.yml": "id: r\n"}, "", "rule-tests/r-test.yml", "widened: rule-tests/r-test.yml changed"},
 		{"the documentation directory", map[string]string{"pages/x.md": "# x\n"}, "docs_dir = \"pages\"\n", "pages/x.md", "widened: pages/x.md changed"},
 		{"the analyzer module", map[string]string{"tools/rules/go.mod": "module example.com/rules\n", "tools/rules/r.go": "package rules\n"}, "[analyzers]\nmodule = \"tools/rules\"\ndriver = \"./driver\"\n", "tools/rules/notes.txt", "widened: tools/rules/notes.txt changed"},
-		{"the driver package of the root module", map[string]string{"internal/qa/driver/main.go": "package main\n"}, "[analyzers]\ndriver = \"./internal/qa/driver/...\"\n", "internal/qa/driver/notes.txt", "widened: internal/qa/driver/notes.txt changed"},
+		{"the driver package of the root module", map[string]string{"internal/qa/driver/main.go": "package main\n"}, "[analyzers]\ndriver = \"./internal/qa/driver/...\"\n", "internal/qa/driver/main.go", "widened: internal/qa/driver/main.go changed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,6 +234,42 @@ func TestRunChangedWidensOnTheRuleSourcesTheConfigurationNames(t *testing.T) {
 			_, out, errOut := runWith(&recorder{}, "--root", dir, "run", "--changed")
 			if !strings.Contains(out, tc.want) {
 				t.Errorf("summary lacks %q:\n%s\n%s", tc.want, out, errOut)
+			}
+		})
+	}
+}
+
+// A test file of the rule packages is not compiled into the analyzer driver, so a change to one
+// cannot change a verdict and does not widen the run; a file the driver is built from still does.
+func TestRunChangedDoesNotWidenOnATestFileOfTheAnalyzerModule(t *testing.T) {
+	for _, tc := range []struct {
+		changed string
+		widens  bool
+	}{
+		{"qa/rules/rules_test.go", false},
+		{"qa/rules/testdata/src/fixture.go", false},
+		{"qa/rules/rules.go", true},
+	} {
+		t.Run(tc.changed, func(t *testing.T) {
+			t.Setenv("CI", "")
+			dir := module(t, "modules = [\"qa\"]\n[analyzers]\nmodule = \"qa\"\ndriver = \"./driver\"\n")
+			writeIn(t, dir, "qa/go.mod", "module example.com/qa\n\ngo 1.26\n")
+			writeIn(t, dir, "qa/driver/main.go", "package main\n\nimport _ \"example.com/qa/rules\"\n\nfunc main() {}\n")
+			writeIn(t, dir, "qa/rules/rules.go", "package rules\n")
+			writeIn(t, dir, "qa/rules/rules_test.go", "package rules\n")
+			writeIn(t, dir, "qa/rules/testdata/src/fixture.go", "package fixture\n")
+			writeIn(t, dir, "other/other.go", "package other\n")
+			gitIn(t, dir, "init")
+			gitIn(t, dir, "add", "-A")
+			gitIn(t, dir, "commit", "-m", "initial")
+			pkg := "rules"
+			if strings.Contains(tc.changed, "testdata") {
+				pkg = "fixture"
+			}
+			writeIn(t, dir, tc.changed, "package "+pkg+"\n\n// edited\n")
+			_, out, errOut := runWith(&recorder{}, "--root", dir, "run", "--changed")
+			if got := strings.Contains(out, "widened: "+tc.changed+" changed"); got != tc.widens {
+				t.Errorf("widened = %v, want %v:\n%s\n%s", got, tc.widens, out, errOut)
 			}
 		})
 	}

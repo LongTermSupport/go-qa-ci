@@ -183,7 +183,7 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 		if err != nil {
 			return emit(stderr, ExitUsage, "go-qa: %v", err)
 		}
-		ruleSources, err := widenSources(rootPath, cfg)
+		ruleSources, err := widenSources(context.Background(), rootPath, cfg)
 		if err != nil {
 			return emit(stderr, ExitUsage, "go-qa: --changed: %v", err)
 		}
@@ -291,9 +291,9 @@ type ruleSources struct {
 }
 
 // widenSources reads, from the configuration, where the project keeps its rules: the ast-grep
-// configuration and its rule and test directories, the documentation directory, and the analyzer
-// module (else the directory of the driver package). Nothing is assumed by directory name.
-func widenSources(rootPath string, cfg config.Config) (ruleSources, error) {
+// configuration and its rule and test directories, the documentation directory, and the files the
+// analyzer driver is built from. Nothing is assumed by directory name.
+func widenSources(ctx context.Context, rootPath string, cfg config.Config) (ruleSources, error) {
 	sources := ruleSources{dirs: []string{cfg.DocsDir}}
 	project, found, err := astgrep.LoadProject(rootPath)
 	if err != nil {
@@ -304,11 +304,24 @@ func widenSources(rootPath string, cfg config.Config) (ruleSources, error) {
 		sources.dirs = append(sources.dirs, project.RuleDirs...)
 		sources.dirs = append(sources.dirs, project.TestDirs...)
 	}
-	switch {
-	case cfg.Analyzers.Module != "":
-		sources.dirs = append(sources.dirs, cfg.Analyzers.Module)
-	case cfg.Analyzers.Driver != "":
-		sources.dirs = append(sources.dirs, strings.TrimSuffix(strings.TrimPrefix(cfg.Analyzers.Driver, "./"), "/..."))
+	if cfg.Analyzers.Driver == "" {
+		if cfg.Analyzers.Module != "" {
+			sources.dirs = append(sources.dirs, cfg.Analyzers.Module)
+		}
+		return sources, nil
 	}
+	// Only what the driver binary is built from is a rule source: a test file or fixture of the rule
+	// packages is not compiled into it, so a change there cannot change a verdict. When the build
+	// closure cannot be listed the whole directory widens, which is always safe.
+	files, err := driverClosure(ctx, rootPath, cfg.Analyzers)
+	if err != nil {
+		fallback := strings.TrimSuffix(strings.TrimPrefix(cfg.Analyzers.Driver, "./"), "/...")
+		if cfg.Analyzers.Module != "" {
+			fallback = cfg.Analyzers.Module
+		}
+		sources.dirs = append(sources.dirs, fallback)
+		return sources, nil
+	}
+	sources.files = append(sources.files, files...)
 	return sources, nil
 }
