@@ -300,18 +300,29 @@ func TestBaseThatDoesNotResolveFails(t *testing.T) {
 	wantError(t, "unresolved base", r, "no-such-ref")
 }
 
-func TestBaseWithoutAnAllowlistIsAcceptedOnlyForAnEmptyList(t *testing.T) {
+// A base with no allowlist is the commit that introduces it. An empty list, or the list --seed
+// writes for the tree (so a repository with over-limit bash adopts the gate in one commit), is the
+// baseline; anything else is an entry the base could not have, a record raised, or one that does not
+// belong, and fails as the ratchet does.
+func TestBaseWithoutAnAllowlistAcceptsTheSeedAndNothingElse(t *testing.T) {
 	root := t.TempDir()
 	gitIn(t, root, "init", "-q")
 	put(t, root, "scripts/small.bash", script(5))
+	put(t, root, "files/bin/long", script(80))
 	gitIn(t, root, "add", "-A")
 	gitIn(t, root, "commit", "-q", "-m", "no allowlist yet")
-	put(t, root, allowlistRel, Allowlist{}.Format())
-	wantPass(t, "empty list against a base without one", run(t, root))
 
-	put(t, root, "files/bin/long", script(80))
+	put(t, root, allowlistRel, Allowlist{}.Format())
+	wantFail(t, "an empty list leaves the over-limit file a breach", run(t, root), "files/bin/long")
+
 	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 80, Stmts: 80}}.Format())
-	wantError(t, "an entry the base could not have", run(t, root), "no allowlist")
+	wantPass(t, "the seeded list against a base without an allowlist", run(t, root))
+
+	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 80, Stmts: 80}, "scripts/small.bash": {Code: 5, Stmts: 5}}.Format())
+	wantFail(t, "an entry for a file within the limits", run(t, root), "scripts/small.bash")
+
+	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 500, Stmts: 500}}.Format())
+	wantFail(t, "a record above the measured size", run(t, root), "files/bin/long")
 }
 
 func TestSeed(t *testing.T) {
