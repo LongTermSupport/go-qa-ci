@@ -37,9 +37,9 @@ subprocesses.
    arm64 runner time per run, and the arm64 leg falls to about 100 s). The arm64 leg still runs
    every test natively, which is the owner's requirement. This is a judgement for the owner, so
    it is left as a proposal, not made.
-3. **`consumer-proof.yml` re-runs on every push to a branch of paths that rarely change the
-   result.** Its path filter already skips docs; add `.claude/**` and `CHANGELOG.md` to the
-   ignored paths. (PR 65 ran it for a change to `.claude/` only.)
+3. **Withdrawn.** It proposed ignoring `.claude/**` in `consumer-proof.yml`'s path filter. The
+   filter lists `.claude/**` on purpose (agent instructions are judged), and the filter applies to
+   `push` only, so it never governed the pull-request runs.
 4. **Nothing else is worth cutting.** The scope gate, self-gate, lint and scans are each under
    35 s. Tool installation is 7 to 11 s thanks to the cache. The fixtures in consumer-proof are
    the point of that workflow and run in parallel.

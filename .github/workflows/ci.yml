@@ -20,8 +20,10 @@ name: CI
 # named triggers of .github/actions-qa-ci.yml (a manual run, a judge-change such as a workflow, the
 # QA configuration, tools.lock or go.mod, and the unknown-change of a run with no base to compare).
 on:
+  # A push to main only: a branch with a pull request is judged by the pull_request run, and a
+  # push trigger on every branch ran each commit of a pull request twice.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
