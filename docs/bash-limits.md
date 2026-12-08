@@ -50,8 +50,13 @@ as any other, and one the history does not prove fails `gqaci.bashlimits.unshipp
 
 The allowlist holds each over-limit file at the size it had; a record only ever goes down. Against the
 base ref the gate fails an entry added, a record raised, or an entry dropped while its file lives on.
-A base that has no allowlist is accepted only when the list is empty, so the commit that introduces
-the file works.
+A base that has no allowlist is the commit that introduces it, and what `go-qa bash-limits --seed`
+would write for the tree is its baseline: the seeded list passes, so a repository that already has
+over-limit bash adopts the gate in one commit (run `--seed`, commit the allowlist and the
+`bash_limits = true` switch together). In that commit an entry the seed would not write (a file within
+the limits, or one that does not exist) or a record above what it would write is judged as an entry
+added or a record raised, and fails; the next commit has this one as its base and is held to it as to
+any. An empty list also passes, and then every over-limit file is a breach.
 
 | Command                          | What                                                                        |
 | -------------------------------- | --------------------------------------------------------------------------- |

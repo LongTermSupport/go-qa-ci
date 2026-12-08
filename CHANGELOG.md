@@ -2,6 +2,18 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.7.0 (2026-12-08)
+
+### Changed
+
+- **A repository with over-limit bash can adopt `bash-limits` in one commit**
+  ([issue 63](https://github.com/LongTermSupport/go-qa-ci/issues/63)). A base with no allowlist is
+  judged against what `go-qa bash-limits --seed` would write for the tree: the seeded list passes,
+  and an entry the seed would not write, or a record above it, fails as an entry added or a record
+  raised. The next commit has the allowlist at its base and is held to the ratchet as before. Before,
+  only an empty list passed against a base with none (the other route, `daemon_owned`, needs upgrade
+  commits that name the files). `docs/bash-limits.md` says which route to take.
+
 ## v0.6.0 (2026-12-08)
 
 ### Added
