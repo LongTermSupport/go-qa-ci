@@ -6,8 +6,9 @@ name: Public safety
 # committed; its content comes from the GQACI_DENYLIST repository secret (docs/denylist.example
 # shows the format). Findings print the location and denylist line number, never the term.
 on:
+  # A push to main, and every tag: a pull request is judged by the pull_request run, not twice.
   push:
-    branches: ["**"]
+    branches: [main]
     tags: ["**"]
   pull_request:
     types: [opened, edited, reopened, synchronize]

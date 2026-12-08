@@ -12,8 +12,9 @@ name: Consumer proof
 # The planted cases are fixtures under tests/fixtures, which the repository's own gates skip (a
 # nested module is outside ./...), so no defect is ever committed where it would be judged.
 on:
+  # A push to main only: a pull request is judged by the pull_request run, not twice.
   push:
-    branches: ["**"]
+    branches: [main]
     paths:
       - "**"
       - "!**.md"
