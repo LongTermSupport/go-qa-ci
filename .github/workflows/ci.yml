@@ -1,5 +1,7 @@
 name: CI
 
+# Jobs go and self-gate run on amd64 (ubuntu-24.04) and on arm64 (ubuntu-24.04-arm): every consumer
+# runs go-qa, and the tools it installs, on both, so go-qa is tested natively on both.
 # job go: formatting, vet, the race-enabled tests and golangci-lint over this module.
 # job self-gate: go-qa run --ci over go-qa's own source (every tool except mutants), so the toolchain is held to its own
 # standard (TOOLING-SPEC 8.2). It runs in CI mode: formatters rewrite, then the job fails when the
@@ -88,12 +90,18 @@ jobs:
             actions-qa scope --event "$EVENT" --ref "$REF" --head-ref "$HEAD_REF" --title "$TITLE" >> "$GITHUB_OUTPUT"
 
   go:
+    # The name does not use the matrix: GitHub appends the runner to each entry's check, and a
+    # docs-only skip still reports one check under this name.
     name: Go (fmt, vet, test, lint)
     needs: scope
     # A failed gate leaves the scope empty, which is not docs, so the job runs.
     if: ${{ !cancelled() && needs.scope.outputs.scope != 'docs' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,8 +128,12 @@ jobs:
     # It runs for every scope and chooses its own work from it, so documentation still meets the
     # repository-wide stages. A failed gate leaves the scope empty: the full run.
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
