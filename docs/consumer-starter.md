@@ -130,7 +130,7 @@ prefix; a `name:` on the caller job replaces it):
 | `go-qa`         | `go-qa / go-qa (ubuntu-24.04)`, `go-qa / go-qa (ubuntu-24.04-arm)`, `go-qa / Scope`                   |
 | `cross-build`   | `cross-build / Cross build (ubuntu-24.04)`, `... (ubuntu-24.04-arm)`, `cross-build / Scope`           |
 | `public-safety` | `public-safety / Secret scan (gitleaks) (<runner>)`, `public-safety / Denylist scan (tree and history) (<runner>)`, each for both runners |
-| `release`       | `release / Release (ubuntu-24.04)`, `... (ubuntu-24.04-arm)` (on a tag only: do not require it on branches) |
+| `release`       | `release / Build`, `release / Smoke (linux/amd64)`, `... (linux/arm64)`, `release / Sign and publish` (on a tag only: do not require it on branches) |
 | `workflows`     | `workflows`                                                                                           |
 
 The `go-qa (...)` names follow `runners`: a repository that passes a different list requires those.
@@ -217,6 +217,7 @@ Inputs of the reusable workflows:
 |                | `commands`       | empty                             | one `./cmd/tool` or `name=./cmd/tool` per line; empty ships the source archive (a library) |
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
 |                | `smoke-args`     | `--version`                       | every built command is run with these, on a runner of its own platform, before signing; empty skips |
+|                | `artifact-name`  | `release-dist`                    | the artifact the jobs share; distinct per call within one run              |
 |                | `tag`            | the pushed tag                    | `vX.Y.Z`                                                                   |
 |                | `publish`        | `true`                            | `false` builds, signs and verifies without a release (a dry run)           |
 
@@ -224,7 +225,10 @@ Every reusable workflow runs on arm64 as well as amd64 by default, the same work
 opts out only with `arm64: false`, never by omission. The arm64 job needs a runner labelled
 `ubuntu-24.04-arm`. GitHub provides it free to public repositories; a private repository without
 such a runner would queue that job forever, so it passes `arm64: false` until it has one. The
-release workflow's arm64 job is a dry run: only the amd64 job publishes.
+release workflow builds once, runs each platform's binaries on a runner of that platform (`Smoke`),
+and signs and publishes those same files only when every smoke job passed. With `arm64: false` the
+arm64 binaries are published unrun. A caller that uses the release workflow more than once in a run
+gives each call its own `artifact-name`.
 
 `expect-failure` (with `expected-message`) exists on every reusable workflow and is for proving a
 gate on a planted defect (`.github/workflows/consumer-proof.yml` does): the job passes only when the

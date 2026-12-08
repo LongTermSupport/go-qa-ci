@@ -118,6 +118,7 @@ jobs:
       contents: write
     uses: ./.github/workflows/reusable-release.yml
     with:
+      artifact-name: proof-clean
       module-dir: tests/fixtures/consumer/clean
       commands: ./cmd/hello
       tag: v0.0.1
@@ -132,6 +133,7 @@ jobs:
       contents: write
     uses: ./.github/workflows/reusable-release.yml
     with:
+      artifact-name: proof-library
       module-dir: tests/fixtures/consumer/clean
       tag: v0.0.1
       publish: false
@@ -145,6 +147,7 @@ jobs:
       contents: write
     uses: ./.github/workflows/reusable-release.yml
     with:
+      artifact-name: proof-planted-tag
       module-dir: tests/fixtures/consumer/clean
       commands: ./cmd/hello
       tag: nightly
@@ -161,6 +164,7 @@ jobs:
       contents: write
     uses: ./.github/workflows/reusable-release.yml
     with:
+      artifact-name: proof-planted-smoke
       module-dir: tests/fixtures/consumer/planted-smoke
       commands: ./cmd/broken
       tag: v0.0.1
@@ -176,6 +180,7 @@ jobs:
       contents: write
     uses: ./.github/workflows/reusable-release.yml
     with:
+      artifact-name: proof-planted-no-key
       module-dir: tests/fixtures/consumer/clean
       commands: ./cmd/hello
       tag: v0.0.1
