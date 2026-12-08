@@ -218,6 +218,10 @@ type Test struct {
 	// run. False reruns every test, uncached and shuffled, as `go-qa run --no-cache` does for one
 	// run and every CI run (`--ci`) does always.
 	Cache bool `toml:"cache"`
+	// Timeout is go test's -timeout for the test and coverage steps, a Go duration such as "30m".
+	// Empty leaves go's default of 10 minutes, which a legitimately heavy suite can outrun on a
+	// small runner.
+	Timeout string `toml:"timeout"`
 }
 
 // Mutants configures mutation testing.

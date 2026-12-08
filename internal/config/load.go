@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	toml "github.com/pelletier/go-toml/v2"
 
@@ -148,6 +149,11 @@ func (c Config) problems(root string) []string {
 	}
 	if !c.Mutants.Mode.Valid() {
 		problems = append(problems, fmt.Sprintf("mutants.mode %q is unknown (want off, diff or full)", c.Mutants.Mode))
+	}
+	if c.Test.Timeout != "" {
+		if d, err := time.ParseDuration(c.Test.Timeout); err != nil || d <= 0 {
+			problems = append(problems, fmt.Sprintf("test.timeout %q must be a positive Go duration such as \"30m\"", c.Test.Timeout))
+		}
 	}
 	problems = append(problems, c.Record.Problems()...)
 	for _, ref := range []struct{ key, value string }{{"record.history_base", c.Record.HistoryBase}, {"mutants.base", c.Mutants.Base}, {"bash_limits.base", c.BashLimits.Base}} {
