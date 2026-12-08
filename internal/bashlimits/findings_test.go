@@ -342,7 +342,9 @@ func TestBaseWithoutAnAllowlistAcceptsAnEmptyList(t *testing.T) {
 	}
 }
 
-func TestBaseWithoutAnAllowlistRefusesAnEntry(t *testing.T) {
+// The list --seed would write is the baseline of the commit that introduces the allowlist: it
+// passes against a base that has none, and the next commit is held to it as to any base.
+func TestBaseWithoutAnAllowlistAcceptsTheSeededList(t *testing.T) {
 	root := t.TempDir()
 	gitIn(t, root, "init", "-q")
 	put(t, root, "README.md", "x\n")
@@ -351,7 +353,7 @@ func TestBaseWithoutAnAllowlistRefusesAnEntry(t *testing.T) {
 	gitIn(t, root, "commit", "-q", "-m", "first")
 	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 80, Stmts: 80}}.Format())
 	r := run(t, root, "--base", "HEAD")
-	if r.code != ExitCannotRun || !strings.Contains(r.err, "has no allowlist") {
+	if r.code != ExitOK {
 		t.Fatalf("exit %d: %s", r.code, r.err)
 	}
 }

@@ -281,8 +281,12 @@ func (s *session) againstBase(ctx context.Context, root string, list File, scan 
 	base, err := s.parseAt(func() (string, bool, error) {
 		return repo.fileAtRef(ctx, ref, rel)
 	}, missing)
-	if errors.Is(err, missing) && len(list.Records) == 0 {
-		return nil, nil
+	if errors.Is(err, missing) {
+		// The commit that introduces the allowlist has no base to compare with, so what --seed
+		// would write for this tree is the baseline: the seeded list passes, and an entry it would
+		// not hold, or a record above what it would write, is judged as one added or raised. The
+		// next commit has this one as its base and is held to it as to any.
+		base, err = File{Version: MeasurerVersion, Records: Seed(scan.Measured)}, nil
 	}
 	if err != nil {
 		return nil, err
