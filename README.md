@@ -113,8 +113,7 @@ The scope line counts them: `scope: 1 changed file, 2 named packages; packages: 
 A change to `go.mod`, `go.sum`, `go.work`, the tool lock, a golangci configuration, the project
 record, the configuration file or a rule source widens the run to everything, and the summary says
 why. A rule source is whatever the configuration names: `sgconfig.yml`, its rule and test
-directories, `docs_dir`, and the analyzer module (`analyzers.module`, else the directory of
-`analyzers.driver`). Nothing is widened by its directory name alone. So does a changed `.go` file whose package no longer exists. With no changed files the
+directories, `docs_dir`, and the files the analyzer driver is built from (not its tests or fixtures). Nothing is widened by its directory name alone. So does a changed `.go` file whose package no longer exists. With no changed files the
 run says so, skips what is scoped, runs the repo-wide defences and exits 0 if they pass. Because
 the scope is narrower, the checks that need a whole-project view (a record exception that
 licensed nothing is stale) do not speak in a narrowed run. The run summary opens with the mode

@@ -40,9 +40,12 @@ driver = "./driver"      # the main package, relative to that module
 `module` must be a relative path inside the root holding a `go.mod`, and needs `driver`. The nested
 module is not part of the root module, so `go vet ./...` over the root does not enter it; list it
 under `modules` as well to have the tools that work per module (`golangci`, `test`, ...) run over
-it too. In `--changed` runs, a change under the module widens the run to the whole project (with no
-`module`, a change under the driver package's directory does), because a changed rule must be
-re-applied everywhere.
+it too. In `--changed` runs, a change to a file the driver binary is built from widens the run to the whole
+project, because a changed rule must be re-applied everywhere. Those files are the non-test files
+(and embedded files) of the driver package and of every package of the project it links, found with
+`go list -deps`. A `_test.go` file or a `testdata` fixture is not compiled into the driver, so a
+change to one cannot change a verdict and does not widen the run. If the packages cannot be listed,
+the whole module directory widens.
 
 A project driver is a few lines in a `main` package of the project's module, calling the public
 `driver` package with its analyzers:
@@ -163,8 +166,5 @@ These are gaps, not claims:
 - `-p` filters findings only after the whole module has been analysed (`go vet ./...` always
   runs), so a single-file run costs as much as a full run; DETECTOR-SPEC 5.2 is met in effect, not
   in cost.
-- Rules a driver imports from a package outside the driver's own directory (and outside `module`)
-  do not widen a `--changed` run when they change; keep the rules in the nested module, or beside
-  the driver.
 - A project driver is built with whatever `go.mod` the project has; go-qa does not check that the
   driver's go-qa-ci version matches the running binary.
