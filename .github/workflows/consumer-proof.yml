@@ -51,7 +51,6 @@ jobs:
     with:
       scope: full
       module-dir: tests/fixtures/consumer/planted-test
-      runners: '["ubuntu-24.04"]'
       expect-failure: true
       expected-message: "FAIL: TestHello"
 
