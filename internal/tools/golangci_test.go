@@ -235,6 +235,9 @@ func TestFmtInCIFailsBecauseTheWorkingTreeChanged(t *testing.T) {
 	if strings.Contains(stderr, "p/ok.go") {
 		t.Errorf("an untouched file is listed:\n%s", stderr)
 	}
+	if !strings.Contains(stderr, "@@") || !strings.Contains(stderr, "-\tprintln( \"hi\")") {
+		t.Errorf("CI failure must print the diff formatting wants (issue 612):\n%s", stderr)
+	}
 	if got := readFixture(t, root, "p/p.go"); strings.Contains(got, "( \"hi\"") {
 		t.Errorf("CI mode must autofix before judging: %q", got)
 	}
