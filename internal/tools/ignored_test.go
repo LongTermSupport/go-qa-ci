@@ -81,3 +81,11 @@ func TestModIgnoresAnIgnoredDirectoryThatImportsAnotherModule(t *testing.T) {
 		t.Fatalf("an ignored directory's import changed the verdict (issue 70): %+v\n%s", outcome, stderr)
 	}
 }
+
+func TestAShardDealsOnlyThePackagesGitPublishes(t *testing.T) {
+	root := ignoredDirFixture(t)
+	_, stderr := runStep(t, tools.Context{Root: root, Shard: tools.Shard{Index: 1, Count: 1}, CoverageOut: t.TempDir()}, "test")
+	if !strings.Contains(stderr, "shard 1 of 1: 1 of 1 packages") || strings.Contains(stderr, "untracked") {
+		t.Fatalf("the shard dealt packages git does not publish (issue 70):\n%s", stderr)
+	}
+}
