@@ -228,7 +228,11 @@ func (e Executor) testShard(module, dir string, plan runners.TestPlan) (output s
 	if err = runners.RemoveProfile(profile); err != nil {
 		return "", false, err
 	}
-	packages, err := runners.ListPackages(context.Background(), dir)
+	published, err := e.unignoredPackages(module)
+	if err != nil {
+		return "", false, err
+	}
+	packages, err := runners.ListPackages(context.Background(), dir, published...)
 	if err != nil {
 		return "", false, fmt.Errorf("listing the packages: %w", err)
 	}
@@ -241,7 +245,7 @@ func (e Executor) testShard(module, dir string, plan runners.TestPlan) (output s
 	}
 	plan.Batches = []runners.Batch{{Packages: mine, Race: true}}
 	plan.ProfileOut = profile
-	output, passed, _, err = runners.TestAndMeasure(context.Background(), dir, nil, plan)
+	output, passed, _, err = runners.TestAndMeasure(context.Background(), dir, published, plan)
 	if err != nil {
 		return "", false, fmt.Errorf("running the tests and measuring coverage: %w", err)
 	}

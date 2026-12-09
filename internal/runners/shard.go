@@ -21,9 +21,10 @@ const (
 var profileFile = regexp.MustCompile(`^(.+)\.([0-9]+)of([0-9]+)\.cover$`)
 
 // ListPackages is the import path of every package under dir, sorted, so every machine of a
-// sharded run sees the same list in the same order.
-func ListPackages(ctx context.Context, dir string) ([]string, error) {
-	out, err := Capture(ctx, dir, goBinary, "list", "./...")
+// sharded run sees the same list in the same order. Given package patterns it lists those
+// packages only (the packages git publishes, so an ignored directory is never dealt out).
+func ListPackages(ctx context.Context, dir string, patterns ...string) ([]string, error) {
+	out, err := Capture(ctx, dir, goBinary, append([]string{"list"}, orAll(patterns)...)...)
 	if err != nil {
 		return nil, err
 	}
