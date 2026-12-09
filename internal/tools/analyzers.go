@@ -35,7 +35,10 @@ func (e Executor) runAnalyzers() pipeline.Outcome {
 	matcher := rec.Matcher()
 	var reported []finding.Finding
 	for _, module := range e.modules() {
-		packages, run := e.packagesOf(module)
+		packages, run, packagesErr := e.packagesOf(module)
+		if packagesErr != nil {
+			return e.fail("analyzers in %s: %v", displayModule(module), packagesErr)
+		}
 		if !run {
 			continue
 		}

@@ -108,11 +108,11 @@ func vulnFindingOf(f vulnFinding, summary string) finding.Finding {
 }
 
 // Vuln runs govulncheck over the module in dir and returns the vulnerabilities its code reaches.
-func Vuln(ctx context.Context, dir string) ([]finding.Finding, error) {
+func Vuln(ctx context.Context, dir string, packages ...string) ([]finding.Finding, error) {
 	if err := Locate(govulncheck); err != nil {
 		return nil, err
 	}
-	out, err := Capture(ctx, dir, govulncheck, "-format", "json", "./...")
+	out, err := Capture(ctx, dir, govulncheck, append([]string{"-format", "json"}, orAll(packages)...)...)
 	if err != nil {
 		return nil, err
 	}

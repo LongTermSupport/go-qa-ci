@@ -1,9 +1,11 @@
 package tools
 
 import (
+	"context"
 	"path/filepath"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
+	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/pipeline"
 	"github.com/LongTermSupport/go-qa-ci/internal/record"
 	"github.com/LongTermSupport/go-qa-ci/internal/suppression"
@@ -18,7 +20,11 @@ func (e Executor) runSuppression() pipeline.Outcome {
 	if err != nil {
 		return e.fail("%s: %v", e.Ctx.Config.Record.Path, err)
 	}
-	result, err := suppression.Scan(e.Ctx.Root, suppression.Options{Scope: e.Ctx.Scope, Exclude: e.Ctx.Config.ScanExclude})
+	ignored, err := gitscope.Ignored(context.Background(), e.Ctx.Root)
+	if err != nil {
+		return e.fail("%v", err)
+	}
+	result, err := suppression.Scan(e.Ctx.Root, suppression.Options{Scope: e.Ctx.Scope, Exclude: e.Ctx.Config.ScanExclude, Ignored: ignored})
 	if err != nil {
 		return e.fail("%v", err)
 	}
