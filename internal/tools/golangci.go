@@ -95,10 +95,22 @@ func (e Executor) runFmt() pipeline.Outcome {
 		}
 	}
 	failed := false
+	var ciDiffs []string
 	err = e.forEachModule(func(module, dir, configPath string) error {
 		paths, inScope := e.modulePaths(module)
 		if !inScope {
 			return nil
+		}
+		if e.Ctx.CI {
+			// The rewrite below leaves nothing to show, and a CI log is the only place a seat
+			// without the formatters can learn what they want (issue 612): take the diff first.
+			pending, diffErr := runner.Format(context.Background(), dir, configPath, paths, true)
+			if diffErr != nil {
+				return fmt.Errorf("fmt in %s: %w", displayModule(module), diffErr)
+			}
+			if pending != "" {
+				ciDiffs = append(ciDiffs, pending)
+			}
 		}
 		diff, formatErr := runner.Format(context.Background(), dir, configPath, paths, check)
 		if formatErr != nil {
@@ -121,7 +133,8 @@ func (e Executor) runFmt() pipeline.Outcome {
 			return e.fail("%v", snapErr)
 		}
 		if changed := worktree.Changed(before, after); len(changed) > 0 {
-			return e.fail("error[fmt]: working tree changed: formatting rewrote %s; commit the formatted code", strings.Join(changed, ", "))
+			return e.fail("error[fmt]: working tree changed: formatting rewrote %s; commit the formatted code, which is this diff:\n%s",
+				strings.Join(changed, ", "), strings.Join(ciDiffs, "\n"))
 		}
 	}
 	if failed {
