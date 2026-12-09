@@ -8,6 +8,7 @@ import (
 
 	"github.com/LongTermSupport/go-qa-ci/internal/config"
 	"github.com/LongTermSupport/go-qa-ci/internal/faketool"
+	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 	"github.com/LongTermSupport/go-qa-ci/internal/pipeline"
 	"github.com/LongTermSupport/go-qa-ci/internal/tools"
 )
@@ -383,7 +384,16 @@ func TestBuildCoversANestedModule(t *testing.T) {
 func TestBuildWithoutTheGoToolFailsTheStepWithTheReason(t *testing.T) {
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "lib/lib.go": "package lib\n"})
-	t.Setenv("PATH", t.TempDir())
+	// Only go is missing: git, which the stage asks what to leave out, is still found.
+	gitPath, err := launch.Find("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	if err := os.Symlink(gitPath, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
 	out := exec.Run(stepNamed(t, "build"))
 	if out.Kind != pipeline.KindFailed || !strings.Contains(stderr.String(), "go not found on PATH") {
 		t.Errorf("got %+v, %q", out, stderr)
