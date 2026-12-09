@@ -69,3 +69,13 @@ func TestGoFilesAreWhatGitWouldPublish(t *testing.T) {
 		t.Fatalf("got %v, %v", got, err)
 	}
 }
+
+func TestFilesAreEveryFileGitWouldPublish(t *testing.T) {
+	root := tree(t, map[string]string{"go.mod": "module m\n", "p/p.go": "package p\n", "p/testdata/x.txt": "x\n", "untracked/d/x.go": "package x\n"}, true)
+	got, err := gitscope.Files(context.Background(), root)
+	slices.Sort(got)
+	want := []string{".gitignore", "go.mod", "p/p.go", "p/testdata/x.txt"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("got %v, %v want %v", got, err, want)
+	}
+}

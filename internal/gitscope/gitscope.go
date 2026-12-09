@@ -31,6 +31,11 @@ func GoFiles(ctx context.Context, dir string) ([]string, error) {
 	return lsFiles(ctx, dir, "--cached", "--others", "--exclude-standard", "--", "*.go")
 }
 
+// Files lists every file git would publish under dir: tracked, or untracked and not ignored.
+func Files(ctx context.Context, dir string) ([]string, error) {
+	return lsFiles(ctx, dir, "--cached", "--others", "--exclude-standard")
+}
+
 // Under reports whether name is one of the entries or inside a directory entry.
 func Under(name string, entries []string) bool {
 	for _, entry := range entries {

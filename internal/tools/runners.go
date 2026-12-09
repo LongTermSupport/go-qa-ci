@@ -133,7 +133,11 @@ func (e Executor) runDeadcode() pipeline.Outcome {
 func (e Executor) runMod() pipeline.Outcome {
 	failed := false
 	err := e.eachModuleInScope(func(module, dir string) error {
-		problems, err := runners.Mod(context.Background(), dir)
+		published, err := e.publishedFiles(module)
+		if err != nil {
+			return fmt.Errorf("mod in %s: %w", displayModule(module), err)
+		}
+		problems, err := runners.Mod(context.Background(), dir, published...)
 		if err != nil {
 			return fmt.Errorf("mod in %s: %w", displayModule(module), err)
 		}

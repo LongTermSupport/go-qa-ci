@@ -14,7 +14,7 @@ import (
 // (issue 70).
 func ignoredDirFixture(t *testing.T) string {
 	t.Helper()
-	root := fixture(t, map[string]string{
+	return gitWorkTree(t, map[string]string{
 		".gitignore":            "untracked/\n",
 		"p/p.go":                "// Package p is a fixture.\npackage p\n",
 		"untracked/dist/bom.go": "\xef\xbb\xbfpackage bom\n",
@@ -22,6 +22,12 @@ func ignoredDirFixture(t *testing.T) string {
 		"untracked/dist/a.go":   "package main\n",
 		"untracked/dist/b.go":   "package other\n",
 	})
+}
+
+// gitWorkTree writes files as a fixture module and makes it a git work tree with everything added.
+func gitWorkTree(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := fixture(t, files)
 	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
 		cmd := launchtest.Command(t, "git", append([]string{"-c", "init.defaultBranch=main"}, args...)...)
 		cmd.Dir = root
@@ -53,5 +59,25 @@ func TestGolangciIgnoresAGitIgnoredDirectory(t *testing.T) {
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "golangci")
 	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
 		t.Fatalf("an ignored directory was judged (issue 70): %+v\n%s", outcome, stderr)
+	}
+}
+
+func TestModIgnoresAGitIgnoredDirectory(t *testing.T) {
+	root := ignoredDirFixture(t)
+	outcome, stderr := runStep(t, tools.Context{Root: root}, "mod")
+	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
+		t.Fatalf("an ignored directory was judged (issue 70): %+v\n%s", outcome, stderr)
+	}
+}
+
+func TestModIgnoresAnIgnoredDirectoryThatImportsAnotherModule(t *testing.T) {
+	root := gitWorkTree(t, map[string]string{
+		".gitignore":           "untracked/\n",
+		"p/p.go":               "// Package p is a fixture.\npackage p\n",
+		"untracked/dep/dep.go": "package dep\n\nimport _ \"github.com/pelletier/go-toml/v2\"\n",
+	})
+	outcome, stderr := runStep(t, tools.Context{Root: root}, "mod")
+	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") || strings.Contains(stderr, "go-toml") {
+		t.Fatalf("an ignored directory's import changed the verdict (issue 70): %+v\n%s", outcome, stderr)
 	}
 }

@@ -57,6 +57,17 @@ func (e Executor) unignoredPackages(module string) ([]string, error) {
 	return patterns, nil
 }
 
+// publishedFiles is every file git would publish in module where some Go source is ignored, else
+// nil: the files a check that reads the whole module directory is given instead of the directory.
+func (e Executor) publishedFiles(module string) ([]string, error) {
+	dir := e.moduleDir(module)
+	ignoredGo, err := gitscope.IgnoredGo(context.Background(), dir)
+	if err != nil || len(ignoredGo) == 0 {
+		return nil, err
+	}
+	return gitscope.Files(context.Background(), dir)
+}
+
 // fmtScope is what fmt is given in module, and whether the module is in scope at all: the scope's
 // own paths, else every Go file git would publish where some Go is ignored, else the whole module.
 func (e Executor) fmtScope(module string) (paths []string, inScope bool, err error) {
