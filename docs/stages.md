@@ -75,6 +75,21 @@ With `-p <path>` the run is limited to that scope: the chosen files are those in
 `files_command` runs instead of `command` when the stage has one. A stage with no `files_command`
 runs whole.
 
+## What the built-in steps judge
+
+Inside a git work tree a built-in step judges what git would publish, never a git-ignored
+directory. A module with no ignored Go source runs as it always did (`./...`, the whole module).
+Where some Go source is ignored (a downloaded Go distribution, scratch code):
+
+- `fmt` is given the Go files git would publish, and `suppression` skips the ignored entries;
+- `golangci`, `analyzers`, `build`, `test`, `coverage`, `deadcode` and `vuln` are given the module's
+  packages without the ignored ones, so a directory that does not even compile cannot fail them;
+- `mod` judges `go mod tidy` on a copy of the files git would publish, because `go mod tidy` takes
+  no package patterns and would otherwise let an ignored directory's imports change `go.mod`.
+
+Outside a git work tree every file counts. A missing `git` is an error, never a reason to judge the
+ignored files. `--shard` (a CI-only path) still lists `./...`.
+
 ## Output
 
 - `status` (default): the exit code decides, and what the command printed is shown.
