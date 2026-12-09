@@ -83,12 +83,13 @@ Where some Go source is ignored (a downloaded Go distribution, scratch code):
 
 - `fmt` is given the Go files git would publish, and `suppression` skips the ignored entries;
 - `golangci`, `analyzers`, `build`, `test`, `coverage`, `deadcode` and `vuln` are given the module's
-  packages without the ignored ones, so a directory that does not even compile cannot fail them;
+  packages without the ignored ones, so a directory that does not even compile cannot fail them; a
+  sharded test run (`--shard`) deals out, and counts coverage over, the same packages;
 - `mod` judges `go mod tidy` on a copy of the files git would publish, because `go mod tidy` takes
   no package patterns and would otherwise let an ignored directory's imports change `go.mod`.
 
 Outside a git work tree every file counts. A missing `git` is an error, never a reason to judge the
-ignored files. `--shard` (a CI-only path) still lists `./...`.
+ignored files.
 
 ## Output
 
