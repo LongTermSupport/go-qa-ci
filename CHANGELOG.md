@@ -2,6 +2,27 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.8.0 (2026-12-09)
+
+### Changed
+
+- **The `fmt` stage prints the diff the formatters want when CI fails it.** In CI the stage rewrites
+  the files and fails because the working tree changed; the log named the files and showed nothing
+  of what the formatters wanted, so a seat without the formatters could not fix it. The diff is
+  taken before the rewrite and printed with the failure, per file. The local run with `--no-fix`
+  already printed it.
+- **Every stage takes its scope from git, not from the directory tree** (a consumer's
+  [issue 70](https://github.com/LongTermSupport/go-qa-ci/issues/70)). A git-ignored directory that
+  holds Go source no commit contains (a downloaded Go distribution, scratch code) was judged like
+  project code: `fmt` and `suppression` failed on its files, and `./...` broke `golangci`, the
+  analyzers, `build`, `test`, `coverage`, `deadcode` and `vuln`, and its imports changed what `mod`
+  said. They now leave it out: `fmt` is given the Go files git would publish, `suppression` skips the
+  ignored entries, the package stages are given explicit packages without the ignored ones, and
+  `mod` judges `go mod tidy` on a copy of the files git would publish. A module with no ignored Go
+  source runs exactly as before. The scope comes from the new package `internal/gitscope`; a missing
+  `git` is an error, never a reason to judge ignored files. `--shard` still lists `./...` (a CI-only
+  path, where no ignored directory exists).
+
 ## v0.7.0 (2026-12-08)
 
 ### Changed
