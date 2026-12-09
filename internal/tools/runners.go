@@ -41,10 +41,14 @@ func (e Executor) eachModuleInScope(fn func(module, dir string) error) error {
 
 // unlicensedFindings runs scan in every module and keeps the findings inside the scope that the
 // project record does not license, with module-relative paths made root-relative.
-func (e Executor) unlicensedFindings(matcher *record.Matcher, scan func(ctx context.Context, dir string) ([]finding.Finding, error)) ([]finding.Finding, error) {
+func (e Executor) unlicensedFindings(matcher *record.Matcher, scan func(ctx context.Context, dir string, packages ...string) ([]finding.Finding, error)) ([]finding.Finding, error) {
 	var reported []finding.Finding
 	for _, module := range e.modules() {
-		found, err := scan(context.Background(), e.moduleDir(module))
+		packages, err := e.unignoredPackages(module)
+		if err != nil {
+			return nil, fmt.Errorf("in %s: %w", displayModule(module), err)
+		}
+		found, err := scan(context.Background(), e.moduleDir(module), packages...)
 		if err != nil {
 			return nil, fmt.Errorf("in %s: %w", displayModule(module), err)
 		}
@@ -105,8 +109,8 @@ func (e Executor) runDeadcode() pipeline.Outcome {
 	}
 	matcher := rec.Matcher()
 	applied := false
-	reported, err := e.unlicensedFindings(matcher, func(ctx context.Context, dir string) ([]finding.Finding, error) {
-		found, applies, runErr := runners.Deadcode(ctx, dir)
+	reported, err := e.unlicensedFindings(matcher, func(ctx context.Context, dir string, packages ...string) ([]finding.Finding, error) {
+		found, applies, runErr := runners.Deadcode(ctx, dir, packages...)
 		applied = applied || applies
 		if runErr != nil {
 			return nil, fmt.Errorf("deadcode: %w", runErr)
@@ -150,7 +154,10 @@ func (e Executor) runMod() pipeline.Outcome {
 func (e Executor) runBuild() pipeline.Outcome {
 	failed := false
 	err := e.eachModuleInScope(func(module, dir string) error {
-		packages, run := e.packagesOf(module)
+		packages, run, packagesErr := e.packagesOf(module)
+		if packagesErr != nil {
+			return fmt.Errorf("build in %s: %w", displayModule(module), packagesErr)
+		}
 		if !run {
 			return nil
 		}
@@ -178,7 +185,10 @@ func (e Executor) runTest() pipeline.Outcome {
 	}
 	failed := false
 	err := e.eachModuleInScope(func(module, dir string) error {
-		plan, run := e.testPlanOf(module)
+		plan, run, planErr := e.testPlanOf(module)
+		if planErr != nil {
+			return fmt.Errorf("test in %s: %w", displayModule(module), planErr)
+		}
 		if !run {
 			return nil
 		}
@@ -244,7 +254,10 @@ func (e Executor) testModule(module, dir string, plan runners.TestPlan) (output 
 		}
 		return output, passed, nil
 	}
-	measured, measure := e.measuredOf(module)
+	measured, measure, err := e.measuredOf(module)
+	if err != nil {
+		return "", false, err
+	}
 	output, passed, cov, err := runners.TestAndMeasure(context.Background(), dir, measured, plan)
 	if err != nil {
 		return "", false, fmt.Errorf("running the tests and measuring coverage: %w", err)
@@ -263,8 +276,14 @@ func (e Executor) runCoverage() pipeline.Outcome {
 	threshold := e.Ctx.Config.Coverage.FailUnderStatements
 	failed := false
 	err := e.eachModuleInScope(func(module, dir string) error {
-		plan, run := e.testPlanOf(module)
-		measured, measure := e.measuredOf(module)
+		plan, run, planErr := e.testPlanOf(module)
+		if planErr != nil {
+			return fmt.Errorf("coverage in %s: %w", displayModule(module), planErr)
+		}
+		measured, measure, measureErr := e.measuredOf(module)
+		if measureErr != nil {
+			return fmt.Errorf("coverage in %s: %w", displayModule(module), measureErr)
+		}
 		if !run || !measure {
 			return nil
 		}

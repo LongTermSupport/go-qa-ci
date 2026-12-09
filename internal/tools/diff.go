@@ -17,12 +17,13 @@ func (e Executor) wholeProject() bool {
 // packagesOf is the package patterns to run in module and whether to run there at all. A full
 // run, or a widened one, runs every package (no patterns); a narrowed run runs the changed
 // packages and their importers, and nothing in a module none of them is in.
-func (e Executor) packagesOf(module string) (patterns []string, run bool) {
+func (e Executor) packagesOf(module string) (patterns []string, run bool, err error) {
 	if !e.Ctx.Diff.Narrow() {
-		return nil, true
+		patterns, err = e.unignoredPackages(module)
+		return patterns, true, err
 	}
 	patterns = e.Ctx.Diff.Packages[module]
-	return patterns, len(patterns) > 0
+	return patterns, len(patterns) > 0, nil
 }
 
 // testPlanOf is how the test and coverage steps run the tests of module, and whether to run there
@@ -31,13 +32,19 @@ func (e Executor) packagesOf(module string) (patterns []string, run bool) {
 // too, since a change can break them, but without -race, so an importer whose inputs did not
 // change is answered from the test cache instead of being rebuilt for the race detector. Unless
 // test.cache is off, the run is cacheable; off, every test reruns, uncached and shuffled.
-func (e Executor) testPlanOf(module string) (plan runners.TestPlan, run bool) {
+func (e Executor) testPlanOf(module string) (plan runners.TestPlan, run bool, err error) {
 	plan.Forced = !e.Ctx.Config.Test.Cache
 	plan.Timeout = e.Ctx.Config.Test.Timeout
 	plan.Report = e.Stderr
-	packages, run := e.packagesOf(module)
-	if !run || !e.Ctx.Diff.Narrow() {
-		return plan, run
+	packages, run, err := e.packagesOf(module)
+	if err != nil || !run {
+		return plan, run, err
+	}
+	if !e.Ctx.Diff.Narrow() {
+		if len(packages) > 0 {
+			plan.Batches = []runners.Batch{{Packages: packages, Race: true}}
+		}
+		return plan, run, nil
 	}
 	changedPackages := e.Ctx.Diff.Changed[module]
 	importers := slices.DeleteFunc(slices.Clone(packages), func(p string) bool { return slices.Contains(changedPackages, p) })
@@ -47,19 +54,20 @@ func (e Executor) testPlanOf(module string) (plan runners.TestPlan, run bool) {
 	if len(importers) > 0 {
 		plan.Batches = append(plan.Batches, runners.Batch{Packages: importers})
 	}
-	return plan, true
+	return plan, true, nil
 }
 
 // measuredOf is the package patterns whose statements coverage counts in module, and whether
 // there is anything to count. A full or widened run counts the packages it tests (no patterns); a
 // narrowed run counts only the changed packages, so a change is not judged on the gaps of
 // importers it never touched, and counts nothing in a module that holds only importers.
-func (e Executor) measuredOf(module string) (patterns []string, measure bool) {
+func (e Executor) measuredOf(module string) (patterns []string, measure bool, err error) {
 	if !e.Ctx.Diff.Narrow() {
-		return nil, true
+		patterns, err = e.unignoredPackages(module)
+		return patterns, true, err
 	}
 	patterns = e.Ctx.Diff.Changed[module]
-	return patterns, len(patterns) > 0
+	return patterns, len(patterns) > 0, nil
 }
 
 // runNarrowed narrows a step of a diff-mode run, or reports that the step is not narrowed:

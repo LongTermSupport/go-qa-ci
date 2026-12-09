@@ -55,8 +55,8 @@ func ParseDeadcode(data []byte) ([]finding.Finding, error) {
 // HasMain reports whether the module in dir contains a main package. deadcode starts from main
 // functions, so for a library it would call every exported function dead; there the `unused`
 // linter is the defence.
-func HasMain(ctx context.Context, dir string) (bool, error) {
-	out, err := Capture(ctx, dir, goBinary, "list", "-f", "{{.Name}}", "./...")
+func HasMain(ctx context.Context, dir string, packages ...string) (bool, error) {
+	out, err := Capture(ctx, dir, goBinary, append([]string{"list", "-f", "{{.Name}}"}, orAll(packages)...)...)
 	if err != nil {
 		return false, err
 	}
@@ -73,15 +73,15 @@ func HasMain(ctx context.Context, dir string) (bool, error) {
 
 // Deadcode lists the functions of the module in dir that no main function or test reaches.
 // applies is false for a module without a main package.
-func Deadcode(ctx context.Context, dir string) (findings []finding.Finding, applies bool, err error) {
-	hasMain, err := HasMain(ctx, dir)
+func Deadcode(ctx context.Context, dir string, packages ...string) (findings []finding.Finding, applies bool, err error) {
+	hasMain, err := HasMain(ctx, dir, packages...)
 	if err != nil || !hasMain {
 		return nil, false, err
 	}
 	if locateErr := Locate(deadcodeBinary); locateErr != nil {
 		return nil, true, locateErr
 	}
-	out, err := Capture(ctx, dir, deadcodeBinary, "-test", "-json", "./...")
+	out, err := Capture(ctx, dir, deadcodeBinary, append([]string{"-test", "-json"}, orAll(packages)...)...)
 	if err != nil {
 		return nil, true, err
 	}

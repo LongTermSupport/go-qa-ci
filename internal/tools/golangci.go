@@ -97,9 +97,9 @@ func (e Executor) runFmt() pipeline.Outcome {
 	failed := false
 	var ciDiffs []string
 	err = e.forEachModule(func(module, dir, configPath string) error {
-		paths, inScope := e.modulePaths(module)
-		if !inScope {
-			return nil
+		paths, inScope, scopeErr := e.fmtScope(module)
+		if scopeErr != nil || !inScope {
+			return scopeErr
 		}
 		if e.Ctx.CI {
 			// The rewrite below leaves nothing to show, and a CI log is the only place a seat
@@ -157,7 +157,10 @@ func (e Executor) runGolangci() pipeline.Outcome {
 	matcher := rec.Matcher()
 	var reported []finding.Finding
 	err = e.forEachModule(func(module, dir, configPath string) error {
-		packages, run := e.packagesOf(module)
+		packages, run, packagesErr := e.packagesOf(module)
+		if packagesErr != nil {
+			return fmt.Errorf("lint in %s: %w", displayModule(module), packagesErr)
+		}
 		if !run {
 			return nil
 		}

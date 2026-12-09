@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/glob"
 	"github.com/LongTermSupport/go-qa-ci/internal/root"
 )
@@ -96,6 +97,9 @@ type Options struct {
 	Scope []string
 	// Exclude lists globs, relative to the root, of files and directories not scanned.
 	Exclude []string
+	// Ignored lists the entries git ignores, relative to the root (a directory with a trailing
+	// slash): no commit contains them, so none is scanned (gitscope.Ignored).
+	Ignored []string
 }
 
 // skippedDirs are never walked: the go tool ignores testdata, and the others hold no project code.
@@ -113,7 +117,7 @@ func Scan(dir string, opts Options) (Result, error) {
 		if err != nil {
 			return err
 		}
-		if skipped(name, entry, opts.Exclude) {
+		if skipped(name, entry, opts.Exclude) || gitscope.Under(name, opts.Ignored) {
 			return skipDir(entry)
 		}
 		if entry.IsDir() || !entry.Type().IsRegular() || !root.InScope(name, opts.Scope) {

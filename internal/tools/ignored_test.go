@@ -1,0 +1,57 @@
+package tools_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/go-qa-ci/internal/launch/launchtest"
+	"github.com/LongTermSupport/go-qa-ci/internal/pipeline"
+	"github.com/LongTermSupport/go-qa-ci/internal/tools"
+)
+
+// ignoredDirFixture is a git work tree whose ignored directory holds Go that no commit contains
+// and that cannot be judged: a byte order mark, a syntax error and two packages in one directory
+// (issue 70).
+func ignoredDirFixture(t *testing.T) string {
+	t.Helper()
+	root := fixture(t, map[string]string{
+		".gitignore":            "untracked/\n",
+		"p/p.go":                "// Package p is a fixture.\npackage p\n",
+		"untracked/dist/bom.go": "\xef\xbb\xbfpackage bom\n",
+		"untracked/dist/bad.go": "package bad\n\nfmt.Println()\n",
+		"untracked/dist/a.go":   "package main\n",
+		"untracked/dist/b.go":   "package other\n",
+	})
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
+		cmd := launchtest.Command(t, "git", append([]string{"-c", "init.defaultBranch=main"}, args...)...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return root
+}
+
+func TestFmtIgnoresAGitIgnoredDirectory(t *testing.T) {
+	root := ignoredDirFixture(t)
+	outcome, stderr := runStep(t, tools.Context{Root: root}, "fmt")
+	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
+		t.Fatalf("an ignored directory was judged (issue 70): %+v\n%s", outcome, stderr)
+	}
+}
+
+func TestSuppressionIgnoresAGitIgnoredDirectory(t *testing.T) {
+	root := ignoredDirFixture(t)
+	outcome, stderr := runStep(t, tools.Context{Root: root}, "suppression")
+	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
+		t.Fatalf("an ignored directory was judged (issue 70): %+v\n%s", outcome, stderr)
+	}
+}
+
+func TestGolangciIgnoresAGitIgnoredDirectory(t *testing.T) {
+	root := ignoredDirFixture(t)
+	outcome, stderr := runStep(t, tools.Context{Root: root}, "golangci")
+	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
+		t.Fatalf("an ignored directory was judged (issue 70): %+v\n%s", outcome, stderr)
+	}
+}
