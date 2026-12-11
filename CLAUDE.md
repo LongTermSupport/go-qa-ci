@@ -96,3 +96,10 @@ agent_terminated_early_failure_detector, autonomy_notice, background_process_tra
 </advisories>
 
 </hooksdaemon>
+
+## Landing work
+
+Work is done on a `ci/` branch with signed commits and lands on the default branch as a merge
+commit (a pull request merged with the merge button, or `git merge --no-ff -S`). Never squash,
+rebase, cherry-pick onto the default branch, fast-forward it or force-push: the repository allows
+only merge commits, and history is never rewritten (owner ruling, Plan 00228).
