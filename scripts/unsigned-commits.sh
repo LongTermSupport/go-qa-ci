@@ -21,7 +21,7 @@ unsigned="$(jq -r '.[] | select(.verified != true) | "  \(.sha[0:12]) (\(.reason
 if [[ -n "${unsigned}" ]]; then
   echo "::error::commits without a verified signature, which a main that requires signed commits refuses:"
   printf '%s\n' "${unsigned}"
-  echo "Sign them (git rebase --exec 'git commit --amend --no-edit -S' <base>, or recreate a merge commit with git merge -S) and push again." >&2
+  echo "History is never rewritten or force-pushed: make the work again as signed commits (git commit -S) on a fresh ci/ branch from the default branch, or recreate an unsigned merge commit with git merge -S, push that branch and land it as a merge commit." >&2
   exit 1
 fi
 count="$(jq 'length' <<< "${input}")"
