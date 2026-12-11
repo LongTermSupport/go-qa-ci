@@ -380,7 +380,8 @@ This repository must stay safe to publish. Two scans guard it:
   The format is in [docs/denylist.example](docs/denylist.example). Findings print a line number,
   never the term.
 - `scripts/secret-scan.sh` runs gitleaks over the history, staged changes or tree, with no
-  suppression route.
+  suppression route. Scan your own unpushed range before the first push:
+  [docs/secret-scan-range.md](docs/secret-scan-range.md).
 
 Enable the hooks with `git config core.hooksPath .githooks`. The CI workflow
 (`.github/workflows/public-safety.yml`) runs both scans and requires the `GQACI_DENYLIST`
