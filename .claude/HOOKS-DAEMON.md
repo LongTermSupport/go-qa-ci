@@ -1,6 +1,6 @@
 # Hooks Daemon - Active Configuration
 
-> Generated on 2026-12-08 (v3.78.0) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
+> Generated on 2026-12-15 (v3.80.0) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
 
 ## Active Handlers
 
@@ -33,15 +33,15 @@
 | 18 | dangerous_permissions | BLOCKING | Block chmod 777 and dangerous permission commands |
 | 18 | github_auto_close_keywords | BLOCKING | Deny git messages carrying GitHub auto-closing keyword references |
 | 18 | scratch_keep_marker_guard | BLOCKING | Block every agent write route onto a file named `.scratch-keep` |
-| 19 | ancestry_preserving_merge | BLOCKING | Block (or, in warn mode, advise against) ancestry-severing merges |
+| 19 | ancestry_preserving_merge | BLOCKING | Block every route that lands without a merge commit |
 | 19 | lock_file_edit_blocker | BLOCKING | Block direct editing of package manager lock files |
 | 19 | scratch_cap_guard | BLOCKING | Deny a directory-creating command into scratch at the block cap |
 | 20 | branch_pool_pressure_advisor | ADVISORY | Warn on tool calls as a branch pool fills toward the point where creation is refused |
+| 20 | detached_head_commit_guard | BLOCKING | Refuse ``git commit`` on a detached HEAD, outside an operation that needs it |
 | 20 | git_message_backtick | BLOCKING | Block a double-quoted git message whose backticks would be executed |
 | 20 | pip_break_system | BLOCKING | Block pip install --break-system-packages commands |
 | 21 | host_command_guard | BLOCKING | Deny the four commands of owner ruling A6 that reach past the project |
 | 21 | host_seat_lane_guard | BLOCKING | Refuse a host-duty seat's test, build, lint or QA command |
-| 21 | human_approval_check | BLOCKING | Deny a coordinator seat's destructive act that cites no human approval |
 | 21 | sudo_pip | BLOCKING | Block sudo pip install commands |
 | 30 | plan_status_snapshot | ADVISORY | Record a PLAN.md's pre-write status for `goal_injection` to consume |
 | 31 | plan_journal_guard | BLOCKING | Deny a journal entry written by hand rather than through `mkplan.bash --journal` |
@@ -52,7 +52,7 @@
 | 39 | reference_repo_freshness | BLOCKING | Gate a read of a governed reference repo on a cached freshness reading |
 | 39 | resume_guard | BLOCKING | Gate a SendMessage that would cold-resume a large stopped agent |
 | 39 | subagent_context_budget | BLOCKING | Advise a subagent past ``soft_tokens``; past ``hard_tokens`` allow only its handoff |
-| 40 | branch_creation_guard | BLOCKING | Hold the open work branches to ``branches.wip.cap`` (``wip.creation_grace`` past it |
+| 40 | branch_creation_guard | BLOCKING | Hold the open work branches to ``branches.wip.cap`` (the deny starts ``wip.creation_grace`` |
 | 40 | gh_issue_comments | BLOCKING | Ensure gh issue view commands always include --comments flag |
 | 40 | gh_pr_comments | BLOCKING | Ensure gh pr view commands always include --comments flag |
 | 42 | conflict_marker_commit_gate | BLOCKING | Deny a commit that would record a merge-conflict marker |
@@ -92,7 +92,7 @@
 | 42 | scratch_inventory_refresher | ADVISORY | Start an inventory refresh after a directory-creating command into scratch |
 | 44 | ci_state_reading | ADVISORY | Read a `gh` CI output as queued, stuck, pending or unknown. Advisory, never denies |
 
-### SessionStart (33 handlers)
+### SessionStart (34 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -126,6 +126,7 @@
 | 70 | failsafe_cron_session_advisor | ADVISORY | Advise establishing the failsafe recovery cron at session start |
 | 70 | persistent_cron_assertor | ADVISORY | State the project's declared crons and instruct a CronList reconcile |
 | 71 | reference_repo_sweep | ADVISORY | Fetch, safely fast-forward and record every governed reference repo |
+| 72 | forge_settings_advisor | ADVISORY | Name GitHub settings that allow squash/rebase merges, linear history or force pushes |
 | 72 | relay_binary_checker | ADVISORY | Warn when the relay is enabled but its binary is missing or cannot run |
 | 72 | unproven_venv_advisor | ADVISORY | Name a running venv built for another lock, and list venvs not proven stale |
 | 72 | workflow_linter_advisor | ADVISORY | Suggest actions-qa-ci when a project has workflows and none uses it |
