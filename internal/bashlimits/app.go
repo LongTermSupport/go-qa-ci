@@ -60,6 +60,17 @@ type Result struct {
 	Findings []Finding
 }
 
+// SeedRefusedError is a seed that found an allowlist already there: a refusal to act, as against
+// a run that could not reach a verdict, so a command can exit with the findings code.
+type SeedRefusedError struct {
+	// Allowlist is the allowlist's path relative to the root.
+	Allowlist string
+}
+
+func (e *SeedRefusedError) Error() string {
+	return fmt.Sprintf("refusing to --seed: %s already exists (the ratchet is tightened with --update, never reseeded)", e.Allowlist)
+}
+
 // Run executes one mode. An error means no verdict could be reached (git failed, a file could
 // not be read, the allowlist is missing, malformed or from another measurer), as against
 // findings.
@@ -251,7 +262,7 @@ func (s *session) seedList(scan Scan) (Result, error) {
 	rel := s.opts.Allowlist
 	_, err := s.repo.Stat(rel)
 	if err == nil {
-		return Result{}, fmt.Errorf("refusing to --seed: %s already exists (the ratchet is tightened with --update, never reseeded)", rel)
+		return Result{}, &SeedRefusedError{Allowlist: rel}
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return Result{}, fmt.Errorf("stat %s: %w", rel, err)
