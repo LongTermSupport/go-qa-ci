@@ -123,6 +123,14 @@ as no gate, so the file holds `threshold_efficacy` less 0.0001: a run at exactly
 passes, one below it fails. A test with a real gremlins run (it fails when gremlins is not
 installed, as every test needing a pinned tool does) proves the gate; the fakes in the other tests only prove the exit code is honoured.
 
+`mutants.workers` bounds how many mutants gremlins tests at once, written as `unleash.workers` in
+the same file (0, the default, writes nothing and leaves gremlins' own default of one worker per
+CPU). On a small or loaded machine a lower value keeps mutants from timing out, which gremlins
+counts as not killed. It is the only bound gremlins offers: it has no setting for the `-p` of the
+`go test` it starts (so `test.package_parallelism` does not reach it), and its `test-cpu` setting
+is passed to `go test` as the single argument `-cpu N`, which `go test` rejects (read from the
+v0.6.0 source; not run).
+
 ## Recorded gaps (TOOLING-SPEC 9.2)
 
 - Advisory identifiers and `deadcode` have no bundled page, so `go-qa rule-doc GO-...` and

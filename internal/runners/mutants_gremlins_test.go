@@ -32,7 +32,8 @@ func TestMutantsThresholdFailsARealGremlinsRun(t *testing.T) {
 		{33, true},
 		{0, true},
 	} {
-		output, passed, err := runners.Mutants(ctx(), dir, runners.MutantsOptions{Mode: config.MutantsFull, ThresholdEfficacy: tt.threshold})
+		// One worker: the generated file with unleash.workers must be accepted and change no verdict.
+		output, passed, err := runners.Mutants(ctx(), dir, runners.MutantsOptions{Mode: config.MutantsFull, ThresholdEfficacy: tt.threshold, Workers: 1})
 		if err != nil || passed != tt.want {
 			t.Errorf("threshold %d: passed %v, err %v, want passed %v\n%s", tt.threshold, passed, err, tt.want, output)
 		}

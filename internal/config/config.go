@@ -232,6 +232,8 @@ type Mutants struct {
 	Base string `toml:"base"`
 	// ThresholdEfficacy is the least percentage of mutants the tests must kill.
 	ThresholdEfficacy int `toml:"threshold_efficacy"`
+	// Workers bounds how many mutants gremlins tests at once; 0 keeps its default, one per CPU.
+	Workers int `toml:"workers"`
 }
 
 // MutantsMode selects which code is mutated.
