@@ -272,6 +272,8 @@ fail_under_statements = 80   # percent of statements covered, 0 to 100
 [test]
 cache = true                 # local runs: the test cache answers unchanged tests; false (or --no-cache, or --ci) reruns all, shuffled
 timeout = ""                 # go test -timeout for the test and coverage steps, a Go duration ("30m"); empty keeps go's 10m
+package_parallelism = 0      # go test -p (packages at once) for the test and coverage steps; 0 keeps go's default (GOMAXPROCS)
+test_parallelism = 0         # go test -parallel (tests of one package at once); 0 keeps go's default
 
 [mutants]
 mode = "off"                 # off | diff | full
