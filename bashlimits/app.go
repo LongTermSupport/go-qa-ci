@@ -69,6 +69,10 @@ type Result struct {
 	Verdict string
 	// Seeded says the run was a seed that wrote the first allowlist, and Verdict is its note.
 	Seeded bool
+	// SeedCount and SeedPath are, for a seed, the entries written and the allowlist's path
+	// relative to the root.
+	SeedCount int
+	SeedPath  string
 	// Notes are things a run did (a rewrite) that the reader should see.
 	Notes []string
 	// Findings are what the gate objects to; none means the run passed.
@@ -141,9 +145,6 @@ func (s *session) named(text string) string {
 		"("+defaultProgram+")", "("+s.opts.Program+")",
 	).Replace(text)
 }
-
-// SeededVerdictPrefix leads Result.Verdict of a seed (Result.Seeded), before the note.
-const SeededVerdictPrefix = "seeded: "
 
 // namedFindings is findings with their messages naming the run's command.
 func (s *session) namedFindings(findings []Finding) []Finding {
@@ -312,7 +313,8 @@ func (s *session) seedList(scan Scan) (Result, error) {
 		return Result{}, err
 	}
 	s.res.Seeded = true
-	s.res.Verdict = fmt.Sprintf(SeededVerdictPrefix+"%d allowlisted file(s) written to %s", len(list), rel)
+	s.res.SeedCount, s.res.SeedPath = len(list), rel
+	s.res.Verdict = fmt.Sprintf("seeded: %d allowlisted file(s) written to %s", len(list), rel)
 	return s.res, nil
 }
 

@@ -8,6 +8,16 @@
 // The package imports the standard library and the bash parser mvdan.cc/sh/v3, nothing else, and
 // needs Go 1.26 or later (it uses errors.AsType).
 //
+// # Using it
+//
+// A consumer's surface is Run with Options (the root, the allowlist path, the base ref, the Policy,
+// the command's Program name) and a Mode (check, update, remeasure or seed), over a Git (OSGit
+// runs git through os/exec); it returns a Result whose Findings are what the gate objects to. The
+// command-line shell, with the flags and exit codes of a qa-bash-limits stage, is the package
+// bashlimits/cli. The other exported names are the measurer's parts and are not a stable surface
+// while the module is v0.x. Import this package from the module that runs the QA stage, not
+// the main module: it needs Go 1.26, and its module's requirements become yours.
+//
 // # Exemptions
 //
 // Policy.Exemptions (exempt.go) are the kinds: test suites, plan-folder scripts, vendored trees and
@@ -43,9 +53,9 @@
 // skipped: shellcheck would reject it anyway. Jinja templates are measured with their tags set
 // aside (MeasureTemplate).
 //
-// The numbers are in the constants below. When the
-// measure changes, MeasurerVersion rises and the allowlist is rewritten once by go-qa bash-limits --remeasure;
-// that is the only time a record may go up.
+// The numbers are in the constants below. When the measure changes, MeasurerVersion rises and the
+// allowlist is rewritten once by the repository's command run with --remeasure; that is the only
+// time a record may go up.
 //
 // # The rule assignment-masks-substitution-failure
 //

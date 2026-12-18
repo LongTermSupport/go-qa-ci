@@ -14,15 +14,26 @@ Changes that alter what a consuming project sees. The version is the release tag
   (usage). `Options.Program` and `App.Program` name the command in the texts that tell the reader
   what to run; `App.DefaultAllowlist` sets the default allowlist path.
 
-### Changed (behaviour of the shared command)
+  Import `github.com/LongTermSupport/go-qa-ci/bashlimits` and `.../bashlimits/cli` from the module
+  that runs the QA stage (the `qa` module), not a main module: the import adds go-qa-ci's
+  requirements to the importing module's `go.mod`. New exported names include `Result.Seeded`,
+  `Result.SeedCount`, `Result.SeedPath` and `SeedRefusedError` (a seed that finds an allowlist; the
+  shell exits 1 on it). Only `Run`, `Options`, `Mode`, `Result`, `Finding` and the `Kind*`
+  constants, `Policy`, `Exemption`, `Git`, `OSGit`, the error types, `MeasurerVersion`, the limit
+  constants and `MaskedRuleID` are meant for a consumer; the measurer's other exported parts are not
+  a stable surface while the module is v0.x.
 
-- **`bashlimits.Options.SeedBaseline`**: the v0.7.0 rule that a base with no allowlist is judged
-  against what `--seed` would write is now opt-in, and go-qa's own gate sets it, so go-qa's behaviour
-  is unchanged. Without it (the `cli` shell) the gate fails closed: only an empty list passes against
-  a base with no allowlist, and any other is exit 2 ("has no allowlist").
-- **`--root` must be the git top level** in the `cli` shell and the library; a subdirectory is
-  exit 2.
-- Writing an allowlist creates its directory (mode 0750 before the umask).
+### Changed (what a consumer's own copy of this command will see when it switches)
+
+- **A base with no allowlist fails closed**: only an empty list passes against it, and any other
+  list is exit 2 ("has no allowlist at <ref>"), as the copies do. go-qa's own gate keeps the rule
+  introduced in v0.7.0 (it judges against what `--seed` would write) by setting the new
+  `bashlimits.Options.SeedBaseline`, so go-qa's behaviour is unchanged.
+- **`--root` must be the git top level**; a subdirectory is exit 2. The copies did not check.
+- Writing an allowlist creates its directory (mode 0750 before the umask); the copies failed on a
+  missing directory.
+- The header of a written allowlist and the texts that tell the reader what to run name the
+  command's `Program`, not `go-qa bash-limits`; the message for a missing base names `--base`.
 
 ## v0.8.0 (2026-12-09)
 
