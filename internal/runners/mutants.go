@@ -47,7 +47,8 @@ const timeoutCoefficient = 10
 // workers bounds how many mutants gremlins tests at once (its default is one per CPU, which
 // oversubscribes a small or loaded machine); 0 writes no key and leaves that default. gremlins
 // has no setting for the `-p` of the go test it starts, and its `test-cpu` is passed to go test
-// as the single argument "-cpu N", which go test rejects, so workers is the only bound.
+// as the single argument "-cpu N", and in a real v0.6.0 run that made every mutant read as
+// killed (issue 86): workers is the only bound, and test-cpu is never set.
 func MutantsConfig(thresholdEfficacy, workers int) string {
 	threshold := 0.0
 	if thresholdEfficacy > 0 {

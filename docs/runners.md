@@ -126,10 +126,11 @@ installed, as every test needing a pinned tool does) proves the gate; the fakes 
 `mutants.workers` bounds how many mutants gremlins tests at once, written as `unleash.workers` in
 the same file (0, the default, writes nothing and leaves gremlins' own default of one worker per
 CPU). On a small or loaded machine a lower value keeps mutants from timing out, which gremlins
-counts as not killed. It is the only bound gremlins offers: it has no setting for the `-p` of the
-`go test` it starts (so `test.package_parallelism` does not reach it), and its `test-cpu` setting
-is passed to `go test` as the single argument `-cpu N`, which `go test` rejects (read from the
-v0.6.0 source; not run).
+counts as not killed. There is no upper bound: a very large value makes that many workers. It is
+the only bound gremlins offers: it has no setting for the `-p` of the `go test` it starts, and its
+`test-cpu` setting is passed to `go test` as the single argument `-cpu N`. Do not use it: in a
+real v0.6.0 run it made every mutant read as killed, even with a test that asserts nothing (issue
+86).
 
 ## Recorded gaps (TOOLING-SPEC 9.2)
 
