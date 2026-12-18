@@ -10,9 +10,12 @@ import (
 )
 
 // The package is meant to be published for other repositories to import, so it may import the
-// standard library and nothing else of this module: an import of another internal package would
-// drag that package (and what it imports) into every consumer, and could not be resolved by them.
+// standard library and the one parser it measures bash with, and nothing else: an import of
+// another package of this module would drag it (and what it imports) into every consumer, and
+// any other third-party one into their go.mod. A path is the standard library's when its first
+// element has no dot. Only the files of this directory are read, not a subpackage's.
 func TestPackageImportsNothingFromTheRestOfTheModule(t *testing.T) {
+	const bashParser = "mvdan.cc/sh/v3/"
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -34,8 +37,12 @@ func TestPackageImportsNothingFromTheRestOfTheModule(t *testing.T) {
 		checked++
 		for _, spec := range file.Imports {
 			path := strings.Trim(spec.Path.Value, `"`)
-			if strings.HasPrefix(path, "github.com/LongTermSupport/") {
-				t.Errorf("%s imports %s: the package must depend on the standard library only", name, path)
+			first := path
+			if slash := strings.IndexByte(path, '/'); slash >= 0 {
+				first = path[:slash]
+			}
+			if strings.Contains(first, ".") && !strings.HasPrefix(path, bashParser) {
+				t.Errorf("%s imports %s: only the standard library and %s may be imported", name, path, bashParser)
 			}
 		}
 	}

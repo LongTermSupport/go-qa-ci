@@ -3,8 +3,12 @@ package bashlimits
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeGit answers by the first two arguments of the call; a reply starting "!" is a refusal.
@@ -77,6 +81,56 @@ func TestMergeBaseWithDefault(t *testing.T) {
 	noBase := fakeGit{"symbolic-ref --quiet": "refs/remotes/origin/F44\n"}
 	if _, err := (gitRepo{noBase, "."}).mergeBaseWithDefault(ctx); err == nil {
 		t.Fatal("a failed merge-base was not an error")
+	}
+}
+
+// fakeGitOnPath makes dir the only PATH entry and puts an executable git script there.
+func fakeGitOnPath(t *testing.T, script string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { //nolint:gosec // an executable test double
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	return dir
+}
+
+// A git that is not on PATH is a failure to run, never a refusal and never a pass.
+func TestOSGitWithoutGitOnPathFailsToRun(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, err := OSGit{}.Run(context.Background(), t.TempDir(), "--version")
+	if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal || !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("got %v (refusal %v), want exec.ErrNotFound", err, refusal)
+	}
+}
+
+// The program is looked up on PATH, and a relative PATH entry must not run a git planted in the
+// working directory: the run fails instead and the planted file never executes.
+func TestOSGitRefusesAGitFoundThroughARelativePathEntry(t *testing.T) {
+	work := t.TempDir()
+	marker := filepath.Join(work, "ran")
+	if err := os.WriteFile(filepath.Join(work, "git"), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o700); err != nil { //nolint:gosec // a planted program the test must see refused
+		t.Fatal(err)
+	}
+	t.Chdir(work)
+	t.Setenv("PATH", ".")
+	_, err := OSGit{}.Run(context.Background(), t.TempDir(), "--version")
+	if err == nil || !errors.Is(err, exec.ErrDot) {
+		t.Fatalf("got %v, want exec.ErrDot", err)
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("the git planted in the working directory ran")
+	}
+}
+
+// A cancelled or expired context is reported as that, not as git refusing with a made-up code.
+func TestOSGitReportsAContextEndingTheRunAsTheContextError(t *testing.T) {
+	fakeGitOnPath(t, "while :; do :; done")
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, err := OSGit{}.Run(ctx, t.TempDir(), "status")
+	if refusal, isRefusal := errors.AsType[*RefusedError](err); isRefusal || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("got %v (refusal %v), want context.DeadlineExceeded", err, refusal)
 	}
 }
 

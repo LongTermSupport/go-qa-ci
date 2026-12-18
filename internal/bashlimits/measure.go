@@ -5,6 +5,9 @@
 // daemon-owned trees: see Policy; the limits are for tooling, and a tool stays measured
 // even when it is named for tests), and holds the files already over a limit to a ratchet allowlist that may only shrink.
 //
+// The package imports the standard library and the bash parser mvdan.cc/sh/v3, nothing else, and
+// needs Go 1.26 or later (it uses errors.AsType).
+//
 // # Exemptions
 //
 // Policy.Exemptions (exempt.go) are the kinds: test suites, plan-folder scripts, vendored trees and

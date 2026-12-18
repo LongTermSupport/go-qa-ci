@@ -2,12 +2,15 @@ package bashlimits_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/bashlimits"
@@ -34,8 +37,17 @@ func TestGoldenTreeJudgesAConsumersTreeAsItsOwnCopyDoes(t *testing.T) {
 	if allowlist == "" || policyDir == "" {
 		t.Fatal("BASHLIMITS_GOLDEN_ALLOWLIST and BASHLIMITS_GOLDEN_POLICY must be set with BASHLIMITS_GOLDEN_ROOT")
 	}
-	exempt := readExemptionTable(t, filepath.Join(root, policyDir, "exempt.go"), "Exemptions")
-	owned := readExemptionTable(t, filepath.Join(root, policyDir, "daemonowned.go"), "DaemonOwnedFiles")
+	exempt, err := readExemptionTable(filepath.Join(root, policyDir, "exempt.go"), "Exemptions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned, err := readExemptionTable(filepath.Join(root, policyDir, "daemonowned.go"), "DaemonOwnedFiles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exempt) == 0 {
+		t.Fatalf("%s holds no exemptions: the policy path is probably wrong, and a pass would prove nothing", policyDir)
+	}
 	t.Logf("policy: %d exemptions, %d daemon-owned files", len(exempt), len(owned))
 	res, err := bashlimits.Run(context.Background(), bashlimits.OSGit{}, bashlimits.Options{
 		Root:      root,
@@ -48,17 +60,62 @@ func TestGoldenTreeJudgesAConsumersTreeAsItsOwnCopyDoes(t *testing.T) {
 	for _, f := range res.Findings {
 		t.Errorf("finding: %+v", f)
 	}
+	if !strings.Contains(res.Verdict, " bash files") {
+		t.Errorf("the run says %q: it judged no bash files, and a pass would prove nothing", res.Verdict)
+	}
 	t.Logf("verdict: %s (%d notes)", res.Verdict, len(res.Notes))
+}
+
+// The reader of a consumer's tables is the part of the golden comparison a consumer would run
+// first, so it is tested here, always: positional entries, keyed entries, a constant, a
+// concatenation, and the shapes it must refuse with a position.
+func TestExemptionTableReaderReadsTheShapesConsumersUse(t *testing.T) {
+	got, err := readExemptionTable("testdata/golden/exempt.go", "Exemptions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []bashlimits.Exemption{
+		{Pattern: "tests/", Reason: "test suites", Tests: true},
+		{Pattern: "vendor/", Reason: "vendored", Unjudged: true},
+		{Pattern: "skills/a/", Reason: "daemon-owned skill scripts, replaced on upgrade"},
+		{Pattern: "skills/b/", Reason: "kept: because"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d entries, want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("entry %d: got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if _, err := readExemptionTable("testdata/golden/exempt.go", "Missing"); err == nil {
+		t.Error("a table that is not there must be an error")
+	}
+}
+
+func TestExemptionTableReaderRefusesWhatItCannotReadWithAPosition(t *testing.T) {
+	for name, table := range map[string]string{
+		"PointerEntry":   "pointer entry",
+		"FifthField":     "fifth positional field",
+		"VariableString": "not a constant",
+		"CallString":     "a call",
+	} {
+		_, err := readExemptionTable("testdata/golden/bad.go", name)
+		if err == nil || !strings.Contains(err.Error(), "bad.go:") {
+			t.Errorf("%s (%s): got %v, want an error naming bad.go and a line", name, table, err)
+		}
+	}
 }
 
 // readExemptionTable reads the composite literal assigned to the package variable name in the
 // Go file at path: a []Exemption whose entries are positional (Pattern, Reason, Tests, Unjudged)
-// or keyed, with string literals, constants of the same file, and true or false.
-func readExemptionTable(t *testing.T, path, name string) []bashlimits.Exemption {
-	t.Helper()
-	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+// or keyed, with string literals, constants of the same file, concatenations, and true or false.
+// Anything else is an error naming the file and line; the file is parsed, never executed.
+func readExemptionTable(path, name string) ([]bashlimits.Exemption, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, nil, 0)
 	if err != nil {
-		t.Fatalf("parsing %s: %v", path, err)
+		return nil, fmt.Errorf("parsing %s: %w", path, err)
 	}
 	consts := map[string]ast.Expr{}
 	var table *ast.CompositeLit
@@ -86,67 +143,87 @@ func readExemptionTable(t *testing.T, path, name string) []bashlimits.Exemption 
 		}
 	}
 	if table == nil {
-		t.Fatalf("%s holds no composite literal named %s", path, name)
+		return nil, fmt.Errorf("%s holds no composite literal named %s", path, name)
 	}
+	at := func(n ast.Node) string { return fset.Position(n.Pos()).String() }
 	var out []bashlimits.Exemption
 	for _, elt := range table.Elts {
 		entry, isLit := elt.(*ast.CompositeLit)
 		if !isLit {
-			t.Fatalf("%s: an entry of %s is not a composite literal", path, name)
+			return nil, fmt.Errorf("%s: an entry of %s is not a composite literal (a pointer entry?)", at(elt), name)
 		}
 		var e bashlimits.Exemption
 		for i, field := range entry.Elts {
 			key, value := "", field
 			if kv, keyed := field.(*ast.KeyValueExpr); keyed {
-				key, value = kv.Key.(*ast.Ident).Name, kv.Value
+				ident, isIdent := kv.Key.(*ast.Ident)
+				if !isIdent {
+					return nil, fmt.Errorf("%s: a field key that is not a name", at(kv))
+				}
+				key, value = ident.Name, kv.Value
 			} else {
-				key = []string{"Pattern", "Reason", "Tests", "Unjudged"}[i]
+				positional := []string{"Pattern", "Reason", "Tests", "Unjudged"}
+				if i >= len(positional) {
+					return nil, fmt.Errorf("%s: a fifth positional field", at(field))
+				}
+				key = positional[i]
 			}
-			switch key {
-			case "Pattern":
-				e.Pattern = evalString(t, value, consts)
-			case "Reason":
-				e.Reason = evalString(t, value, consts)
-			case "Tests":
-				e.Tests = evalBool(t, value)
-			case "Unjudged":
-				e.Unjudged = evalBool(t, value)
-			default:
-				t.Fatalf("%s: unknown Exemption field %s", path, key)
+			if err := setField(&e, key, value, consts, at); err != nil {
+				return nil, err
 			}
 		}
 		out = append(out, e)
 	}
-	return out
+	return out, nil
 }
 
-func evalString(t *testing.T, expr ast.Expr, consts map[string]ast.Expr) string {
-	t.Helper()
+func setField(e *bashlimits.Exemption, key string, value ast.Expr, consts map[string]ast.Expr, at func(ast.Node) string) error {
+	switch key {
+	case "Pattern", "Reason":
+		s, err := evalString(value, consts, at)
+		if err != nil {
+			return err
+		}
+		if key == "Pattern" {
+			e.Pattern = s
+		} else {
+			e.Reason = s
+		}
+	case "Tests", "Unjudged":
+		ident, isIdent := value.(*ast.Ident)
+		if !isIdent || (ident.Name != "true" && ident.Name != "false") {
+			return fmt.Errorf("%s: %s is not the literal true or false", at(value), key)
+		}
+		if key == "Tests" {
+			e.Tests = ident.Name == "true"
+		} else {
+			e.Unjudged = ident.Name == "true"
+		}
+	default:
+		return fmt.Errorf("%s: unknown Exemption field %s", at(value), key)
+	}
+	return nil
+}
+
+func evalString(expr ast.Expr, consts map[string]ast.Expr, at func(ast.Node) string) (string, error) {
 	switch v := expr.(type) {
 	case *ast.BasicLit:
-		s, err := strconv.Unquote(v.Value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s
+		return strconv.Unquote(v.Value)
 	case *ast.Ident:
 		if def, found := consts[v.Name]; found {
-			return evalString(t, def, consts)
+			return evalString(def, consts, at)
 		}
+		return "", fmt.Errorf("%s: %s is not a constant of this file", at(expr), v.Name)
 	case *ast.BinaryExpr:
-		if v.Op == token.ADD {
-			return evalString(t, v.X, consts) + evalString(t, v.Y, consts)
+		if v.Op != token.ADD {
+			return "", errors.New(at(expr) + ": only + joins strings")
 		}
+		left, err := evalString(v.X, consts, at)
+		if err != nil {
+			return "", err
+		}
+		right, err := evalString(v.Y, consts, at)
+		return left + right, err
 	}
-	t.Fatalf("cannot evaluate %T as a string", expr)
-	return ""
-}
-
-func evalBool(t *testing.T, expr ast.Expr) bool {
-	t.Helper()
-	if ident, isIdent := expr.(*ast.Ident); isIdent && (ident.Name == "true" || ident.Name == "false") {
-		return ident.Name == "true"
-	}
-	t.Fatalf("cannot evaluate %T as a bool", expr)
-	return false
+	return "", fmt.Errorf("%s: cannot read %T as a string (a call?)", at(expr), expr)
 }
