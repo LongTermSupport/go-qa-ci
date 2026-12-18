@@ -18,10 +18,10 @@ Changes that alter what a consuming project sees. The version is the release tag
   that runs the QA stage (the `qa` module), not a main module: the import adds go-qa-ci's
   requirements to the importing module's `go.mod`. New exported names include `Result.Seeded`,
   `Result.SeedCount`, `Result.SeedPath` and `SeedRefusedError` (a seed that finds an allowlist; the
-  shell exits 1 on it). Only `Run`, `Options`, `Mode`, `Result`, `Finding` and the `Kind*`
-  constants, `Policy`, `Exemption`, `Git`, `OSGit`, the error types, `MeasurerVersion`, the limit
-  constants and `MaskedRuleID` are meant for a consumer; the measurer's other exported parts are not
-  a stable surface while the module is v0.x.
+  shell exits 1 on it). The exported surface is exactly `Run`, `Options`, `Mode` and its four
+  values, `Result`, `Finding` and the `Kind*` constants, `Policy`, `Exemption`, `Git`, `OSGit`,
+  `RefusedError`, `SeedRefusedError`, `MeasurerVersion`, the three limit constants and
+  `MaskedRuleID`; the measurer lives in `internal/bashlimitscore` and a test pins the list.
 
 ### Changed (what a consumer's own copy of this command will see when it switches)
 

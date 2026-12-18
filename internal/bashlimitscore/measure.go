@@ -1,4 +1,4 @@
-// Package bashlimits is the QA gate behind the rule "tooling is Go; bash only for very small
+// Package bashlimitscore is the QA gate behind the rule "tooling is Go; bash only for very small
 // helpers". It measures every bash file git knows
 // against the limits below, exempts the few kinds of file where bash is not the thing being
 // judged (test suites, test fixtures and testdata, plan-folder scaffolding, vendored and
@@ -8,15 +8,7 @@
 // The package imports the standard library and the bash parser mvdan.cc/sh/v3, nothing else, and
 // needs Go 1.26 or later (it uses errors.AsType).
 //
-// # Using it
-//
-// A consumer's surface is Run with Options (the root, the allowlist path, the base ref, the Policy,
-// the command's Program name) and a Mode (check, update, remeasure or seed), over a Git (OSGit
-// runs git through os/exec); it returns a Result whose Findings are what the gate objects to. The
-// command-line shell, with the flags and exit codes of a qa-bash-limits stage, is the package
-// bashlimits/cli. The other exported names are the measurer's parts and are not a stable surface
-// while the module is v0.x. Import this package from the module that runs the QA stage, not
-// the main module: it needs Go 1.26, and its module's requirements become yours.
+// This package is internal: the public surface is package bashlimits, which wraps Run.
 //
 // # Exemptions
 //
@@ -62,7 +54,7 @@
 // The same scan parses every bash file but the Unjudged (exempt.go), exempt or not, for an
 // assignment that hides a command substitution's failure from errexit (masked.go). It is a defect rule, not a limit: it has
 // no allowlist, and does not touch the measure or MeasurerVersion.
-package bashlimits
+package bashlimitscore
 
 import (
 	"fmt"

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/go-qa-ci/bashlimits"
 	"github.com/LongTermSupport/go-qa-ci/bashlimits/cli"
+	"github.com/LongTermSupport/go-qa-ci/internal/bashlimitscore"
 )
 
 const smallScript = "#!/usr/bin/env bash\nset -euo pipefail\necho hi\n"
@@ -62,14 +62,14 @@ type run struct {
 func app(t *testing.T, dir string, args ...string) run {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	a := &cli.App{Git: bashlimits.OSGit{}, Out: &out, Err: &errOut}
+	a := &cli.App{Git: bashlimitscore.OSGit{}, Out: &out, Err: &errOut}
 	code := a.Run(context.Background(), dir, append([]string{"--base", "HEAD"}, args...))
 	return run{code, out.String(), errOut.String()}
 }
 
 func TestHelpPrintsTheUsageAndExitsOK(t *testing.T) {
 	var out, errOut bytes.Buffer
-	a := &cli.App{Git: bashlimits.OSGit{}, Out: &out, Err: &errOut}
+	a := &cli.App{Git: bashlimitscore.OSGit{}, Out: &out, Err: &errOut}
 	if code := a.Run(context.Background(), t.TempDir(), []string{"-h"}); code != cli.ExitOK {
 		t.Errorf("exit %d", code)
 	}
@@ -90,7 +90,7 @@ func TestBadCommandLinesAreUsageErrors(t *testing.T) {
 		"remeasure with seed": {"--remeasure", "--seed"},
 	} {
 		var out, errOut bytes.Buffer
-		a := &cli.App{Git: bashlimits.OSGit{}, Out: &out, Err: &errOut}
+		a := &cli.App{Git: bashlimitscore.OSGit{}, Out: &out, Err: &errOut}
 		code := a.Run(context.Background(), t.TempDir(), args)
 		if code != cli.ExitUsage || !strings.Contains(errOut.String(), "✗ bash-limits:") || !strings.Contains(errOut.String(), "usage:") {
 			t.Errorf("%s: exit %d, stderr %q", name, code, errOut.String())
@@ -131,7 +131,7 @@ func TestSeedThenCheckPassesAndSeedAgainIsRefused(t *testing.T) {
 }
 
 func TestAnOverLimitFileWithoutARecordIsFindingsAndExitFailure(t *testing.T) {
-	dir := repo(t, map[string]string{"big.bash": bigScript(), cli.DefaultAllowlist: bashlimits.Allowlist{}.Format()})
+	dir := repo(t, map[string]string{"big.bash": bigScript(), cli.DefaultAllowlist: bashlimitscore.Allowlist{}.Format()})
 	got := app(t, dir)
 	if got.code != cli.ExitFailure || !strings.Contains(got.err, "✗ bash-limits: big.bash") || !strings.Contains(got.err, "finding(s)") || got.out != "" {
 		t.Errorf("got %+v", got)
@@ -170,7 +170,7 @@ func TestAnUnwritableVerdictCannotRun(t *testing.T) {
 	if seeded := app(t, dir, "--seed"); seeded.code != cli.ExitOK {
 		t.Fatalf("seed: %+v", seeded)
 	}
-	a := &cli.App{Git: bashlimits.OSGit{}, Out: failingWriter{}, Err: &bytes.Buffer{}}
+	a := &cli.App{Git: bashlimitscore.OSGit{}, Out: failingWriter{}, Err: &bytes.Buffer{}}
 	if code := a.Run(context.Background(), dir, []string{"--base", "HEAD"}); code != cli.ExitCannotRun {
 		t.Errorf("exit %d, want %d", code, cli.ExitCannotRun)
 	}
@@ -180,9 +180,9 @@ func TestAnUnwritableVerdictCannotRun(t *testing.T) {
 // --allowlist must find it, and the usage must name it.
 func TestTheDefaultAllowlistIsTheAppsOwn(t *testing.T) {
 	const where = "qa/bash-limits.allowlist"
-	dir := repo(t, map[string]string{"small.bash": smallScript, where: bashlimits.Allowlist{}.Format()})
+	dir := repo(t, map[string]string{"small.bash": smallScript, where: bashlimitscore.Allowlist{}.Format()})
 	var out, errOut bytes.Buffer
-	a := &cli.App{Git: bashlimits.OSGit{}, Out: &out, Err: &errOut, DefaultAllowlist: where}
+	a := &cli.App{Git: bashlimitscore.OSGit{}, Out: &out, Err: &errOut, DefaultAllowlist: where}
 	if code := a.Run(context.Background(), dir, []string{"--base", "HEAD"}); code != cli.ExitOK || !strings.HasPrefix(out.String(), "BASH-LIMITS-OK ") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
@@ -200,7 +200,7 @@ func TestMessagesNameTheAppsCommand(t *testing.T) {
 			name = "qa-bash-limits"
 		}
 		var out, errOut bytes.Buffer
-		a := &cli.App{Git: bashlimits.OSGit{}, Out: &out, Err: &errOut, Program: program}
+		a := &cli.App{Git: bashlimitscore.OSGit{}, Out: &out, Err: &errOut, Program: program}
 		code := a.Run(context.Background(), repo(t, map[string]string{"x.bash": smallScript}), []string{"--base", "HEAD"})
 		if code != cli.ExitCannotRun || !strings.Contains(errOut.String(), name+" --seed") || strings.Contains(errOut.String(), "go-qa") {
 			t.Errorf("program %q: exit %d, stderr %q", program, code, errOut.String())
@@ -218,7 +218,7 @@ func TestMessagesNameTheAppsCommand(t *testing.T) {
 }
 
 func TestUpdateLowersARecordAndSaysSoOnStderr(t *testing.T) {
-	dir := repo(t, map[string]string{"big.bash": bigScript(), cli.DefaultAllowlist: bashlimits.Allowlist{"big.bash": {Code: 500, Stmts: 500}}.Format()})
+	dir := repo(t, map[string]string{"big.bash": bigScript(), cli.DefaultAllowlist: bashlimitscore.Allowlist{"big.bash": {Code: 500, Stmts: 500}}.Format()})
 	got := app(t, dir, "--update")
 	if got.code != cli.ExitOK || !strings.Contains(got.err, "bash-limits: update rewrote the allowlist: 1 -> 1 entries") || !strings.HasPrefix(got.out, "BASH-LIMITS-OK ") {
 		t.Errorf("got %+v", got)
@@ -231,7 +231,7 @@ func TestUpdateLowersARecordAndSaysSoOnStderr(t *testing.T) {
 
 // A refused rewrite says which file stopped it.
 func TestARefusedUpdateNamesTheFile(t *testing.T) {
-	dir := repo(t, map[string]string{"big.bash": bigScript(), cli.DefaultAllowlist: bashlimits.Allowlist{"big.bash": {Code: 10, Stmts: 10}}.Format()})
+	dir := repo(t, map[string]string{"big.bash": bigScript(), cli.DefaultAllowlist: bashlimitscore.Allowlist{"big.bash": {Code: 10, Stmts: 10}}.Format()})
 	got := app(t, dir, "--update")
 	if got.code != cli.ExitFailure || !strings.Contains(got.err, "big.bash") || got.out != "" {
 		t.Errorf("got %+v", got)
@@ -239,7 +239,7 @@ func TestARefusedUpdateNamesTheFile(t *testing.T) {
 }
 
 func TestRemeasureAtTheCurrentMeasurerCannotRun(t *testing.T) {
-	dir := repo(t, map[string]string{"small.bash": smallScript, cli.DefaultAllowlist: bashlimits.Allowlist{}.Format()})
+	dir := repo(t, map[string]string{"small.bash": smallScript, cli.DefaultAllowlist: bashlimitscore.Allowlist{}.Format()})
 	got := app(t, dir, "--remeasure")
 	if got.code != cli.ExitCannotRun || !strings.Contains(got.err, "already at measurer") {
 		t.Errorf("got %+v", got)
@@ -248,7 +248,7 @@ func TestRemeasureAtTheCurrentMeasurerCannotRun(t *testing.T) {
 
 // The root must be the git top level; a subdirectory is refused loudly, never judged by half.
 func TestARootBelowTheGitTopLevelCannotRun(t *testing.T) {
-	dir := repo(t, map[string]string{"sub/small.bash": smallScript, cli.DefaultAllowlist: bashlimits.Allowlist{}.Format()})
+	dir := repo(t, map[string]string{"sub/small.bash": smallScript, cli.DefaultAllowlist: bashlimitscore.Allowlist{}.Format()})
 	got := app(t, dir, "--root", filepath.Join(dir, "sub"))
 	if got.code != cli.ExitCannotRun || !strings.Contains(got.err, "top level") {
 		t.Errorf("got %+v", got)

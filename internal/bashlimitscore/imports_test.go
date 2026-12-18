@@ -1,4 +1,4 @@
-package bashlimits_test
+package bashlimitscore_test
 
 import (
 	"go/parser"

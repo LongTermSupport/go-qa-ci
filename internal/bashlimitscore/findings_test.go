@@ -1,4 +1,4 @@
-package bashlimits
+package bashlimitscore
 
 // Regression tests for the adversarial review of this gate (Plan 00192): each case reproduces
 // a finding that was shown to get past, or to mis-measure, the first version.

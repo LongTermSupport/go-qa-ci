@@ -1,4 +1,4 @@
-package bashlimits_test
+package bashlimitscore_test
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/go-qa-ci/bashlimits"
+	bashlimitscore "github.com/LongTermSupport/go-qa-ci/internal/bashlimitscore"
 )
 
 // Environment of the golden comparison. With BASHLIMITS_GOLDEN_ROOT unset the test is skipped.
@@ -49,11 +49,11 @@ func TestGoldenTreeJudgesAConsumersTreeAsItsOwnCopyDoes(t *testing.T) {
 		t.Fatalf("%s holds no exemptions: the policy path is probably wrong, and a pass would prove nothing", policyDir)
 	}
 	t.Logf("policy: %d exemptions, %d daemon-owned files", len(exempt), len(owned))
-	res, err := bashlimits.Run(context.Background(), bashlimits.OSGit{}, bashlimits.Options{
+	res, err := bashlimitscore.Run(context.Background(), bashlimitscore.OSGit{}, bashlimitscore.Options{
 		Root:      root,
 		Allowlist: allowlist,
-		Policy:    bashlimits.Policy{Exemptions: exempt, DaemonOwned: owned},
-	}, bashlimits.ModeCheck)
+		Policy:    bashlimitscore.Policy{Exemptions: exempt, DaemonOwned: owned},
+	}, bashlimitscore.ModeCheck)
 	if err != nil {
 		t.Fatalf("no verdict: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestExemptionTableReaderReadsTheShapesConsumersUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []bashlimits.Exemption{
+	want := []bashlimitscore.Exemption{
 		{Pattern: "tests/", Reason: "test suites", Tests: true},
 		{Pattern: "vendor/", Reason: "vendored", Unjudged: true},
 		{Pattern: "skills/a/", Reason: "daemon-owned skill scripts, replaced on upgrade"},
@@ -111,7 +111,7 @@ func TestExemptionTableReaderRefusesWhatItCannotReadWithAPosition(t *testing.T) 
 // Go file at path: a []Exemption whose entries are positional (Pattern, Reason, Tests, Unjudged)
 // or keyed, with string literals, constants of the same file, concatenations, and true or false.
 // Anything else is an error naming the file and line; the file is parsed, never executed.
-func readExemptionTable(path, name string) ([]bashlimits.Exemption, error) {
+func readExemptionTable(path, name string) ([]bashlimitscore.Exemption, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, nil, 0)
 	if err != nil {
@@ -146,13 +146,13 @@ func readExemptionTable(path, name string) ([]bashlimits.Exemption, error) {
 		return nil, fmt.Errorf("%s holds no composite literal named %s", path, name)
 	}
 	at := func(n ast.Node) string { return fset.Position(n.Pos()).String() }
-	var out []bashlimits.Exemption
+	var out []bashlimitscore.Exemption
 	for _, elt := range table.Elts {
 		entry, isLit := elt.(*ast.CompositeLit)
 		if !isLit {
 			return nil, fmt.Errorf("%s: an entry of %s is not a composite literal (a pointer entry?)", at(elt), name)
 		}
-		var e bashlimits.Exemption
+		var e bashlimitscore.Exemption
 		for i, field := range entry.Elts {
 			key, value := "", field
 			if kv, keyed := field.(*ast.KeyValueExpr); keyed {
@@ -177,7 +177,7 @@ func readExemptionTable(path, name string) ([]bashlimits.Exemption, error) {
 	return out, nil
 }
 
-func setField(e *bashlimits.Exemption, key string, value ast.Expr, consts map[string]ast.Expr, at func(ast.Node) string) error {
+func setField(e *bashlimitscore.Exemption, key string, value ast.Expr, consts map[string]ast.Expr, at func(ast.Node) string) error {
 	switch key {
 	case "Pattern", "Reason":
 		s, err := evalString(value, consts, at)
