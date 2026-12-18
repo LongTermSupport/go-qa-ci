@@ -176,6 +176,117 @@ func TestAnUnwritableVerdictCannotRun(t *testing.T) {
 	}
 }
 
+// A repository whose allowlist lives elsewhere sets App.DefaultAllowlist: a stage that passes no
+// --allowlist must find it, and the usage must name it.
+func TestTheDefaultAllowlistIsTheAppsOwn(t *testing.T) {
+	const where = "qa/bash-limits.allowlist"
+	dir := repo(t, map[string]string{"small.bash": smallScript, where: bashlimits.Allowlist{}.Format()})
+	var out, errOut bytes.Buffer
+	a := &cli.App{Git: bashlimits.OSGit{}, Out: &out, Err: &errOut, DefaultAllowlist: where}
+	if code := a.Run(context.Background(), dir, []string{"--base", "HEAD"}); code != cli.ExitOK || !strings.HasPrefix(out.String(), "BASH-LIMITS-OK ") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+	errOut.Reset()
+	if code := a.Run(context.Background(), dir, []string{"-h"}); code != cli.ExitOK || !strings.Contains(errOut.String(), where) || strings.Contains(errOut.String(), cli.DefaultAllowlist) {
+		t.Errorf("the usage must name %s only:\n%s", where, errOut.String())
+	}
+}
+
+// The texts that tell the reader what to run name the app's own command, never go-qa's.
+func TestMessagesNameTheAppsCommand(t *testing.T) {
+	for _, program := range []string{"", "mytool"} {
+		name := program
+		if name == "" {
+			name = "qa-bash-limits"
+		}
+		var out, errOut bytes.Buffer
+		a := &cli.App{Git: bashlimits.OSGit{}, Out: &out, Err: &errOut, Program: program}
+		code := a.Run(context.Background(), repo(t, map[string]string{"x.bash": smallScript}), []string{"--base", "HEAD"})
+		if code != cli.ExitCannotRun || !strings.Contains(errOut.String(), name+" --seed") || strings.Contains(errOut.String(), "go-qa") {
+			t.Errorf("program %q: exit %d, stderr %q", program, code, errOut.String())
+		}
+		dir := repo(t, map[string]string{"x.bash": smallScript})
+		errOut.Reset()
+		if code := a.Run(context.Background(), dir, []string{"--seed"}); code != cli.ExitOK {
+			t.Fatalf("seed: %d %q", code, errOut.String())
+		}
+		header, err := os.ReadFile(filepath.Join(dir, cli.DefaultAllowlist))
+		if err != nil || !strings.Contains(string(header), "("+name+").") || strings.Contains(string(header), "go-qa") {
+			t.Errorf("program %q: header %q, %v", program, header, err)
+		}
+	}
+}
+
+func TestUpdateLowersARecordAndSaysSoOnStderr(t *testing.T) {
+	dir := repo(t, map[string]string{"big.bash": bigScript(), cli.DefaultAllowlist: bashlimits.Allowlist{"big.bash": {Code: 500, Stmts: 500}}.Format()})
+	got := app(t, dir, "--update")
+	if got.code != cli.ExitOK || !strings.Contains(got.err, "bash-limits: update rewrote the allowlist: 1 -> 1 entries") || !strings.HasPrefix(got.out, "BASH-LIMITS-OK ") {
+		t.Errorf("got %+v", got)
+	}
+	text, err := os.ReadFile(filepath.Join(dir, cli.DefaultAllowlist))
+	if err != nil || strings.Contains(string(text), "\t500\t") {
+		t.Errorf("the record was not lowered: %q, %v", text, err)
+	}
+}
+
+// A refused rewrite says which file stopped it.
+func TestARefusedUpdateNamesTheFile(t *testing.T) {
+	dir := repo(t, map[string]string{"big.bash": bigScript(), cli.DefaultAllowlist: bashlimits.Allowlist{"big.bash": {Code: 10, Stmts: 10}}.Format()})
+	got := app(t, dir, "--update")
+	if got.code != cli.ExitFailure || !strings.Contains(got.err, "big.bash") || got.out != "" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestRemeasureAtTheCurrentMeasurerCannotRun(t *testing.T) {
+	dir := repo(t, map[string]string{"small.bash": smallScript, cli.DefaultAllowlist: bashlimits.Allowlist{}.Format()})
+	got := app(t, dir, "--remeasure")
+	if got.code != cli.ExitCannotRun || !strings.Contains(got.err, "already at measurer") {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// The root must be the git top level; a subdirectory is refused loudly, never judged by half.
+func TestARootBelowTheGitTopLevelCannotRun(t *testing.T) {
+	dir := repo(t, map[string]string{"sub/small.bash": smallScript, cli.DefaultAllowlist: bashlimits.Allowlist{}.Format()})
+	got := app(t, dir, "--root", filepath.Join(dir, "sub"))
+	if got.code != cli.ExitCannotRun || !strings.Contains(got.err, "top level") {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// The commit that introduces the allowlist has no base copy of it: what --seed would write now is
+// the baseline, so the seeded list passes and a hand-made one with an extra entry does not.
+func TestABaseWithoutAnAllowlistIsJudgedAgainstWhatSeedWouldWrite(t *testing.T) {
+	dir := repo(t, map[string]string{"big.bash": bigScript()})
+	if seeded := app(t, dir, "--seed"); seeded.code != cli.ExitOK {
+		t.Fatalf("seed: %+v", seeded)
+	}
+	if got := app(t, dir); got.code != cli.ExitOK {
+		t.Errorf("the seeded list must pass against a base that has none: %+v", got)
+	}
+	list := bashlimits.Allowlist{"big.bash": {Code: 500, Stmts: 500}, "ghost.bash": {Code: 100, Stmts: 100}}
+	if err := os.WriteFile(filepath.Join(dir, cli.DefaultAllowlist), []byte(list.Format()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := app(t, dir); got.code != cli.ExitFailure {
+		t.Errorf("a list with an entry the seed would not write must fail: %+v", got)
+	}
+}
+
+// Writing the allowlist creates its directory (mode 0750); the consumers' copies failed there.
+func TestSeedCreatesAMissingAllowlistDirectory(t *testing.T) {
+	dir := repo(t, map[string]string{"small.bash": smallScript})
+	got := app(t, dir, "--seed", "--allowlist", "new/dir/list")
+	if got.code != cli.ExitOK {
+		t.Fatalf("got %+v", got)
+	}
+	info, err := os.Stat(filepath.Join(dir, "new", "dir"))
+	if err != nil || !info.IsDir() || info.Mode().Perm()&^0o750 != 0 {
+		t.Errorf("directory: %v, %v", info, err)
+	}
+}
+
 func TestTheExitCodesKeepTheirValues(t *testing.T) {
 	if cli.ExitOK != 0 || cli.ExitFailure != 1 || cli.ExitCannotRun != 2 || cli.ExitUsage != 64 {
 		t.Error("consumers' stages key on these exit codes")

@@ -31,7 +31,14 @@ const ExitCannotRun = 2
 // is not given.
 const DefaultAllowlist = "scripts/bash-limits.allowlist"
 
-var usage = fmt.Sprintf(`usage: qa-bash-limits [--base REF] [--update | --remeasure | --seed] [--root DIR] [--allowlist PATH]
+// DefaultProgram is the command name the usage and the messages carry when App.Program is empty.
+const DefaultProgram = "qa-bash-limits"
+
+func usageText(program, allowlist string) string {
+	return fmt.Sprintf(usageFormat, program, bashlimits.MaxCodeLines, bashlimits.MaxStmts, bashlimits.MaxFuncs, allowlist, allowlist)
+}
+
+const usageFormat = `usage: %s [--base REF] [--update | --remeasure | --seed] [--root DIR] [--allowlist PATH]
 
 Checks every bash file git knows against the limits (%d code lines, %d statements, %d
 functions, no associative arrays, no interactive UI, no data parsing past one jq call), with the
@@ -49,7 +56,7 @@ repository's exemptions and the ratchet allowlist (%s).
   --root DIR    the repository root, which must be the git top level (default: the git top
                 level of the working directory)
   --allowlist   the allowlist path relative to the root (default %s)
-`, bashlimits.MaxCodeLines, bashlimits.MaxStmts, bashlimits.MaxFuncs, DefaultAllowlist, DefaultAllowlist)
+`
 
 // App is the qa-bash-limits command: git through Git, the verdict on Out, diagnostics on Err,
 // and the repository's exemptions in Policy.
@@ -58,6 +65,26 @@ type App struct {
 	Out    io.Writer
 	Err    io.Writer
 	Policy bashlimits.Policy
+	// Program is the command's name in the usage and in the texts that tell the reader what to
+	// run; empty is DefaultProgram.
+	Program string
+	// DefaultAllowlist is the allowlist's path when --allowlist is not given; empty is the
+	// package's DefaultAllowlist.
+	DefaultAllowlist string
+}
+
+func (a *App) program() string {
+	if a.Program == "" {
+		return DefaultProgram
+	}
+	return a.Program
+}
+
+func (a *App) defaultAllowlist() string {
+	if a.DefaultAllowlist == "" {
+		return DefaultAllowlist
+	}
+	return a.DefaultAllowlist
 }
 
 // options are the parsed command line.
@@ -91,12 +118,12 @@ func (a *App) Run(ctx context.Context, cwd string, args []string) int {
 }
 
 func (a *App) run(ctx context.Context, cwd string, args []string, out, errOut *sink) int {
-	opts, code, done := parse(args, errOut)
+	opts, code, done := parse(args, a.defaultAllowlist(), usageText(a.program(), a.defaultAllowlist()), errOut)
 	if done {
 		return code
 	}
 	res, err := bashlimits.Run(ctx, a.Git, bashlimits.Options{
-		Root: opts.root, Dir: cwd, Allowlist: opts.allowlist, Base: opts.base, Policy: a.Policy,
+		Root: opts.root, Dir: cwd, Allowlist: opts.allowlist, Base: opts.base, Policy: a.Policy, Program: a.program(),
 	}, modeOf(opts))
 	if refused, isRefusal := errors.AsType[*bashlimits.SeedRefusedError](err); isRefusal {
 		errOut.printf("✗ bash-limits: %v\n", refused)
@@ -111,17 +138,26 @@ func (a *App) run(ctx context.Context, cwd string, args []string, out, errOut *s
 	}
 	if len(res.Findings) > 0 {
 		for _, f := range res.Findings {
-			errOut.printf("✗ bash-limits: %s\n", f.Msg)
+			errOut.printf("✗ bash-limits: %s\n", findingLine(f))
 		}
 		errOut.printf("✗ bash-limits: %d finding(s). Tooling is Go; bash is for very small helpers; a masked substitution is the rule %s.\n", len(res.Findings), bashlimits.MaskedRuleID)
 		return ExitFailure
 	}
-	if rest, seeded := strings.CutPrefix(res.Verdict, "seeded:"); seeded {
-		out.printf("BASH-LIMITS-SEEDED%s\n", rest)
+	if res.Seeded {
+		out.printf("BASH-LIMITS-SEEDED %s\n", strings.TrimPrefix(res.Verdict, "seeded: "))
 		return ExitOK
 	}
 	out.printf("BASH-LIMITS-OK %s\n", res.Verdict)
 	return ExitOK
+}
+
+// findingLine is a finding's message, led by its file when the message does not already name it
+// (a refused rewrite's does not), so the reader is always told which file.
+func findingLine(f bashlimits.Finding) string {
+	if f.Path == "" || strings.Contains(f.Msg, f.Path) {
+		return f.Msg
+	}
+	return f.Path + ": " + f.Msg
 }
 
 func modeOf(o options) bashlimits.Mode {
@@ -137,12 +173,12 @@ func modeOf(o options) bashlimits.Mode {
 }
 
 // parse reads the command line; done means the exit code is final (help or a usage error).
-func parse(args []string, errOut *sink) (opts options, code int, done bool) {
+func parse(args []string, defaultAllowlist, usage string, errOut *sink) (opts options, code int, done bool) {
 	flags := flag.NewFlagSet("qa-bash-limits", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&opts.base, "base", "", "")
 	flags.StringVar(&opts.root, "root", "", "")
-	flags.StringVar(&opts.allowlist, "allowlist", DefaultAllowlist, "")
+	flags.StringVar(&opts.allowlist, "allowlist", defaultAllowlist, "")
 	flags.BoolVar(&opts.update, "update", false, "")
 	flags.BoolVar(&opts.remeasure, "remeasure", false, "")
 	flags.BoolVar(&opts.seed, "seed", false, "")
