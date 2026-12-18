@@ -194,7 +194,7 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 		diff, err = changed.Compute(context.Background(), changed.Options{
 			Root:      rootPath,
 			Base:      opts.base,
-			Modules:   append([]string{""}, cfg.Modules...),
+			Modules:   cfg.TestModules(),
 			Widen:     append([]string{cfg.Record.Path, configRel}, ruleSources.files...),
 			WidenDirs: ruleSources.dirs,
 			Also:      also,

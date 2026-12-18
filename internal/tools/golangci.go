@@ -24,6 +24,18 @@ func (e Executor) modules() []string {
 // modulePaths returns the scope entries that belong to module, relative to its directory, and
 // whether the module is in scope at all. A nil slice with true means the whole module.
 func (e Executor) modulePaths(module string) (paths []string, inScope bool) {
+	return e.modulePathsIn(e.modules(), module)
+}
+
+// testModules is modules() plus the nested module holding the analyzer driver, which only the
+// test and coverage steps cover (see config.Config.TestModules).
+func (e Executor) testModules() []string {
+	return e.Ctx.Config.TestModules()
+}
+
+// modulePathsIn is modulePaths among the given modules: a scope entry belongs to the deepest of
+// them that contains it.
+func (e Executor) modulePathsIn(among []string, module string) (paths []string, inScope bool) {
 	if len(e.Ctx.Scope) == 0 {
 		return nil, true
 	}
@@ -31,7 +43,7 @@ func (e Executor) modulePaths(module string) (paths []string, inScope bool) {
 		if entry == "." {
 			return nil, true
 		}
-		if owner := e.owner(entry); owner == module {
+		if owner := ownerAmong(among, entry); owner == module {
 			rel := strings.TrimPrefix(strings.TrimPrefix(entry, module), "/")
 			if rel == "" {
 				return nil, true
@@ -44,8 +56,13 @@ func (e Executor) modulePaths(module string) (paths []string, inScope bool) {
 
 // owner is the module whose directory is the deepest one containing entry.
 func (e Executor) owner(entry string) string {
+	return ownerAmong(e.modules(), entry)
+}
+
+// ownerAmong is the deepest of the given modules whose directory contains entry.
+func ownerAmong(among []string, entry string) string {
 	best := ""
-	for _, module := range e.modules() {
+	for _, module := range among {
 		if module == "" || entry == module || strings.HasPrefix(entry, module+"/") {
 			if len(module) >= len(best) {
 				best = module

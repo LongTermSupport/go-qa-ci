@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/config"
@@ -33,6 +34,22 @@ func (e Executor) eachModuleInScope(fn func(module, dir string) error) error {
 			continue
 		}
 		if err := fn(module, e.moduleDir(module)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// eachTestModuleInScope is eachModuleInScope over the test and coverage steps' modules, which
+// include the nested module holding the analyzer driver; extra says fn is in such a module.
+func (e Executor) eachTestModuleInScope(fn func(module, dir string, extra bool) error) error {
+	among := e.testModules()
+	named := e.modules()
+	for _, module := range among {
+		if _, inScope := e.modulePathsIn(among, module); !inScope {
+			continue
+		}
+		if err := fn(module, e.moduleDir(module), !slices.Contains(named, module)); err != nil {
 			return err
 		}
 	}
@@ -188,7 +205,7 @@ func (e Executor) runTest() pipeline.Outcome {
 		return pipeline.Skipped("--merge-coverage: the tests ran in the shards; this run only judges their coverage")
 	}
 	failed := false
-	err := e.eachModuleInScope(func(module, dir string) error {
+	err := e.eachTestModuleInScope(func(module, dir string, _ bool) error {
 		plan, run, planErr := e.testPlanOf(module)
 		if planErr != nil {
 			return fmt.Errorf("test in %s: %w", displayModule(module), planErr)
@@ -283,7 +300,7 @@ func (e Executor) runCoverage() pipeline.Outcome {
 	}
 	threshold := e.Ctx.Config.Coverage.FailUnderStatements
 	failed := false
-	err := e.eachModuleInScope(func(module, dir string) error {
+	err := e.eachTestModuleInScope(func(module, dir string, extra bool) error {
 		plan, run, planErr := e.testPlanOf(module)
 		if planErr != nil {
 			return fmt.Errorf("coverage in %s: %w", displayModule(module), planErr)
@@ -300,6 +317,14 @@ func (e Executor) runCoverage() pipeline.Outcome {
 			return fmt.Errorf("coverage in %s: %w", displayModule(module), err)
 		}
 		if message == "" {
+			return nil
+		}
+		if extra {
+			// The nested analyzers module's coverage is reported, not judged: its tests run in the
+			// test step, and a project's rule tests are not held to the threshold of its product.
+			if _, writeErr := fmt.Fprintf(e.Stderr, "note[coverage]: %s: %s (not judged: outside the threshold)\n", displayModule(module), message); writeErr != nil {
+				return fmt.Errorf("writing the note: %w", writeErr)
+			}
 			return nil
 		}
 		failed = true
