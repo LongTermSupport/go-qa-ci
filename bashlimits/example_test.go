@@ -10,6 +10,25 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/bashlimits"
 )
 
+// A repository tests its own exemption table with the Policy methods.
+func ExamplePolicy_ExemptionFor() {
+	p := bashlimits.Policy{
+		Exemptions:  []bashlimits.Exemption{{Pattern: "tests/", Reason: "test suites", Tests: true}},
+		DaemonOwned: []bashlimits.Exemption{{Pattern: "bin/owned", Reason: "the daemon writes it"}},
+	}
+	fmt.Println(p.Validate())
+	fmt.Println(p.ExemptionFor("tests/a/b.bash"))
+	fmt.Println(p.ExemptionFor("bin/owned"))
+	fmt.Println(p.ExemptionFor("bin/other"))
+	fmt.Println(p.IsDaemonOwned("bin/owned"), p.IsTestCode("tests/x.bash"))
+	// Output:
+	// <nil>
+	// test suites true <nil>
+	// the daemon writes it true <nil>
+	//  false <nil>
+	// true true
+}
+
 // Run checks the repository at the root against the limits: here a repository holding one small
 // script, with an empty allowlist, against its own HEAD as the base.
 func ExampleRun() {

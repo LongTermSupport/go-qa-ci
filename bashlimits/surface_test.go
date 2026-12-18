@@ -5,10 +5,51 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/LongTermSupport/go-qa-ci/bashlimits"
 )
+
+// The exported fields and methods of the exported types are the surface too, and several types here
+// are aliases of internal ones: a new field or method on one must be a decision, so they are pinned.
+func TestExportedMembers(t *testing.T) {
+	members := func(v any) []string {
+		rt := reflect.TypeOf(v)
+		var out []string
+		if rt.Kind() == reflect.Struct {
+			for f := range rt.Fields() {
+				if f.IsExported() {
+					out = append(out, "field "+f.Name)
+				}
+			}
+		}
+		for m := range reflect.PointerTo(rt).Methods() {
+			out = append(out, "method "+m.Name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for name, c := range map[string]struct {
+		v    any
+		want []string
+	}{
+		"Finding":          {bashlimits.Finding{}, []string{"field Kind", "field Msg", "field Path"}},
+		"Exemption":        {bashlimits.Exemption{}, []string{"field Pattern", "field Reason", "field Tests", "field Unjudged"}},
+		"Result":           {bashlimits.Result{}, []string{"field Findings", "field Notes", "field SeedCount", "field SeedPath", "field Seeded", "field Verdict"}},
+		"Options":          {bashlimits.Options{}, []string{"field Allowlist", "field Base", "field Dir", "field Policy", "field Program", "field Root", "field SeedBaseline"}},
+		"Policy":           {bashlimits.Policy{}, []string{"field DaemonOwned", "field Exemptions", "method ExemptionFor", "method IsDaemonOwned", "method IsTestCode", "method Validate"}},
+		"OSGit":            {bashlimits.OSGit{}, []string{"method Run"}},
+		"RefusedError":     {bashlimits.RefusedError{}, []string{"field Args", "field Code", "field Stderr", "method Error"}},
+		"SeedRefusedError": {bashlimits.SeedRefusedError{}, []string{"field Allowlist", "method Error"}},
+	} {
+		if got := members(c.v); !slices.Equal(got, c.want) {
+			t.Errorf("%s members changed:\n got %v\nwant %v", name, got, c.want)
+		}
+	}
+}
 
 // The exported names of this package are the supported surface: adding one is a decision, so it is
 // listed here. Everything else lives in the internal measurer.

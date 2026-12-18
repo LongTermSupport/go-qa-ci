@@ -6,22 +6,20 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Added
 
-- **The bash-limits gate is a library with a command-line shell** (issue 80): `bashlimits` (`Run`,
-  `Options`, `Policy`, `Git`, `OSGit`) runs git through `os/exec` and imports the standard library
-  and the bash parser `mvdan.cc/sh/v3` only (Go 1.26 or later); `bashlimits/cli` (`App`) is the
-  `qa-bash-limits` command a repository builds from it, with the flags `--base --root --allowlist
-  --update --remeasure --seed` and the exit codes 0 (pass), 1 (findings), 2 (cannot run), 64
-  (usage). `Options.Program` and `App.Program` name the command in the texts that tell the reader
-  what to run; `App.DefaultAllowlist` sets the default allowlist path.
-
-  Import `github.com/LongTermSupport/go-qa-ci/bashlimits` and `.../bashlimits/cli` from the module
-  that runs the QA stage (the `qa` module), not a main module: the import adds go-qa-ci's
-  requirements to the importing module's `go.mod`. New exported names include `Result.Seeded`,
-  `Result.SeedCount`, `Result.SeedPath` and `SeedRefusedError` (a seed that finds an allowlist; the
-  shell exits 1 on it). The exported surface is exactly `Run`, `Options`, `Mode` and its four
-  values, `Result`, `Finding` and the `Kind*` constants, `Policy`, `Exemption`, `Git`, `OSGit`,
-  `RefusedError`, `SeedRefusedError`, `MeasurerVersion`, the three limit constants and
-  `MaskedRuleID`; the measurer lives in `internal/bashlimitscore` and a test pins the list.
+- **The bash-limits gate is a new public package, `github.com/LongTermSupport/go-qa-ci/bashlimits`**
+  (issue 80). It runs git through `os/exec` and imports the standard library and the bash parser
+  `mvdan.cc/sh/v3` only (Go 1.26 or later). The exported surface is exactly `Run`, `Options`,
+  `Policy` (with `Validate`, `ExemptionFor`, `IsDaemonOwned`, `IsTestCode`, so a repository can test
+  its own table), `Mode` and its four values, `Result`, `Finding` and the `Kind*` constants,
+  `Exemption`, `Git`, `OSGit`, `RefusedError`, `SeedRefusedError` (a seed that finds an allowlist),
+  `MeasurerVersion`, the three limit constants and `MaskedRuleID`. The measurer lives in
+  `internal/bashlimitscore`, and tests pin the exported names and members.
+- **`.../bashlimits/cli` is the `qa-bash-limits` command's shell**: `App` (`Git`, `Out`, `Err`,
+  `Policy`, `Program`, `DefaultAllowlist`, `Run`), the flags `--base --root --allowlist --update
+  --remeasure --seed`, and the exit codes `ExitOK` 0, `ExitFailure` 1, `ExitCannotRun` 2 and
+  `ExitUsage` 64, with `DefaultAllowlist` and `DefaultProgram`.
+- **Import them from the nested QA module**, not a main module: the import adds go-qa-ci's
+  requirements to the importing module's `go.mod`.
 
 ### Changed (what a consumer's own copy of this command will see when it switches)
 

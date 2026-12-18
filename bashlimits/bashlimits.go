@@ -36,8 +36,9 @@ const (
 	ModeSeed      = core.ModeSeed
 )
 
-// Exemption is one reviewed exemption: a path pattern (a glob, with ** for any depth), the
-// reason, whether it marks test code, and whether its files are left unjudged by every rule.
+// Exemption is one reviewed exemption: a path pattern (one ending in "/" covers every file below
+// that directory; any other is matched against the whole path, "*" and "[...]" within one segment),
+// the reason, whether it marks test code, and whether its files are left unjudged by every rule.
 type Exemption = core.Exemption
 
 // Policy is a repository's reviewed exemptions: the kinds of file the limits do not judge, and
@@ -47,6 +48,26 @@ type Policy struct {
 	Exemptions  []Exemption
 	DaemonOwned []Exemption
 }
+
+func (p Policy) core() core.Policy {
+	return core.Policy{Exemptions: p.Exemptions, DaemonOwned: p.DaemonOwned}
+}
+
+// Validate reports a table Run would refuse: a malformed pattern, an exemption with no reason, a
+// daemon-owned entry that is not one exact repository path. A repository tests its own table with it.
+func (p Policy) Validate() error { return p.core().Validate() }
+
+// ExemptionFor reports whether path is exempt and the reason: a daemon-owned file by exact path,
+// else the first exemption whose pattern matches. An error is a malformed pattern.
+func (p Policy) ExemptionFor(path string) (reason string, exempt bool, err error) {
+	return p.core().ExemptionFor(path)
+}
+
+// IsDaemonOwned reports whether path is exactly one of the daemon-owned files.
+func (p Policy) IsDaemonOwned(path string) bool { return p.core().IsDaemonOwned(path) }
+
+// IsTestCode reports whether path is exempt as test code (an Exemption with Tests set).
+func (p Policy) IsTestCode(path string) bool { return p.core().IsTestCode(path) }
 
 // Options is one run.
 type Options struct {
@@ -76,6 +97,10 @@ type Finding = core.Finding
 // Result is what a run found and said: Findings (none means a pass), Notes, and the Verdict line;
 // a seed sets Seeded, SeedCount and SeedPath.
 type Result = core.Result
+
+// Git, OSGit, RefusedError and SeedRefusedError are aliases on purpose: errors.AsType and interface
+// satisfaction need the identity of the types Run returns and takes, so they must not become
+// distinct types.
 
 // Git runs git in a directory and returns its standard output.
 type Git = core.Git
@@ -121,7 +146,7 @@ const (
 func Run(ctx context.Context, git Git, opts Options, mode Mode) (Result, error) {
 	return core.Run(ctx, git, core.Options{
 		Root: opts.Root, Dir: opts.Dir, Allowlist: opts.Allowlist, Base: opts.Base,
-		Policy:  core.Policy{Exemptions: opts.Policy.Exemptions, DaemonOwned: opts.Policy.DaemonOwned},
+		Policy:  opts.Policy.core(),
 		Program: opts.Program, SeedBaseline: opts.SeedBaseline,
 	}, mode)
 }
