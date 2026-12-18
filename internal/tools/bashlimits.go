@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/LongTermSupport/go-qa-ci/internal/bashlimits"
+	"github.com/LongTermSupport/go-qa-ci/bashlimits"
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/config"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"

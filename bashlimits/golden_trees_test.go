@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/go-qa-ci/internal/bashlimits"
+	"github.com/LongTermSupport/go-qa-ci/bashlimits"
 )
 
 // Environment of the golden comparison. With BASHLIMITS_GOLDEN_ROOT unset the test is skipped.

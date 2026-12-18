@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/go-qa-ci/internal/bashlimits"
-	"github.com/LongTermSupport/go-qa-ci/internal/bashlimits/cli"
+	"github.com/LongTermSupport/go-qa-ci/bashlimits"
+	"github.com/LongTermSupport/go-qa-ci/bashlimits/cli"
 )
 
 const smallScript = "#!/usr/bin/env bash\nset -euo pipefail\necho hi\n"

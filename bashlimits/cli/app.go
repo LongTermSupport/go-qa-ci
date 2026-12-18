@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/go-qa-ci/internal/bashlimits"
+	"github.com/LongTermSupport/go-qa-ci/bashlimits"
 )
 
 // Exit codes. ExitUsage matches the other QA tools, so the gate speaks as they do.
