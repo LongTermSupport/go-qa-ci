@@ -53,6 +53,11 @@ type Options struct {
 	// written allowlist name it ("mytool" in "run mytool --remeasure"). Empty keeps go-qa's own,
 	// "go-qa bash-limits".
 	Program string
+	// SeedBaseline judges a base that has no allowlist against what a seed would write for the
+	// tree now, so the commit that introduces the allowlist can hold the seeded list (go-qa's
+	// own adoption route). Off, the gate is strict: only an empty list passes against such a
+	// base and any other is an error, because its entries cannot be told from ones a commit added.
+	SeedBaseline bool
 }
 
 // defaultProgram is the command name the package's texts carry, replaced by Options.Program.
@@ -129,8 +134,16 @@ func (s *session) named(text string) string {
 	if s.opts.Program == "" {
 		return text
 	}
-	return strings.ReplaceAll(text, defaultProgram, s.opts.Program)
+	// Only the command as the texts use it (followed by a flag, or closing the header's
+	// parenthesis), so a path or message that merely contains the words is left alone.
+	return strings.NewReplacer(
+		defaultProgram+" --", s.opts.Program+" --",
+		"("+defaultProgram+")", "("+s.opts.Program+")",
+	).Replace(text)
 }
+
+// SeededVerdictPrefix leads Result.Verdict of a seed (Result.Seeded), before the note.
+const SeededVerdictPrefix = "seeded: "
 
 // namedFindings is findings with their messages naming the run's command.
 func (s *session) namedFindings(findings []Finding) []Finding {
@@ -299,7 +312,7 @@ func (s *session) seedList(scan Scan) (Result, error) {
 		return Result{}, err
 	}
 	s.res.Seeded = true
-	s.res.Verdict = fmt.Sprintf("seeded: %d allowlisted file(s) written to %s", len(list), rel)
+	s.res.Verdict = fmt.Sprintf(SeededVerdictPrefix+"%d allowlisted file(s) written to %s", len(list), rel)
 	return s.res, nil
 }
 
@@ -320,7 +333,11 @@ func (s *session) againstBase(ctx context.Context, root string, list File, scan 
 	base, err := s.parseAt(func() (string, bool, error) {
 		return repo.fileAtRef(ctx, ref, rel)
 	}, missing)
-	if errors.Is(err, missing) {
+	if errors.Is(err, missing) && !s.opts.SeedBaseline && len(list.Records) == 0 {
+		// Strict: an empty list adds no entry, so it passes against a base with no allowlist.
+		base, err = File{Version: MeasurerVersion, Records: Allowlist{}}, nil
+	}
+	if errors.Is(err, missing) && s.opts.SeedBaseline {
 		// The commit that introduces the allowlist has no base to compare with, so what --seed
 		// would write for this tree is the baseline: the seeded list passes, and an entry it would
 		// not hold, or a record above what it would write, is judged as one added or raised. The

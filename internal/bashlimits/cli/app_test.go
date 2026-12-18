@@ -255,22 +255,22 @@ func TestARootBelowTheGitTopLevelCannotRun(t *testing.T) {
 	}
 }
 
-// The commit that introduces the allowlist has no base copy of it: what --seed would write now is
-// the baseline, so the seeded list passes and a hand-made one with an extra entry does not.
-func TestABaseWithoutAnAllowlistIsJudgedAgainstWhatSeedWouldWrite(t *testing.T) {
+// The consumers' rule, kept: a base with no allowlist cannot judge a list that has an entry, so
+// the run cannot run (exit 2) even for the list --seed wrote; an empty list passes. It fails closed.
+func TestABaseWithoutAnAllowlistCannotJudgeANonEmptyList(t *testing.T) {
 	dir := repo(t, map[string]string{"big.bash": bigScript()})
 	if seeded := app(t, dir, "--seed"); seeded.code != cli.ExitOK {
 		t.Fatalf("seed: %+v", seeded)
 	}
-	if got := app(t, dir); got.code != cli.ExitOK {
-		t.Errorf("the seeded list must pass against a base that has none: %+v", got)
+	if got := app(t, dir); got.code != cli.ExitCannotRun || !strings.Contains(got.err, "has no allowlist") {
+		t.Errorf("a non-empty list against a base that has none must exit 2: %+v", got)
 	}
-	list := bashlimits.Allowlist{"big.bash": {Code: 500, Stmts: 500}, "ghost.bash": {Code: 100, Stmts: 100}}
-	if err := os.WriteFile(filepath.Join(dir, cli.DefaultAllowlist), []byte(list.Format()), 0o600); err != nil {
-		t.Fatal(err)
+	empty := repo(t, map[string]string{"small.bash": smallScript})
+	if seeded := app(t, empty, "--seed"); seeded.code != cli.ExitOK {
+		t.Fatalf("seed: %+v", seeded)
 	}
-	if got := app(t, dir); got.code != cli.ExitFailure {
-		t.Errorf("a list with an entry the seed would not write must fail: %+v", got)
+	if got := app(t, empty); got.code != cli.ExitOK {
+		t.Errorf("an empty list passes against a base that has none: %+v", got)
 	}
 }
 

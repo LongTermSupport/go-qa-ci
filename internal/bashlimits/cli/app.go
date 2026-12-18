@@ -144,7 +144,7 @@ func (a *App) run(ctx context.Context, cwd string, args []string, out, errOut *s
 		return ExitFailure
 	}
 	if res.Seeded {
-		out.printf("BASH-LIMITS-SEEDED %s\n", strings.TrimPrefix(res.Verdict, "seeded: "))
+		out.printf("BASH-LIMITS-SEEDED %s\n", strings.TrimPrefix(res.Verdict, bashlimits.SeededVerdictPrefix))
 		return ExitOK
 	}
 	out.printf("BASH-LIMITS-OK %s\n", res.Verdict)

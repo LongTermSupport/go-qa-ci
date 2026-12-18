@@ -2,6 +2,28 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Added
+
+- **The bash-limits gate is a library with a command-line shell** (issue 80): `bashlimits` (`Run`,
+  `Options`, `Policy`, `Git`, `OSGit`) runs git through `os/exec` and imports the standard library
+  and the bash parser `mvdan.cc/sh/v3` only (Go 1.26 or later); `bashlimits/cli` (`App`) is the
+  `qa-bash-limits` command a repository builds from it, with the flags `--base --root --allowlist
+  --update --remeasure --seed` and the exit codes 0 (pass), 1 (findings), 2 (cannot run), 64
+  (usage). `Options.Program` and `App.Program` name the command in the texts that tell the reader
+  what to run; `App.DefaultAllowlist` sets the default allowlist path.
+
+### Changed (behaviour of the shared command)
+
+- **`bashlimits.Options.SeedBaseline`**: the v0.7.0 rule that a base with no allowlist is judged
+  against what `--seed` would write is now opt-in, and go-qa's own gate sets it, so go-qa's behaviour
+  is unchanged. Without it (the `cli` shell) the gate fails closed: only an empty list passes against
+  a base with no allowlist, and any other is exit 2 ("has no allowlist").
+- **`--root` must be the git top level** in the `cli` shell and the library; a subdirectory is
+  exit 2.
+- Writing an allowlist creates its directory (mode 0750 before the umask).
+
 ## v0.8.0 (2026-12-09)
 
 ### Changed

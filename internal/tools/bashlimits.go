@@ -36,7 +36,7 @@ func BashLimitsOptions(root string, cfg config.Config) bashlimits.Options {
 	for _, d := range cfg.BashLimits.DaemonOwned {
 		policy.DaemonOwned = append(policy.DaemonOwned, bashlimits.Exemption{Pattern: d.Path, Reason: d.Reason})
 	}
-	return bashlimits.Options{Root: root, Allowlist: cfg.BashLimits.Allowlist, Base: cfg.BashLimits.Base, Policy: policy}
+	return bashlimits.Options{Root: root, Allowlist: cfg.BashLimits.Allowlist, Base: cfg.BashLimits.Base, Policy: policy, SeedBaseline: true}
 }
 
 // runBashLimits holds every bash file git knows to the small-helper limits and the ratchet
