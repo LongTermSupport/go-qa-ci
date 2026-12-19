@@ -15,6 +15,15 @@ Changes that alter what a consuming project sees. The version is the release tag
   certificate or redirect failure and a cancelled run still fail at once. A flaky download no
   longer fails the install step of a consumer's run.
 
+### Added
+
+- **`mutants.workers` bounds how many mutants gremlins tests at once.** An integer, 0 (the default)
+  or more, written as `unleash.workers` in the generated gremlins file; 0 writes nothing and keeps
+  gremlins' own default of one worker per CPU. A negative value is a configuration error. On a
+  small or loaded machine a lower value keeps mutants from timing out, which gremlins counts as not
+  killed. There is no upper bound. The docs also say not to use gremlins' own `test-cpu` setting:
+  in a real v0.6.0 run it made every mutant read as killed (issue 86).
+
 ## v0.10.0 (2026-12-19)
 
 ### Added

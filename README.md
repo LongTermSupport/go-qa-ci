@@ -277,6 +277,7 @@ timeout = ""                 # go test -timeout for the test and coverage steps,
 mode = "off"                 # off | diff | full
 base = "origin/main"         # the ref diff mode hands to gremlins --diff
 threshold_efficacy = 100     # percent of mutants the tests must kill, 0 to 100
+workers = 0                  # mutants gremlins tests at once; 0 keeps its default, one per CPU
 ```
 
 The record policy can be a `[record]` table instead of the `record = "..."` shorthand:
