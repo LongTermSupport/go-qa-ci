@@ -172,7 +172,7 @@ func TestRangeHelperRefusesAShallowCheckout(t *testing.T) {
 	r := newRangeFixture(t)
 	shallow := filepath.Join(t.TempDir(), "shallow")
 	git(t, filepath.Dir(r.repo), "clone", "-q", "--depth", "1", "file://"+r.repo, shallow)
-	head := revParse(t, shallow, "HEAD")
+	head := headSHA(t, shallow)
 	zeros := strings.Repeat("0", 40)
 	out, code := runRangeHelper(t, shallow, "EVENT_NAME=push", "REF_TYPE=branch", "BEFORE="+zeros, "SHA="+head, "DEFAULT_BRANCH=nowhere")
 	if code != 2 {

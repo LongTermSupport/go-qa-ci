@@ -13,8 +13,10 @@ import (
 // other commit). The list is GQACI_HISTORY_SKIP_COMMITS, its own text, and nothing else exempts
 // anything.
 
-const skipEnv = "GQACI_HISTORY_SKIP_COMMITS="
-const skipFileEnv = "GQACI_HISTORY_SKIP_COMMITS_FILE="
+const (
+	skipEnv     = "GQACI_HISTORY_SKIP_COMMITS="
+	skipFileEnv = "GQACI_HISTORY_SKIP_COMMITS_FILE="
+)
 
 // skipFixture is a history of three commits: a clean one, one whose patch adds the planted term,
 // and one that removes it again (its patch shows the term too).
@@ -23,13 +25,14 @@ type skipFixture struct {
 	clean, leak, removal string
 }
 
-func revParse(t *testing.T, dir, rev string) string {
+// headSHA is the commit HEAD names in dir.
+func headSHA(t *testing.T, dir string) string {
 	t.Helper()
-	cmd := launchtest.Command(t, "git", "rev-parse", rev)
+	cmd := launchtest.Command(t, "git", "rev-parse", "HEAD")
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("git rev-parse %s: %v", rev, err)
+		t.Fatalf("git rev-parse HEAD: %v", err)
 	}
 	return strings.TrimSpace(string(out))
 }
@@ -39,7 +42,7 @@ func commitFile(t *testing.T, repo, name, content, message string) string {
 	writeFile(t, filepath.Join(repo, name), content)
 	git(t, repo, "add", name)
 	git(t, repo, "commit", "-q", "-m", message)
-	return revParse(t, repo, "HEAD")
+	return headSHA(t, repo)
 }
 
 func newSkipFixture(t *testing.T) skipFixture {
@@ -50,7 +53,7 @@ func newSkipFixture(t *testing.T) skipFixture {
 	s.leak = commitFile(t, f.repo, "old.txt", "has "+plantedTerm+" here\n", "add old file")
 	git(t, f.repo, "rm", "-q", "old.txt")
 	git(t, f.repo, "commit", "-q", "-m", "remove old file")
-	s.removal = revParse(t, f.repo, "HEAD")
+	s.removal = headSHA(t, f.repo)
 	return s
 }
 
@@ -117,7 +120,7 @@ func TestAListedCommitsAuthorAndCommitterAreStillScanned(t *testing.T) {
 			writeFile(t, filepath.Join(f.repo, "other.txt"), "nothing to see\n")
 			git(t, f.repo, "add", "other.txt")
 			git(t, f.repo, append([]string{}, commit...)...)
-			listed := revParse(t, f.repo, "HEAD")
+			listed := headSHA(t, f.repo)
 			s := skipFixture{fixture: f, leak: listed}
 			out, code := scanHistoryWithSkip(t, s, skipList(listed+" # listed"))
 			assertLeaksNothing(t, out, code, "history text line")
@@ -131,7 +134,7 @@ func TestAListedCommitsMessageAndIdentityAreStillScanned(t *testing.T) {
 	writeFile(t, filepath.Join(f.repo, "old.txt"), "has "+plantedTerm+" here\n")
 	git(t, f.repo, "add", "old.txt")
 	git(t, f.repo, "commit", "-q", "-m", "subject names "+plantedTerm)
-	leak := revParse(t, f.repo, "HEAD")
+	leak := headSHA(t, f.repo)
 	s := skipFixture{fixture: f, leak: leak}
 	out, code := scanHistoryWithSkip(t, s, skipList(leak+" # old leak"))
 	assertLeaksNothing(t, out, code, "history text line")
@@ -160,7 +163,7 @@ func TestAMergeCommitListedIsSkippedForEveryParent(t *testing.T) {
 	writeFile(t, filepath.Join(f.repo, "notes.txt"), "first line\nhas "+plantedTerm+" in the merge\n")
 	git(t, f.repo, "add", "notes.txt")
 	git(t, f.repo, "commit", "-q", "--amend", "--no-edit")
-	merge := revParse(t, f.repo, "HEAD")
+	merge := headSHA(t, f.repo)
 	s := skipFixture{fixture: f, leak: merge}
 	if out, code := scan(t, f.repo, f.denylist, "--history"); code != 1 {
 		t.Fatalf("the merge shows the term: exit code = %d, want 1\n%s", code, out)
