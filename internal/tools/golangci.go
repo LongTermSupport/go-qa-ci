@@ -54,11 +54,6 @@ func (e Executor) modulePathsIn(among []string, module string) (paths []string, 
 	return paths, len(paths) > 0
 }
 
-// owner is the module whose directory is the deepest one containing entry.
-func (e Executor) owner(entry string) string {
-	return ownerAmong(e.modules(), entry)
-}
-
 // ownerAmong is the deepest of the given modules whose directory contains entry.
 func ownerAmong(among []string, entry string) string {
 	best := ""
