@@ -142,11 +142,29 @@ func TestRangeHelperPushToTheDefaultBranchWhoseOldTipIsGoneIsRefused(t *testing.
 		"no payload": "",
 	} {
 		t.Run(name, func(t *testing.T) {
-			out, code := runRangeHelper(t, r.repo, "EVENT_NAME=push", "REF_TYPE=branch", "BEFORE="+before, "SHA="+r.added, "DEFAULT_BRANCH=main")
+			out, code := runRangeHelper(t, r.repo, "EVENT_NAME=push", "REF_TYPE=branch", "REF_NAME=main", "BEFORE="+before, "SHA="+r.added, "DEFAULT_BRANCH=main")
 			if code != 2 {
 				t.Fatalf("exit code = %d, want 2 (an empty fallback range reads nothing)\n%s", code, out)
 			}
 		})
+	}
+	// Without a ref name the push cannot be told from one to the default branch: refused too.
+	if out, code := runRangeHelper(t, r.repo, "EVENT_NAME=push", "REF_TYPE=branch", "BEFORE="+strings.Repeat("0", 40), "SHA="+r.added, "DEFAULT_BRANCH=main"); code != 2 {
+		t.Fatalf("no ref name: exit code = %d, want 2\n%s", code, out)
+	}
+}
+
+// A new branch whose tip is already on the default branch adds nothing: the range is well defined
+// and empty, so it passes (otherwise every fresh branch push would go red), and says so.
+func TestRangeHelperNewBranchAtTheDefaultTipPassesAndSaysSo(t *testing.T) {
+	r := newRangeFixture(t)
+	git(t, r.repo, "update-ref", "refs/remotes/origin/main", r.added)
+	out, code := runRangeHelper(t, r.repo, "EVENT_NAME=push", "REF_TYPE=branch", "REF_NAME=ci/fresh", "BEFORE="+strings.Repeat("0", 40), "SHA="+r.added, "DEFAULT_BRANCH=main")
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0\n%s", code, out)
+	}
+	if !strings.Contains(out, "mode=range\nrange=origin/main.."+r.added+"\n") || !strings.Contains(out, "0 new commits; tip already on main") {
+		t.Errorf("output lacks the empty range or the note:\n%s", out)
 	}
 }
 

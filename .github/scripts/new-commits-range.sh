@@ -11,7 +11,7 @@
 # default branch.
 #
 # Environment: EVENT_NAME, PR_BASE_SHA, PR_HEAD_SHA, MG_BASE_SHA, MG_HEAD_SHA, BEFORE, SHA, REF_TYPE,
-# DEFAULT_BRANCH.
+# REF_NAME, DEFAULT_BRANCH.
 set -euo pipefail
 
 event="${EVENT_NAME:?EVENT_NAME is required}"
@@ -62,8 +62,14 @@ case "${event}" in
             # lacks. If the pushed commit is already in the default branch (a push to the default
             # branch itself, after the push), that range is empty and would read nothing.
             if git merge-base --is-ancestor "${sha}" "refs/remotes/origin/${DEFAULT_BRANCH}"; then
-                echo "new-commits-range: the pushed commit is already in origin/${DEFAULT_BRANCH} and the old tip is unknown, so what this push added cannot be told; a person must look" >&2
-                exit 2
+                if [[ -n "${REF_NAME:-}" && "${REF_NAME}" != "${DEFAULT_BRANCH}" ]]; then
+                    # A new non-default branch at a commit the default branch already holds adds
+                    # nothing: the range is well defined and empty, so it passes and says so.
+                    echo "new-commits-range: 0 new commits; tip already on ${DEFAULT_BRANCH}" >&2
+                else
+                    echo "new-commits-range: the pushed commit is already in origin/${DEFAULT_BRANCH} and the old tip is unknown, so what this push added cannot be told; a person must look" >&2
+                    exit 2
+                fi
             fi
             echo "mode=range"
             echo "range=origin/${DEFAULT_BRANCH}..${sha}"
