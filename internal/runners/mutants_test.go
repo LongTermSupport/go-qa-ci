@@ -43,9 +43,21 @@ func TestMutantsConfigWritesTheThresholdInGremlinsOwnComparison(t *testing.T) {
 		70:  "unleash:\n  timeout-coefficient: 10\n  threshold:\n    efficacy: 69.9999\n",
 		100: "unleash:\n  timeout-coefficient: 10\n  threshold:\n    efficacy: 99.9999\n",
 	} {
-		if got := runners.MutantsConfig(threshold); got != want {
+		if got := runners.MutantsConfig(threshold, 0); got != want {
 			t.Errorf("%d: got %q, want %q", threshold, got, want)
 		}
+	}
+}
+
+// gremlins runs one mutant per CPU unless unleash.workers says otherwise; 0 writes nothing, so
+// its default stays, and a positive value bounds the run.
+func TestMutantsConfigBoundsTheWorkersWhenAsked(t *testing.T) {
+	want := "unleash:\n  timeout-coefficient: 10\n  workers: 2\n  threshold:\n    efficacy: 99.9999\n"
+	if got := runners.MutantsConfig(100, 2); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := runners.MutantsConfig(100, 0); strings.Contains(got, "workers") {
+		t.Errorf("0 must leave gremlins' own default: %q", got)
 	}
 }
 

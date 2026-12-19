@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/gotest"
@@ -45,6 +46,10 @@ type TestPlan struct {
 	// Timeout, when not empty, is go test's -timeout for every batch (a Go duration such as 30m);
 	// empty leaves go's own default of 10 minutes.
 	Timeout string
+	// PackageParallelism, when positive, is go test's -p for every batch; 0 leaves go's default.
+	PackageParallelism int
+	// TestParallelism, when positive, is go test's -parallel for every batch; 0 leaves go's default.
+	TestParallelism int
 	// Report, when set, receives the slowest packages and tests once every batch has run.
 	Report io.Writer
 	// ProfileOut, when set, is where a measured run keeps its merged coverage profile, for a later
@@ -91,6 +96,12 @@ func (p TestPlan) args(b Batch, extra ...string) []string {
 	}
 	if p.Timeout != "" {
 		args = append(args, "-timeout", p.Timeout)
+	}
+	if p.PackageParallelism > 0 {
+		args = append(args, "-p", strconv.Itoa(p.PackageParallelism))
+	}
+	if p.TestParallelism > 0 {
+		args = append(args, "-parallel", strconv.Itoa(p.TestParallelism))
 	}
 	return slices.Concat(args, extra, orAll(b.Packages))
 }

@@ -240,6 +240,14 @@ type Test struct {
 	// Empty leaves go's default of 10 minutes, which a legitimately heavy suite can outrun on a
 	// small runner.
 	Timeout string `toml:"timeout"`
+	// PackageParallelism is go test's -p, how many packages run at once, for the test and coverage
+	// steps (and each shard). 0 leaves go's default, GOMAXPROCS. A loaded or small machine sets it
+	// lower so packages that pass alone do not time out together. It is on the command line, so it
+	// wins over a -p in GOFLAGS.
+	PackageParallelism int `toml:"package_parallelism"`
+	// TestParallelism is go test's -parallel, how many tests of one package run at once. 0 leaves
+	// go's default, GOMAXPROCS.
+	TestParallelism int `toml:"test_parallelism"`
 }
 
 // Mutants configures mutation testing.
@@ -250,6 +258,8 @@ type Mutants struct {
 	Base string `toml:"base"`
 	// ThresholdEfficacy is the least percentage of mutants the tests must kill.
 	ThresholdEfficacy int `toml:"threshold_efficacy"`
+	// Workers bounds how many mutants gremlins tests at once; 0 keeps its default, one per CPU.
+	Workers int `toml:"workers"`
 }
 
 // MutantsMode selects which code is mutated.

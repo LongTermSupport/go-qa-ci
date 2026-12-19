@@ -2,6 +2,94 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Changed
+
+- **A tool download that fails for a transient reason is retried.** The pinned tools' release
+  archives are fetched up to 4 times (waiting 2, 4 then 6 seconds) after a network error, a 5xx, a
+  408 or 429, a rate-limited 403 (one carrying `Retry-After` or `X-RateLimit-Remaining: 0`; the
+  wait follows `Retry-After`, capped at 30 seconds) or a body cut short. Each attempt is bounded to
+  5 minutes, replacing the one 15-minute bound over the whole fetch, and starts from an empty
+  buffer, so a half archive never reaches the pinned sha256 check. A 404, a checksum mismatch, a
+  certificate or redirect failure and a cancelled run still fail at once. A flaky download no
+  longer fails the install step of a consumer's run.
+
+### Added
+
+- **`mutants.workers` bounds how many mutants gremlins tests at once.** An integer, 0 (the default)
+  or more, written as `unleash.workers` in the generated gremlins file; 0 writes nothing and keeps
+  gremlins' own default of one worker per CPU. A negative value is a configuration error. On a
+  small or loaded machine a lower value keeps mutants from timing out, which gremlins counts as not
+  killed. There is no upper bound. The docs also say not to use gremlins' own `test-cpu` setting:
+  in a real v0.6.0 run it made every mutant read as killed (issue 86).
+- **`test.package_parallelism` and `test.test_parallelism` set go test's `-p` and `-parallel`.**
+  Integers, 0 (the default) or more; 0 leaves Go's own default (GOMAXPROCS). A positive value is
+  passed on the command line of every `go test` of the test and coverage steps and of each shard,
+  so it wins over a `-p` in `GOFLAGS`; a negative value is a configuration error. Changing
+  `package_parallelism` keeps cached test results; changing `test_parallelism` reruns once, because
+  Go keys its cache on `-parallel`. For a loaded machine or a runner with few CPUs.
+
+## v0.10.0 (2026-12-19)
+
+### Added
+
+- **The bash-limits gate is a new public package, `github.com/LongTermSupport/go-qa-ci/bashlimits`**
+  (issue 80). It runs git through `os/exec` and imports the standard library and the bash parser
+  `mvdan.cc/sh/v3` only (Go 1.26 or later). The exported surface is exactly `Run`, `Options`,
+  `Policy` (with `Validate`, `ExemptionFor`, `IsDaemonOwned`, `IsTestCode`, so a repository can test
+  its own table), `Mode` and its four values, `Result`, `Finding` and the `Kind*` constants,
+  `Exemption`, `Git`, `OSGit`, `RefusedError`, `SeedRefusedError` (a seed that finds an allowlist),
+  `MeasurerVersion`, the three limit constants and `MaskedRuleID`. The measurer lives in
+  `internal/bashlimitscore`, and tests pin the exported names and members.
+- **`.../bashlimits/cli` is the `qa-bash-limits` command's shell**: `App` (`Git`, `Out`, `Err`,
+  `Policy`, `Program`, `DefaultAllowlist`, `Run`), the flags `--base --root --allowlist --update
+  --remeasure --seed`, and the exit codes `ExitOK` 0, `ExitFailure` 1, `ExitCannotRun` 2 and
+  `ExitUsage` 64, with `DefaultAllowlist` and `DefaultProgram`.
+- **Import them from the nested QA module**, not a main module: the import adds go-qa-ci's
+  requirements to the importing module's `go.mod`.
+
+### Changed (what a consumer's own copy of this command will see when it switches)
+
+- **A base with no allowlist fails closed**: only an empty list passes against it, and any other
+  list is exit 2 ("has no allowlist at <ref>"), as the copies do. go-qa's own gate keeps the rule
+  introduced in v0.7.0 (it judges against what `--seed` would write) by setting the new
+  `bashlimits.Options.SeedBaseline`, so go-qa's behaviour is unchanged.
+- **`--root` must be the git top level**; a subdirectory is exit 2. The copies did not check.
+- Writing an allowlist creates its directory (mode 0750 before the umask); the copies failed on a
+  missing directory.
+- The header of a written allowlist and the texts that tell the reader what to run name the
+  command's `Program`, not `go-qa bash-limits`; the message for a missing base names `--base`.
+
+## v0.9.0 (2026-12-19)
+
+### Changed
+
+- **The reusable public-safety workflow's denylist scan blocks on the commits a change adds, not on
+  every ref.** A pull request is judged by its commits not in the base, a merge group by its
+  base..head, a push by the pushed range (`scripts/public-safety-scan.sh --range BASE..HEAD`, with
+  `.github/scripts/new-commits-range.sh` placing each event). An old leak in another ref no longer
+  blocks unrelated work. What it cannot place (a shallow checkout, a push to the default branch
+  whose old tip is unknown) fails the scan instead of reading nothing. The full audit of every ref
+  and tag message (`--history`) runs on a scheduled or manual run and gates nothing: add
+  `on: schedule` to the calling workflow to get it, or an old leak elsewhere is never reported.
+  The secret scan is unchanged. This is the new default for every consumer.
+
+### Added
+
+- **`history-skip-commits` and `history-skip-commits-file` inputs on the reusable public-safety
+  workflow** (off by default). `history-skip-commits` is a list of full 40-hex commit shas, one
+  `<sha> # why` per line, whose patch the denylist scan does not read (their messages and
+  identities, and every other commit, are still scanned). Feed it from an Actions variable an admin
+  sets, never from a file in the change under test; `history-skip-commits-file` may name a record
+  of it in the checkout, which must equal the list exactly. A short, duplicate or malformed line,
+  or a sha not in history, fails the scan. The list applies to `--history` and `--range`.
+
+### Fixed
+
+- The Go toolchain line moves to go1.26.12 (GO-2026-7049, GO-2026-7052, `net/http`); the `go`
+  directive is unchanged, so a consumer's Go floor does not move.
+
 ## v0.8.0 (2026-12-09)
 
 ### Changed
