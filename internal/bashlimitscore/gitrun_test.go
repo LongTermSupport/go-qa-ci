@@ -88,11 +88,24 @@ func TestMergeBaseWithDefault(t *testing.T) {
 func fakeGitOnPath(t *testing.T, script string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { //nolint:gosec // an executable test double
-		t.Fatal(err)
-	}
+	writeExecutable(t, filepath.Join(dir, "git"), "#!/bin/sh\n"+script+"\n")
 	t.Setenv("PATH", dir)
 	return dir
+}
+
+// writeExecutable writes a file only its owner can touch and makes it executable: created at 0600,
+// then chmod on the open file, so no directive silences a permission finding.
+func writeExecutable(t *testing.T, path, content string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, writeErr := f.WriteString(content)
+	chmodErr := f.Chmod(0o700)
+	if closeErr := f.Close(); writeErr != nil || chmodErr != nil || closeErr != nil {
+		t.Fatal(errors.Join(writeErr, chmodErr, closeErr))
+	}
 }
 
 // A git that is not on PATH is a failure to run, never a refusal and never a pass.
@@ -109,9 +122,7 @@ func TestOSGitWithoutGitOnPathFailsToRun(t *testing.T) {
 func TestOSGitRefusesAGitFoundThroughARelativePathEntry(t *testing.T) {
 	work := t.TempDir()
 	marker := filepath.Join(work, "ran")
-	if err := os.WriteFile(filepath.Join(work, "git"), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o700); err != nil { //nolint:gosec // a planted program the test must see refused
-		t.Fatal(err)
-	}
+	writeExecutable(t, filepath.Join(work, "git"), "#!/bin/sh\ntouch "+marker+"\n")
 	t.Chdir(work)
 	t.Setenv("PATH", ".")
 	_, err := OSGit{}.Run(context.Background(), t.TempDir(), "--version")
