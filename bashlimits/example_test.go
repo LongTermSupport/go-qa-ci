@@ -37,7 +37,11 @@ func ExampleRun() {
 		fmt.Println(err)
 		return
 	}
-	defer os.RemoveAll(root)
+	defer func() {
+		if err := os.RemoveAll(root); err != nil {
+			fmt.Println(err)
+		}
+	}()
 	if err := os.WriteFile(filepath.Join(root, "hello.bash"), []byte("#!/usr/bin/env bash\nset -euo pipefail\necho hi\n"), 0o600); err != nil {
 		fmt.Println(err)
 		return

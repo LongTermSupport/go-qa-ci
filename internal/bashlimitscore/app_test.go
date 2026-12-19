@@ -313,6 +313,7 @@ func TestBaseWithoutAnAllowlistAcceptsTheSeedAndNothingElse(t *testing.T) {
 	gitIn(t, root, "commit", "-q", "-m", "no allowlist yet")
 
 	seeded := func(t *testing.T) result {
+		t.Helper()
 		return runMode(t, root, ModeCheck, func(o *Options) { o.SeedBaseline = true })
 	}
 

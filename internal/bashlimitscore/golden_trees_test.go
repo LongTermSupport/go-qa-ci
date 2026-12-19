@@ -117,6 +117,28 @@ func readExemptionTable(path, name string) ([]bashlimitscore.Exemption, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parsing %s: %w", path, err)
 	}
+	consts, table := findDecls(file, name)
+	if table == nil {
+		return nil, fmt.Errorf("%s holds no composite literal named %s", path, name)
+	}
+	at := func(n ast.Node) string { return fset.Position(n.Pos()).String() }
+	var out []bashlimitscore.Exemption
+	for _, elt := range table.Elts {
+		entry, isLit := elt.(*ast.CompositeLit)
+		if !isLit {
+			return nil, fmt.Errorf("%s: an entry of %s is not a composite literal (a pointer entry?)", at(elt), name)
+		}
+		e, err := readEntry(entry, consts, at)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// findDecls returns the file's constants by name and the composite literal assigned to name.
+func findDecls(file *ast.File, name string) (map[string]ast.Expr, *ast.CompositeLit) {
 	consts := map[string]ast.Expr{}
 	var table *ast.CompositeLit
 	for _, decl := range file.Decls {
@@ -136,45 +158,38 @@ func readExemptionTable(path, name string) ([]bashlimitscore.Exemption, error) {
 				if gen.Tok == token.CONST {
 					consts[ident.Name] = value.Values[i]
 				}
-				if ident.Name == name {
-					table, _ = value.Values[i].(*ast.CompositeLit)
+				if lit, isLit := value.Values[i].(*ast.CompositeLit); isLit && ident.Name == name {
+					table = lit
 				}
 			}
 		}
 	}
-	if table == nil {
-		return nil, fmt.Errorf("%s holds no composite literal named %s", path, name)
-	}
-	at := func(n ast.Node) string { return fset.Position(n.Pos()).String() }
-	var out []bashlimitscore.Exemption
-	for _, elt := range table.Elts {
-		entry, isLit := elt.(*ast.CompositeLit)
-		if !isLit {
-			return nil, fmt.Errorf("%s: an entry of %s is not a composite literal (a pointer entry?)", at(elt), name)
-		}
-		var e bashlimitscore.Exemption
-		for i, field := range entry.Elts {
-			key, value := "", field
-			if kv, keyed := field.(*ast.KeyValueExpr); keyed {
-				ident, isIdent := kv.Key.(*ast.Ident)
-				if !isIdent {
-					return nil, fmt.Errorf("%s: a field key that is not a name", at(kv))
-				}
-				key, value = ident.Name, kv.Value
-			} else {
-				positional := []string{"Pattern", "Reason", "Tests", "Unjudged"}
-				if i >= len(positional) {
-					return nil, fmt.Errorf("%s: a fifth positional field", at(field))
-				}
-				key = positional[i]
+	return consts, table
+}
+
+// readEntry reads one positional or keyed Exemption literal.
+func readEntry(entry *ast.CompositeLit, consts map[string]ast.Expr, at func(ast.Node) string) (bashlimitscore.Exemption, error) {
+	var e bashlimitscore.Exemption
+	positional := []string{"Pattern", "Reason", "Tests", "Unjudged"}
+	for i, field := range entry.Elts {
+		key, value := "", field
+		if kv, keyed := field.(*ast.KeyValueExpr); keyed {
+			ident, isIdent := kv.Key.(*ast.Ident)
+			if !isIdent {
+				return e, fmt.Errorf("%s: a field key that is not a name", at(kv))
 			}
-			if err := setField(&e, key, value, consts, at); err != nil {
-				return nil, err
+			key, value = ident.Name, kv.Value
+		} else {
+			if i >= len(positional) {
+				return e, fmt.Errorf("%s: a fifth positional field", at(field))
 			}
+			key = positional[i]
 		}
-		out = append(out, e)
+		if err := setField(&e, key, value, consts, at); err != nil {
+			return e, err
+		}
 	}
-	return out, nil
+	return e, nil
 }
 
 func setField(e *bashlimitscore.Exemption, key string, value ast.Expr, consts map[string]ast.Expr, at func(ast.Node) string) error {

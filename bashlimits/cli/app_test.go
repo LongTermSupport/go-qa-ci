@@ -33,7 +33,7 @@ func repo(t *testing.T, files map[string]string) string {
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -105,7 +105,7 @@ func TestBadCommandLinesAreUsageErrors(t *testing.T) {
 func commitAll(t *testing.T, dir string) {
 	t.Helper()
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "more"}} {
-		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -210,7 +210,7 @@ func TestMessagesNameTheAppsCommand(t *testing.T) {
 		if code := a.Run(context.Background(), dir, []string{"--seed"}); code != cli.ExitOK {
 			t.Fatalf("seed: %d %q", code, errOut.String())
 		}
-		header, err := os.ReadFile(filepath.Join(dir, cli.DefaultAllowlist))
+		header, err := readAllowlist(dir)
 		if err != nil || !strings.Contains(string(header), "("+name+").") || strings.Contains(string(header), "go-qa") {
 			t.Errorf("program %q: header %q, %v", program, header, err)
 		}
@@ -223,7 +223,7 @@ func TestUpdateLowersARecordAndSaysSoOnStderr(t *testing.T) {
 	if got.code != cli.ExitOK || !strings.Contains(got.err, "bash-limits: update rewrote the allowlist: 1 -> 1 entries") || !strings.HasPrefix(got.out, "BASH-LIMITS-OK ") {
 		t.Errorf("got %+v", got)
 	}
-	text, err := os.ReadFile(filepath.Join(dir, cli.DefaultAllowlist))
+	text, err := readAllowlist(dir)
 	if err != nil || strings.Contains(string(text), "\t500\t") {
 		t.Errorf("the record was not lowered: %q, %v", text, err)
 	}
@@ -291,4 +291,14 @@ func TestTheExitCodesKeepTheirValues(t *testing.T) {
 	if cli.ExitOK != 0 || cli.ExitFailure != 1 || cli.ExitCannotRun != 2 || cli.ExitUsage != 64 {
 		t.Error("consumers' stages key on these exit codes")
 	}
+}
+
+// readAllowlist reads the repository's allowlist through a root, so the path cannot leave dir.
+func readAllowlist(dir string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	data, readErr := root.ReadFile(cli.DefaultAllowlist)
+	return data, errors.Join(readErr, root.Close())
 }

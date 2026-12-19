@@ -20,13 +20,22 @@ func TestPackageImportsNothingFromTheRestOfTheModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dir, err := os.OpenRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := dir.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	fset := token.NewFileSet()
 	checked := 0
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(name)
+		src, err := dir.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}

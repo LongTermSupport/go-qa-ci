@@ -97,13 +97,17 @@ func fakeGitOnPath(t *testing.T, script string) string {
 // then chmod on the open file, so no directive silences a permission finding.
 func writeExecutable(t *testing.T, path, content string) {
 	t.Helper()
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		t.Fatal(err)
 	}
+	f, err := root.OpenFile(filepath.Base(path), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatal(errors.Join(err, root.Close()))
+	}
 	_, writeErr := f.WriteString(content)
 	chmodErr := f.Chmod(0o700)
-	if closeErr := f.Close(); writeErr != nil || chmodErr != nil || closeErr != nil {
+	if closeErr := errors.Join(f.Close(), root.Close()); writeErr != nil || chmodErr != nil || closeErr != nil {
 		t.Fatal(errors.Join(writeErr, chmodErr, closeErr))
 	}
 }
