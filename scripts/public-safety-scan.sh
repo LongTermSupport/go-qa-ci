@@ -71,6 +71,83 @@ text="${work}/text"
 locations="${work}/locations"
 paths="${work}/paths"
 
+# The history skip (owner-approved): GQACI_HISTORY_SKIP_COMMITS is a list of full commit shas whose
+# PATCH --history does not read, one per line as "<40-hex sha> # why", blank and comment lines
+# ignored. Everything else of those commits (message, identities) and every other commit is
+# scanned as before, and no path, term or ref is ever exempted. The list is the authority; the
+# optional GQACI_HISTORY_SKIP_COMMITS_FILE names a record of it kept in the checkout and, when that
+# file exists, must say exactly the same, so a change cannot widen the exemption by editing the
+# file alone. Both are refused outside --history and unset by default.
+skip_text="${GQACI_HISTORY_SKIP_COMMITS:-}"
+skip_record="${GQACI_HISTORY_SKIP_COMMITS_FILE:-}"
+skip_shas=()
+skip_norm=()
+parsed_shas=()
+parsed_norm=()
+
+# parse_skip_entries LABEL TEXT: fills parsed_shas and parsed_norm, or exits 2 naming the line.
+parse_skip_entries() {
+    local label="$1" body="$2" raw line sha known n=0
+    parsed_shas=()
+    parsed_norm=()
+    while IFS= read -r raw || [[ -n "${raw}" ]]; do
+        n=$((n + 1))
+        line="${raw//$'\r'/}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="${line%"${line##*[![:space:]]}"}"
+        [[ -z "${line}" || "${line}" == \#* ]] && continue
+        if [[ ! "${line}" =~ ^([0-9a-f]{40})[[:space:]]+#[[:space:]]*([^[:space:]].*)$ ]]; then
+            echo "public-safety-scan: ${label} line ${n} is not a full 40-hex commit sha, then a # comment saying why" >&2
+            exit 2
+        fi
+        sha="${BASH_REMATCH[1]}"
+        if (( ${#parsed_shas[@]} > 0 )); then
+            for known in "${parsed_shas[@]}"; do
+                if [[ "${known}" == "${sha}" ]]; then
+                    echo "public-safety-scan: ${label} line ${n} lists commit ${sha} a second time" >&2
+                    exit 2
+                fi
+            done
+        fi
+        parsed_shas+=("${sha}")
+        parsed_norm+=("${sha} # ${BASH_REMATCH[2]}")
+    done <<< "${body}"
+}
+
+if [[ -n "${skip_text}${skip_record}" ]]; then
+    if [[ "${mode}" != "--history" ]]; then
+        echo "public-safety-scan: a history skip list applies only to --history, not ${mode}" >&2
+        exit 2
+    fi
+    parse_skip_entries "GQACI_HISTORY_SKIP_COMMITS" "${skip_text}"
+    skip_shas=("${parsed_shas[@]}")
+    skip_norm=("${parsed_norm[@]}")
+    if [[ -n "${skip_record}" ]]; then
+        if (( ${#skip_shas[@]} == 0 )); then
+            echo "public-safety-scan: a skip record file alone exempts nothing; set GQACI_HISTORY_SKIP_COMMITS to the list it records" >&2
+            exit 2
+        fi
+        record_path="${skip_record}"
+        [[ "${record_path}" == /* ]] || record_path="${repo_dir}/${record_path}"
+        if [[ -e "${record_path}" ]]; then
+            case "$(realpath -- "${record_path}")" in
+                "$(realpath -- "${repo_dir}")/"*) ;;
+                *)
+                    echo "public-safety-scan: the skip record file must be inside the repository" >&2
+                    exit 2
+                    ;;
+            esac
+            parse_skip_entries "the skip record file" "$(cat -- "${record_path}")"
+            want="$(printf '%s\n' "${skip_norm[@]}" | LC_ALL=C sort)"
+            have="$(printf '%s\n' "${parsed_norm[@]}" | LC_ALL=C sort)"
+            if [[ "${want}" != "${have}" ]]; then
+                echo "public-safety-scan: the skip record file does not say what GQACI_HISTORY_SKIP_COMMITS says; the list is the authority, so change it first" >&2
+                exit 2
+            fi
+        fi
+    fi
+fi
+
 case "${mode}" in
     --tree)
         # text holds blob contents only; locations and paths are kept in parallel files so the
@@ -118,8 +195,39 @@ case "${mode}" in
         cp "${2:?--message needs a file}" "${text}"
         ;;
     --history)
-        git -C "${repo_dir}" log --all -m --no-color -p --text \
-            --format='commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' > "${text}"
+        if (( ${#skip_shas[@]} == 0 )); then
+            git -C "${repo_dir}" log --all -m --no-color -p --text \
+                --format='commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' > "${text}"
+        else
+            # Every listed sha must be a commit of this history, else the list is stale or wrong.
+            git -C "${repo_dir}" rev-list --all > "${work}/all-commits"
+            for sha in "${skip_shas[@]}"; do
+                if ! grep -qxF -- "${sha}" "${work}/all-commits"; then
+                    echo "public-safety-scan: skip list names commit ${sha}, which is not in this repository's history" >&2
+                    exit 2
+                fi
+            done
+            # Header and end-of-message markers carry a fresh random token, so no commit message can
+            # forge one; the patch lines after an end marker are dropped only for a listed commit.
+            token="$(cat /proc/sys/kernel/random/uuid)"
+            : > "${work}/skip-seen"
+            git -C "${repo_dir}" log --all -m --no-color -p --text \
+                --format="${token}H %H%ncommit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B%n${token}E" \
+                | GQ_TOKEN="${token}" GQ_LIST="${skip_shas[*]}" GQ_SEEN="${work}/skip-seen" awk '
+                    BEGIN {
+                        n = split(ENVIRON["GQ_LIST"], listed, " ")
+                        for (i = 1; i <= n; i++) skip[listed[i]] = 1
+                        head = ENVIRON["GQ_TOKEN"] "H "
+                        tail = ENVIRON["GQ_TOKEN"] "E"
+                    }
+                    index($0, head) == 1 { current = substr($0, length(head) + 1); dropping = 0; next }
+                    $0 == tail { if (current in skip) { dropping = 1; print current >> ENVIRON["GQ_SEEN"] }; next }
+                    !dropping { print }
+                ' > "${text}"
+            skipped="$(sort -u "${work}/skip-seen" | wc -l)"
+            echo "public-safety-scan: skipped the patch of ${skipped} listed commits (message and identities still scanned):"
+            sort -u "${work}/skip-seen" | awk '{ print "  " $0 }'
+        fi
         git -C "${repo_dir}" for-each-ref \
             --format='ref %(refname)%0atagger %(taggername) %(taggeremail)%0a%(contents)' >> "${text}"
         ;;

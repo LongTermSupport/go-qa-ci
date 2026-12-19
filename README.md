@@ -379,6 +379,17 @@ This repository must stay safe to publish. Two scans guard it:
   supplied from outside the repository (`GQACI_DENYLIST=/path` or `git config gqaci.denylist /path`).
   The format is in [docs/denylist.example](docs/denylist.example). Findings print a line number,
   never the term.
+  - **History skip (off by default, owner-approved).** `GQACI_HISTORY_SKIP_COMMITS` (in the reusable
+    workflow: the `history-skip-commits` input) lists full 40-hex shas, one `<sha> # why` per line,
+    whose patch `--history` does not read. Their messages and identities, and every other commit,
+    are still scanned; no path, term or ref is ever exempted; the scan prints each skipped sha. A
+    short or malformed line, a duplicate or a sha not in history fails the scan, and the list is
+    refused for any mode but `--history`. Feed the input from an Actions variable an admin sets,
+    never from a file in the change under test. `history-skip-commits-file` may name a readable
+    record of the list in the checkout; when that file exists it must match the list exactly, so
+    editing the file alone cannot widen the exemption. Limit: a change can still edit the caller
+    workflow to feed another value, no weaker than dropping the scan, so protect the workflow
+    files with branch protection and code owners.
 - `scripts/secret-scan.sh` runs gitleaks over the history, staged changes or tree, with no
   suppression route. Scan your own unpushed range before the first push:
   [docs/secret-scan-range.md](docs/secret-scan-range.md).

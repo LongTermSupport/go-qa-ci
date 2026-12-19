@@ -27,6 +27,21 @@ on:
         description: Fail a pull request or push that adds a commit without a signature GitHub verified, a merge commit included. The default is true; false is the explicit opt-out.
         type: boolean
         default: true
+      history-skip-commits:
+        description: >-
+          Owner-approved list of old commits whose PATCH the denylist history scan does not read, one
+          "<full 40-hex sha> # why" per line. Feed it from an Actions variable an admin sets (vars.X),
+          never from a file in the change under test. Messages and identities of those commits, and
+          every other commit, are still scanned. Empty (the default) skips nothing.
+        type: string
+        default: ""
+      history-skip-commits-file:
+        description: >-
+          Optional path in the checkout of a readable record of history-skip-commits. When that file
+          exists it must say exactly what history-skip-commits says, so a change cannot widen the
+          exemption by editing the file alone. A file with no list is refused.
+        type: string
+        default: ""
       expect-failure:
         description: Pass the denylist job only when it fails (proves the gate on a planted defect).
         type: boolean
@@ -153,6 +168,8 @@ jobs:
           DENYLIST: ${{ secrets.PRIVATE_TERMS }}
           DENYLIST_SECRET_NAME: PRIVATE_TERMS
           FORK_PR: "false"
+          SKIP_COMMITS: ${{ inputs.history-skip-commits }}
+          SKIP_COMMITS_FILE: ${{ inputs.history-skip-commits-file }}
           EVENT_NAME: ${{ github.event_name }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -162,7 +179,9 @@ jobs:
           .go-qa-ci/.github/scripts/write-denylist.sh
           export GQACI_DENYLIST="${RUNNER_TEMP}/public-safety-denylist"
           .go-qa-ci/scripts/public-safety-scan.sh --tree
-          .go-qa-ci/scripts/public-safety-scan.sh --history
+          # The skip list applies to the history scan only; the scanner refuses it for any other mode.
+          GQACI_HISTORY_SKIP_COMMITS="${SKIP_COMMITS}" GQACI_HISTORY_SKIP_COMMITS_FILE="${SKIP_COMMITS_FILE}" \
+            .go-qa-ci/scripts/public-safety-scan.sh --history
           # What a pull request says is published too: its title and body.
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
             printf '%s\n%s\n' "${PR_TITLE}" "${PR_BODY}" | .go-qa-ci/scripts/public-safety-scan.sh --stdin
