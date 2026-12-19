@@ -1,4 +1,4 @@
-package bashlimits
+package bashlimitscore
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -48,16 +49,45 @@ type Options struct {
 	Base string
 	// Policy is the repository's reviewed exemptions.
 	Policy Policy
+	// Program is the command that rewrites the allowlist, as the messages and the header of a
+	// written allowlist name it ("mytool" in "run mytool --remeasure"). Empty keeps go-qa's own,
+	// "go-qa bash-limits".
+	Program string
+	// SeedBaseline judges a base that has no allowlist against what a seed would write for the
+	// tree now, so the commit that introduces the allowlist can hold the seeded list (go-qa's
+	// own adoption route). Off, the gate is strict: only an empty list passes against such a
+	// base and any other is an error, because its entries cannot be told from ones a commit added.
+	SeedBaseline bool
 }
+
+// defaultProgram is the command name the package's texts carry, replaced by Options.Program.
+const defaultProgram = "go-qa bash-limits"
 
 // Result is what a run found and said.
 type Result struct {
 	// Verdict is the one-line summary of a passing check, or the note of a seed.
 	Verdict string
+	// Seeded says the run was a seed that wrote the first allowlist, and Verdict is its note.
+	Seeded bool
+	// SeedCount and SeedPath are, for a seed, the entries written and the allowlist's path
+	// relative to the root.
+	SeedCount int
+	SeedPath  string
 	// Notes are things a run did (a rewrite) that the reader should see.
 	Notes []string
 	// Findings are what the gate objects to; none means the run passed.
 	Findings []Finding
+}
+
+// SeedRefusedError is a seed that found an allowlist already there: a refusal to act, as against
+// a run that could not reach a verdict, so a command can exit with the findings code.
+type SeedRefusedError struct {
+	// Allowlist is the allowlist's path relative to the root.
+	Allowlist string
+}
+
+func (e *SeedRefusedError) Error() string {
+	return fmt.Sprintf("refusing to --seed: %s already exists (the ratchet is tightened with --update, never reseeded)", e.Allowlist)
 }
 
 // Run executes one mode. An error means no verdict could be reached (git failed, a file could
@@ -103,6 +133,28 @@ type session struct {
 	mode Mode
 }
 
+// named is text with the command name replaced by the one the run was given.
+func (s *session) named(text string) string {
+	if s.opts.Program == "" {
+		return text
+	}
+	// Only the command as the texts use it (followed by a flag, or closing the header's
+	// parenthesis), so a path or message that merely contains the words is left alone.
+	return strings.NewReplacer(
+		defaultProgram+" --", s.opts.Program+" --",
+		"("+defaultProgram+")", "("+s.opts.Program+")",
+	).Replace(text)
+}
+
+// namedFindings is findings with their messages naming the run's command.
+func (s *session) namedFindings(findings []Finding) []Finding {
+	out := slices.Clone(findings)
+	for i := range out {
+		out[i].Msg = s.named(out[i].Msg)
+	}
+	return out
+}
+
 func (s *session) notef(format string, args ...any) {
 	s.res.Notes = append(s.res.Notes, fmt.Sprintf(format, args...))
 }
@@ -133,7 +185,7 @@ func (s *session) check(ctx context.Context, root string) (Result, error) {
 		return Result{}, err
 	}
 	if len(refused) > 0 {
-		s.res.Findings = slices.Concat(unshipped, refused)
+		s.res.Findings = s.namedFindings(slices.Concat(unshipped, refused))
 		return s.res, nil
 	}
 	findings := slices.Concat(unshipped, Evaluate(list.Records, scan), MaskedFindings(scan))
@@ -141,7 +193,7 @@ func (s *session) check(ctx context.Context, root string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	s.res.Findings = slices.Concat(findings, more)
+	s.res.Findings = s.namedFindings(slices.Concat(findings, more))
 	if len(s.res.Findings) == 0 {
 		checked := len(scan.Measured)
 		s.res.Verdict = fmt.Sprintf("%d bash files: %d exempt, %d checked (%d allowlisted, %d within limits); %d judged by %s",
@@ -174,7 +226,7 @@ func (s *session) apply(list File, scan Scan) (File, []Finding, error) {
 		records, refused := Remeasure(list.Records, scan)
 		return s.write(list, File{Version: MeasurerVersion, Records: records}, refused, "remeasure")
 	case list.Version != MeasurerVersion:
-		return list, nil, fmt.Errorf("%s was written by measurer %d and this gate is measurer %d: records from another measurer cannot be compared (run go-qa bash-limits --remeasure in the commit that changes the measurer)", s.opts.Allowlist, list.Version, MeasurerVersion)
+		return list, nil, errors.New(s.named(fmt.Sprintf("%s was written by measurer %d and this gate is measurer %d: records from another measurer cannot be compared (run go-qa bash-limits --remeasure in the commit that changes the measurer)", s.opts.Allowlist, list.Version, MeasurerVersion)))
 	case s.mode == ModeUpdate:
 		records, refused := Tighten(list.Records, scan)
 		return s.write(list, File{Version: MeasurerVersion, Records: records}, refused, "update")
@@ -210,7 +262,7 @@ func (s *session) writeAllowlist(list Allowlist) (err error) {
 	if err != nil {
 		return fmt.Errorf("write %s: %w", rel, err)
 	}
-	_, werr := f.WriteString(list.Format())
+	_, werr := f.WriteString(s.named(list.Format()))
 	if err := errors.Join(werr, f.Chmod(allowlistMode), f.Close()); err != nil {
 		return errors.Join(fmt.Errorf("write %s: %w", rel, err), s.repo.Remove(tmp))
 	}
@@ -227,7 +279,7 @@ func (s *session) loadAllowlist() (File, error) {
 			return "", false, nil
 		}
 		return string(text), err == nil, err
-	}, fmt.Errorf("%s does not exist: create it once with go-qa bash-limits --seed", s.opts.Allowlist))
+	}, errors.New(s.named(fmt.Sprintf("%s does not exist: create it once with go-qa bash-limits --seed", s.opts.Allowlist))))
 }
 
 // parseAt reads an allowlist from where fetch finds it; missing is the error to return when
@@ -251,7 +303,7 @@ func (s *session) seedList(scan Scan) (Result, error) {
 	rel := s.opts.Allowlist
 	_, err := s.repo.Stat(rel)
 	if err == nil {
-		return Result{}, fmt.Errorf("refusing to --seed: %s already exists (the ratchet is tightened with --update, never reseeded)", rel)
+		return Result{}, &SeedRefusedError{Allowlist: rel}
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return Result{}, fmt.Errorf("stat %s: %w", rel, err)
@@ -260,6 +312,8 @@ func (s *session) seedList(scan Scan) (Result, error) {
 	if err := s.writeAllowlist(list); err != nil {
 		return Result{}, err
 	}
+	s.res.Seeded = true
+	s.res.SeedCount, s.res.SeedPath = len(list), rel
 	s.res.Verdict = fmt.Sprintf("seeded: %d allowlisted file(s) written to %s", len(list), rel)
 	return s.res, nil
 }
@@ -274,14 +328,18 @@ func (s *session) againstBase(ctx context.Context, root string, list File, scan 
 	if ref == "" {
 		var err error
 		if ref, err = repo.mergeBaseWithDefault(ctx); err != nil {
-			return nil, fmt.Errorf("no base to compare the allowlist with (set base in [bash_limits]): %w", err)
+			return nil, fmt.Errorf("no base to compare the allowlist with (give a base ref: --base, or base in go-qa's [bash_limits]): %w", err)
 		}
 	}
 	missing := fmt.Errorf("%s has no allowlist at %s: the base must be a commit that already has one, or no new entry could be told from an old one", ref, rel)
 	base, err := s.parseAt(func() (string, bool, error) {
 		return repo.fileAtRef(ctx, ref, rel)
 	}, missing)
-	if errors.Is(err, missing) {
+	if errors.Is(err, missing) && !s.opts.SeedBaseline && len(list.Records) == 0 {
+		// Strict: an empty list adds no entry, so it passes against a base with no allowlist.
+		base, err = File{Version: MeasurerVersion, Records: Allowlist{}}, nil
+	}
+	if errors.Is(err, missing) && s.opts.SeedBaseline {
 		// The commit that introduces the allowlist has no base to compare with, so what --seed
 		// would write for this tree is the baseline: the seeded list passes, and an entry it would
 		// not hold, or a record above what it would write, is judged as one added or raised. The

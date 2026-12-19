@@ -1,4 +1,4 @@
-package bashlimits
+package bashlimitscore
 
 import (
 	"maps"

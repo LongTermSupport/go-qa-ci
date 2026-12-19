@@ -2,6 +2,37 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Added
+
+- **The bash-limits gate is a new public package, `github.com/LongTermSupport/go-qa-ci/bashlimits`**
+  (issue 80). It runs git through `os/exec` and imports the standard library and the bash parser
+  `mvdan.cc/sh/v3` only (Go 1.26 or later). The exported surface is exactly `Run`, `Options`,
+  `Policy` (with `Validate`, `ExemptionFor`, `IsDaemonOwned`, `IsTestCode`, so a repository can test
+  its own table), `Mode` and its four values, `Result`, `Finding` and the `Kind*` constants,
+  `Exemption`, `Git`, `OSGit`, `RefusedError`, `SeedRefusedError` (a seed that finds an allowlist),
+  `MeasurerVersion`, the three limit constants and `MaskedRuleID`. The measurer lives in
+  `internal/bashlimitscore`, and tests pin the exported names and members.
+- **`.../bashlimits/cli` is the `qa-bash-limits` command's shell**: `App` (`Git`, `Out`, `Err`,
+  `Policy`, `Program`, `DefaultAllowlist`, `Run`), the flags `--base --root --allowlist --update
+  --remeasure --seed`, and the exit codes `ExitOK` 0, `ExitFailure` 1, `ExitCannotRun` 2 and
+  `ExitUsage` 64, with `DefaultAllowlist` and `DefaultProgram`.
+- **Import them from the nested QA module**, not a main module: the import adds go-qa-ci's
+  requirements to the importing module's `go.mod`.
+
+### Changed (what a consumer's own copy of this command will see when it switches)
+
+- **A base with no allowlist fails closed**: only an empty list passes against it, and any other
+  list is exit 2 ("has no allowlist at <ref>"), as the copies do. go-qa's own gate keeps the rule
+  introduced in v0.7.0 (it judges against what `--seed` would write) by setting the new
+  `bashlimits.Options.SeedBaseline`, so go-qa's behaviour is unchanged.
+- **`--root` must be the git top level**; a subdirectory is exit 2. The copies did not check.
+- Writing an allowlist creates its directory (mode 0750 before the umask); the copies failed on a
+  missing directory.
+- The header of a written allowlist and the texts that tell the reader what to run name the
+  command's `Program`, not `go-qa bash-limits`; the message for a missing base names `--base`.
+
 ## v0.9.0 (2026-12-19)
 
 ### Changed

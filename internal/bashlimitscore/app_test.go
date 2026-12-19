@@ -1,4 +1,4 @@
-package bashlimits
+package bashlimitscore
 
 import (
 	"context"
@@ -312,17 +312,35 @@ func TestBaseWithoutAnAllowlistAcceptsTheSeedAndNothingElse(t *testing.T) {
 	gitIn(t, root, "add", "-A")
 	gitIn(t, root, "commit", "-q", "-m", "no allowlist yet")
 
+	seeded := func(t *testing.T) result {
+		t.Helper()
+		return runMode(t, root, ModeCheck, func(o *Options) { o.SeedBaseline = true })
+	}
+
 	put(t, root, allowlistRel, Allowlist{}.Format())
-	wantFail(t, "an empty list leaves the over-limit file a breach", run(t, root), "files/bin/long")
+	wantFail(t, "an empty list leaves the over-limit file a breach", seeded(t), "files/bin/long")
 
 	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 80, Stmts: 80}}.Format())
-	wantPass(t, "the seeded list against a base without an allowlist", run(t, root))
+	wantPass(t, "the seeded list against a base without an allowlist", seeded(t))
 
 	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 80, Stmts: 80}, "scripts/small.bash": {Code: 5, Stmts: 5}}.Format())
-	wantFail(t, "an entry for a file within the limits", run(t, root), "scripts/small.bash")
+	wantFail(t, "an entry for a file within the limits", seeded(t), "scripts/small.bash")
 
 	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 500, Stmts: 500}}.Format())
-	wantFail(t, "a record above the measured size", run(t, root), "files/bin/long")
+	wantFail(t, "a record above the measured size", seeded(t), "files/bin/long")
+}
+
+// Without SeedBaseline a base with no allowlist is strict: a list holding any entry cannot be told
+// from one a commit raised, so the run cannot judge it (an error, not a pass), and only an empty
+// list is accepted. A QA gate fails closed.
+func TestBaseWithoutAnAllowlistIsStrictByDefault(t *testing.T) {
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q")
+	put(t, root, "files/bin/long", script(80))
+	gitIn(t, root, "add", "-A")
+	gitIn(t, root, "commit", "-q", "-m", "no allowlist yet")
+	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 80, Stmts: 80}}.Format())
+	wantError(t, "the seeded list against a base without an allowlist", run(t, root), "has no allowlist")
 }
 
 func TestSeed(t *testing.T) {
