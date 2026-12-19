@@ -2,6 +2,19 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Changed
+
+- **A tool download that fails for a transient reason is retried.** The pinned tools' release
+  archives are fetched up to 4 times (waiting 2, 4 then 6 seconds) after a network error, a 5xx, a
+  408 or 429, a rate-limited 403 (one carrying `Retry-After` or `X-RateLimit-Remaining: 0`; the
+  wait follows `Retry-After`, capped at 30 seconds) or a body cut short. Each attempt is bounded to
+  5 minutes, replacing the one 15-minute bound over the whole fetch, and starts from an empty
+  buffer, so a half archive never reaches the pinned sha256 check. A 404, a checksum mismatch, a
+  certificate or redirect failure and a cancelled run still fail at once. A flaky download no
+  longer fails the install step of a consumer's run.
+
 ## v0.10.0 (2026-12-19)
 
 ### Added
