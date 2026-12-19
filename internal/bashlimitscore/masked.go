@@ -1,4 +1,4 @@
-package bashlimits
+package bashlimitscore
 
 // The rule assignment-masks-substitution-failure:
 // an assignment whose exit status does not carry the failure of every command substitution in

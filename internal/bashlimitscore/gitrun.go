@@ -1,12 +1,12 @@
-package bashlimits
+package bashlimitscore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
-
-	"github.com/LongTermSupport/go-qa-ci/internal/runners"
 )
 
 // Git runs git in a directory and returns its standard output. This module is the nested QA
@@ -28,19 +28,28 @@ func (e *RefusedError) Error() string {
 	return fmt.Sprintf("git %s: %s", strings.Join(e.Args, " "), strings.TrimSpace(e.Stderr))
 }
 
-// OSGit runs the git on PATH through the shared process seam.
+// OSGit runs the git on PATH. The program is the constant "git", looked up with exec.LookPath, so
+// a relative PATH entry is refused by Go itself rather than run from the working directory.
 type OSGit struct{}
 
 // Run implements Git.
 func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
-	res, err := runners.Capture(ctx, dir, "git", args...)
-	if err != nil {
-		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err == nil {
+		return stdout.String(), nil
 	}
-	if res.Code != 0 {
-		return "", &RefusedError{Args: args, Code: res.Code, Stderr: res.Stderr}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), ctxErr)
 	}
-	return res.Stdout, nil
+	if exitErr, exited := errors.AsType[*exec.ExitError](err); exited {
+		return "", &RefusedError{Args: args, Code: exitErr.ExitCode(), Stderr: stderr.String()}
+	}
+	return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 }
 
 // gitRepo answers the questions the gate asks git about one working directory.

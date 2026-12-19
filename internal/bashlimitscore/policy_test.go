@@ -1,4 +1,4 @@
-package bashlimits
+package bashlimitscore
 
 // testPolicy is a representative policy: test suites, plan-folder scaffolding, vendored and
 // daemon-owned trees, and two daemon-deployed single files.
