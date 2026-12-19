@@ -147,6 +147,9 @@ func (c Config) problems(root string) []string {
 	if c.Mutants.ThresholdEfficacy < 0 || c.Mutants.ThresholdEfficacy > maxPercent {
 		problems = append(problems, fmt.Sprintf("mutants.threshold_efficacy must be between 0 and %d", maxPercent))
 	}
+	if c.Mutants.Workers < 0 {
+		problems = append(problems, "mutants.workers must be 0 (gremlins' default) or more")
+	}
 	if !c.Mutants.Mode.Valid() {
 		problems = append(problems, fmt.Sprintf("mutants.mode %q is unknown (want off, diff or full)", c.Mutants.Mode))
 	}

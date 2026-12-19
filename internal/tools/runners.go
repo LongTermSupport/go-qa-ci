@@ -359,7 +359,7 @@ func (e Executor) runMutants() pipeline.Outcome {
 	if mutants.Mode == config.MutantsOff {
 		return pipeline.Skipped("mutants.mode is off")
 	}
-	opts := runners.MutantsOptions{Mode: mutants.Mode, Base: mutants.Base, ThresholdEfficacy: mutants.ThresholdEfficacy}
+	opts := runners.MutantsOptions{Mode: mutants.Mode, Base: mutants.Base, ThresholdEfficacy: mutants.ThresholdEfficacy, Workers: mutants.Workers}
 	failed := false
 	err := e.eachModuleInScope(func(module, dir string) error {
 		output, passed, err := runners.Mutants(context.Background(), dir, opts)

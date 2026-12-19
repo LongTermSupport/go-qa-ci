@@ -1,8 +1,11 @@
 name: Public safety (reusable)
 
 # Keeps a consumer repository safe to publish: gitleaks over the tree and every commit, and the
-# denylist (a list of private terms that never enters the repository) over the tree, every ref,
-# commit, identity and tag message. The denylist is the PRIVATE_TERMS secret, one extended regular
+# denylist (a list of private terms that never enters the repository) over the tree and the commits
+# a change ADDS (a pull request: its commits not in the base; a push: the pushed range), so an old
+# leak in another ref never blocks unrelated work. Every ref, commit, identity and tag message is
+# audited on a scheduled or manual run: add `on: schedule` to the caller to get the weekly audit; a
+# red scheduled run is the report and nothing waits on it. The denylist is the PRIVATE_TERMS secret, one extended regular
 # expression per line (docs/denylist.example). A run with no such secret FAILS, a pull request from
 # a fork included: a scan that could not run must not read as one that passed.
 #
@@ -27,6 +30,21 @@ on:
         description: Fail a pull request or push that adds a commit without a signature GitHub verified, a merge commit included. The default is true; false is the explicit opt-out.
         type: boolean
         default: true
+      history-skip-commits:
+        description: >-
+          Owner-approved list of old commits whose PATCH the denylist history scan does not read, one
+          "<full 40-hex sha> # why" per line. Feed it from an Actions variable an admin sets (vars.X),
+          never from a file in the change under test. Messages and identities of those commits, and
+          every other commit, are still scanned. Empty (the default) skips nothing.
+        type: string
+        default: ""
+      history-skip-commits-file:
+        description: >-
+          Optional path in the checkout of a readable record of history-skip-commits. When that file
+          exists it must say exactly what history-skip-commits says, so a change cannot widen the
+          exemption by editing the file alone. A file with no list is refused.
+        type: string
+        default: ""
       expect-failure:
         description: Pass the denylist job only when it fails (proves the gate on a planted defect).
         type: boolean
@@ -153,6 +171,17 @@ jobs:
           DENYLIST: ${{ secrets.PRIVATE_TERMS }}
           DENYLIST_SECRET_NAME: PRIVATE_TERMS
           FORK_PR: "false"
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SKIP_COMMITS: ${{ inputs.history-skip-commits }}
+          SKIP_COMMITS_FILE: ${{ inputs.history-skip-commits-file }}
           EVENT_NAME: ${{ github.event_name }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -162,7 +191,32 @@ jobs:
           .go-qa-ci/.github/scripts/write-denylist.sh
           export GQACI_DENYLIST="${RUNNER_TEMP}/public-safety-denylist"
           .go-qa-ci/scripts/public-safety-scan.sh --tree
-          .go-qa-ci/scripts/public-safety-scan.sh --history
+          # A change is judged by the commits IT adds (a pull request: its commits not in the base; a
+          # push: the pushed range), so an old leak in another ref never blocks unrelated work. The
+          # full audit of every ref runs on a scheduled or manual run: red there is the report, and
+          # nothing waits on it. The skip list (an admin-set input) applies to both, so a branch that
+          # carries a listed old commit into its range passes on the list.
+          added="$(.go-qa-ci/.github/scripts/new-commits-range.sh)"
+          mode="$(awk -F= '$1 == "mode" { print $2 }' <<< "${added}")"
+          range="$(awk -F= '$1 == "range" { print $2 }' <<< "${added}")"
+          case "${mode}" in
+            range)
+              GQACI_HISTORY_SKIP_COMMITS="${SKIP_COMMITS}" GQACI_HISTORY_SKIP_COMMITS_FILE="${SKIP_COMMITS_FILE}" \
+                .go-qa-ci/scripts/public-safety-scan.sh --range "${range}"
+              ;;
+            tag)
+              git for-each-ref --format='ref %(refname)%0atagger %(taggername) %(taggeremail)%0a%(contents)' "refs/tags/${REF_NAME}" \
+                | .go-qa-ci/scripts/public-safety-scan.sh --stdin
+              ;;
+            history)
+              GQACI_HISTORY_SKIP_COMMITS="${SKIP_COMMITS}" GQACI_HISTORY_SKIP_COMMITS_FILE="${SKIP_COMMITS_FILE}" \
+                .go-qa-ci/scripts/public-safety-scan.sh --history
+              ;;
+            *)
+              echo "public-safety: no commit scan mode for this event (${added})" >&2
+              exit 2
+              ;;
+          esac
           # What a pull request says is published too: its title and body.
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
             printf '%s\n%s\n' "${PR_TITLE}" "${PR_BODY}" | .go-qa-ci/scripts/public-safety-scan.sh --stdin

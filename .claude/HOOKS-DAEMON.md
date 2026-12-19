@@ -1,10 +1,10 @@
 # Hooks Daemon - Active Configuration
 
-> Generated on 2026-12-15 (v3.80.0) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
+> Generated on 2026-12-19 (v3.80.7) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
 
 ## Active Handlers
 
-### PreToolUse (61 handlers)
+### PreToolUse (63 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -42,7 +42,9 @@
 | 20 | pip_break_system | BLOCKING | Block pip install --break-system-packages commands |
 | 21 | host_command_guard | BLOCKING | Deny the four commands of owner ruling A6 that reach past the project |
 | 21 | host_seat_lane_guard | BLOCKING | Refuse a host-duty seat's test, build, lint or QA command |
+| 21 | seat_terminal_wait_guard | BLOCKING | Deny EnterPlanMode while a teamchat seat is connected |
 | 21 | sudo_pip | BLOCKING | Block sudo pip install commands |
+| 23 | ask_user_question_blocker | BLOCKING | Allow AskUserQuestion only when every question is prefix-justified |
 | 30 | plan_status_snapshot | ADVISORY | Record a PLAN.md's pre-write status for `goal_injection` to consume |
 | 31 | plan_journal_guard | BLOCKING | Deny a journal entry written by hand rather than through `mkplan.bash --journal` |
 | 36 | bash_safe_mode | ADVISORY | Require a bash safety prelude on multi-statement Bash invocations |
@@ -153,11 +155,12 @@
 | 57 | standing_authorisations | ADVISORY | Inject the authorisations a project has recorded in its config |
 | 58 | daemon_upgrade_detector | ADVISORY | Advise when the INSTALLED daemon version has changed underneath this process |
 
-### PermissionRequest (1 handler)
+### PermissionRequest (2 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
 | 10 | auto_approve_reads | TERMINAL | Auto-approve read-only tool permission requests |
+| 20 | seat_permission_prompt_guard | TERMINAL | Deny a permission request while a teamchat seat is connected |
 
 ### Notification (1 handler)
 
@@ -226,11 +229,12 @@
 |----------|---------|----------|-------------|
 | 50 | worktree_remove | TERMINAL | Remove a worktree without loss, then delete its branch when proven merged |
 
-### PostToolUseFailure (1 handler)
+### PostToolUseFailure (2 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
 | 10 | agent_terminated_early_failure_detector | ADVISORY | PostToolUseFailure advisory: surfaces a foreground Agent/Task dispatch killed by a harness usage limit |
+| 20 | branch_reject_dispatch_releaser | NON-TERMINAL | Release a review dispatch record when its Agent call failed before any agent ran |
 
 ### StopFailure (1 handler)
 

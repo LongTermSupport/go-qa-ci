@@ -279,6 +279,7 @@ test_parallelism = 0         # go test -parallel (tests of one package at once);
 mode = "off"                 # off | diff | full
 base = "origin/main"         # the ref diff mode hands to gremlins --diff
 threshold_efficacy = 100     # percent of mutants the tests must kill, 0 to 100
+workers = 0                  # mutants gremlins tests at once; 0 keeps its default, one per CPU
 ```
 
 The record policy can be a `[record]` table instead of the `record = "..."` shorthand:
@@ -381,11 +382,33 @@ This repository must stay safe to publish. Two scans guard it:
   supplied from outside the repository (`GQACI_DENYLIST=/path` or `git config gqaci.denylist /path`).
   The format is in [docs/denylist.example](docs/denylist.example). Findings print a line number,
   never the term.
+  - **History skip (off by default, owner-approved).** `GQACI_HISTORY_SKIP_COMMITS` (in the reusable
+    workflow: the `history-skip-commits` input) lists full 40-hex shas, one `<sha> # why` per line,
+    whose patch `--history` and `--range` do not read (so a branch that carries a listed old commit
+    into its range passes on the list). Their messages and identities, and every other commit,
+    are still scanned; no path, term or ref is ever exempted; the scan prints each skipped sha. A
+    short or malformed line, a duplicate or a sha not in history fails the scan, and the list is
+    refused for any mode but `--history` and `--range`. Feed the input from an Actions variable an admin sets,
+    never from a file in the change under test. `history-skip-commits-file` may name a readable
+    record of the list in the checkout; when that file exists it must match the list exactly, so
+    editing the file alone cannot widen the exemption. The secret scan (`scripts/secret-scan.sh`)
+    has no skip, so a listed commit that trips a secret rule still fails there. Limit: a change can still edit the caller
+    workflow to feed another value, no weaker than dropping the scan, so protect the workflow
+    files with branch protection and code owners.
 - `scripts/secret-scan.sh` runs gitleaks over the history, staged changes or tree, with no
   suppression route. Scan your own unpushed range before the first push:
   [docs/secret-scan-range.md](docs/secret-scan-range.md).
 
 Enable the hooks with `git config core.hooksPath .githooks`. The CI workflow
 (`.github/workflows/public-safety.yml`) runs both scans and requires the `GQACI_DENYLIST`
-repository secret; it fails without it. The pre-publication audit is
+repository secret; it fails without it. The denylist scan judges a change by what it ADDS: the tree,
+and `scripts/public-safety-scan.sh --range BASE..HEAD` over the commits a pull request adds (its
+commits not in the base) or a push adds (the pushed range), so an old leak in another ref does not
+block unrelated work. A weekly (or manual) run audits every ref with `--history`; red there is the
+report (in this repository it also opens one issue that points at the run), and no change waits on
+it. The reusable workflow does the same for a consumer; add `on: schedule` to the caller to get the
+weekly audit; without it an old leak elsewhere is never reported, which is what choosing this
+mode means. A merge group is read as its base..head, and a shallow checkout, or a push whose old tip
+is unknown and already inside the default branch, is refused rather than read short. The secret
+scan still covers the whole history. `--history` remains the pre-publication audit. The pre-publication audit is
 [docs/PUBLICATION-CHECKLIST.md](docs/PUBLICATION-CHECKLIST.md).

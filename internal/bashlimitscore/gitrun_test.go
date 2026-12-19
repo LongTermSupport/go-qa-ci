@@ -1,10 +1,14 @@
-package bashlimits
+package bashlimitscore
 
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeGit answers by the first two arguments of the call; a reply starting "!" is a refusal.
@@ -77,6 +81,71 @@ func TestMergeBaseWithDefault(t *testing.T) {
 	noBase := fakeGit{"symbolic-ref --quiet": "refs/remotes/origin/F44\n"}
 	if _, err := (gitRepo{noBase, "."}).mergeBaseWithDefault(ctx); err == nil {
 		t.Fatal("a failed merge-base was not an error")
+	}
+}
+
+// fakeGitOnPath makes dir the only PATH entry and puts an executable git script there.
+func fakeGitOnPath(t *testing.T, script string) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeExecutable(t, filepath.Join(dir, "git"), "#!/bin/sh\n"+script+"\n")
+	t.Setenv("PATH", dir)
+	return dir
+}
+
+// writeExecutable writes a file only its owner can touch and makes it executable: created at 0600,
+// then chmod on the open file, so no directive silences a permission finding.
+func writeExecutable(t *testing.T, path, content string) {
+	t.Helper()
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := root.OpenFile(filepath.Base(path), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatal(errors.Join(err, root.Close()))
+	}
+	_, writeErr := f.WriteString(content)
+	chmodErr := f.Chmod(0o700)
+	if closeErr := errors.Join(f.Close(), root.Close()); writeErr != nil || chmodErr != nil || closeErr != nil {
+		t.Fatal(errors.Join(writeErr, chmodErr, closeErr))
+	}
+}
+
+// A git that is not on PATH is a failure to run, never a refusal and never a pass.
+func TestOSGitWithoutGitOnPathFailsToRun(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, err := OSGit{}.Run(context.Background(), t.TempDir(), "--version")
+	if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal || !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("got %v (refusal %v), want exec.ErrNotFound", err, refusal)
+	}
+}
+
+// The program is looked up on PATH, and a relative PATH entry must not run a git planted in the
+// working directory: the run fails instead and the planted file never executes.
+func TestOSGitRefusesAGitFoundThroughARelativePathEntry(t *testing.T) {
+	work := t.TempDir()
+	marker := filepath.Join(work, "ran")
+	writeExecutable(t, filepath.Join(work, "git"), "#!/bin/sh\ntouch "+marker+"\n")
+	t.Chdir(work)
+	t.Setenv("PATH", ".")
+	_, err := OSGit{}.Run(context.Background(), t.TempDir(), "--version")
+	if err == nil || !errors.Is(err, exec.ErrDot) {
+		t.Fatalf("got %v, want exec.ErrDot", err)
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("the git planted in the working directory ran")
+	}
+}
+
+// A cancelled or expired context is reported as that, not as git refusing with a made-up code.
+func TestOSGitReportsAContextEndingTheRunAsTheContextError(t *testing.T) {
+	fakeGitOnPath(t, "while :; do :; done")
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, err := OSGit{}.Run(ctx, t.TempDir(), "status")
+	if refusal, isRefusal := errors.AsType[*RefusedError](err); isRefusal || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("got %v (refusal %v), want context.DeadlineExceeded", err, refusal)
 	}
 }
 
