@@ -362,7 +362,7 @@ func withRetry(ctx context.Context, log io.Writer, attempt func() error) error {
 		}
 		// A failing progress writer is an error, as it is everywhere here.
 		if log != nil {
-			if _, werr := fmt.Fprintf(log, "retrying the download (attempt %d of %d failed: %v)\n", n, downloadAttempts, err); werr != nil {
+			if _, werr := fmt.Fprintf(log, "retrying the download (attempt %d of %d failed: %v)\n", n, downloadAttempts, strings.TrimPrefix(err.Error(), errTransient.Error()+": ")); werr != nil {
 				return fmt.Errorf("logging a retry: %w", werr)
 			}
 		}

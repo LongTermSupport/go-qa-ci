@@ -48,6 +48,9 @@ func TestInstallRetriesATransientDownloadFailureAndDiscardsTheHalfArchive(t *tes
 	if _, ok := f.store.Resolve("ast-grep"); !ok {
 		t.Error("the tool is not installed")
 	}
+	if log := f.log.String(); !strings.Contains(log, "connection reset") || strings.Contains(log, "transient:") {
+		t.Errorf("the retry line must name the cause without the marker: %q", log)
+	}
 }
 
 func TestInstallGivesUpAfterTheAttemptBudgetAndLeavesNothing(t *testing.T) {
