@@ -170,6 +170,30 @@ func answering(t *testing.T, status int, body string) *httptest.Server {
 	return srv
 }
 
+func TestHTTPOnceTreatsARateLimited403AsTransientButABareOneAsARefusal(t *testing.T) {
+	for _, tc := range []struct {
+		header, value string
+		transient     bool
+	}{
+		{"Retry-After", "2", true},
+		{"X-RateLimit-Remaining", "0", true},
+		{"X-RateLimit-Remaining", "57", false},
+		{"", "", false},
+	} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if tc.header != "" {
+				w.Header().Set(tc.header, tc.value)
+			}
+			http.Error(w, "no", http.StatusForbidden)
+		}))
+		err := toolstore.HTTPOnce(t.Context(), srv.Client(), srv.URL, io.Discard)
+		srv.Close()
+		if err == nil || errors.Is(err, toolstore.ErrTransient) != tc.transient {
+			t.Errorf("403 with %q=%q: transient=%v wanted, got %v", tc.header, tc.value, tc.transient, err)
+		}
+	}
+}
+
 func TestHTTPOnceTreatsARequestTimeoutAsTransient(t *testing.T) {
 	srv := answering(t, http.StatusRequestTimeout, "")
 	if err := toolstore.HTTPOnce(t.Context(), srv.Client(), srv.URL, io.Discard); !errors.Is(err, toolstore.ErrTransient) {

@@ -423,7 +423,7 @@ func httpOnce(ctx context.Context, client *http.Client, url string, w io.Writer)
 func statusError(resp *http.Response) error {
 	failure := fmt.Errorf("server answered %s", resp.Status)
 	switch {
-	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable || rateLimited(resp):
 		if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && secs > 0 {
 			return fmt.Errorf("%w: %w", errTransient, &retryAfterError{after: time.Duration(secs) * time.Second, err: failure})
 		}
@@ -432,6 +432,13 @@ func statusError(resp *http.Response) error {
 		return fmt.Errorf("%w: %w", errTransient, failure)
 	}
 	return failure
+}
+
+// rateLimited is a 403 that is a rate limit (GitHub's secondary limit answers 403 with Retry-After,
+// the primary one with X-RateLimit-Remaining: 0); a bare 403 is a real refusal.
+func rateLimited(resp *http.Response) bool {
+	return resp.StatusCode == http.StatusForbidden &&
+		(resp.Header.Get("Retry-After") != "" || resp.Header.Get("X-Ratelimit-Remaining") == "0")
 }
 
 // networkError is err marked transient, unless the caller's own context has ended or the failure
