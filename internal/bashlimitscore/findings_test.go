@@ -1,4 +1,4 @@
-package bashlimits
+package bashlimitscore
 
 // Regression tests for the adversarial review of this gate (Plan 00192): each case reproduces
 // a finding that was shown to get past, or to mis-measure, the first version.
@@ -352,7 +352,7 @@ func TestBaseWithoutAnAllowlistAcceptsTheSeededList(t *testing.T) {
 	gitIn(t, root, "add", "-A")
 	gitIn(t, root, "commit", "-q", "-m", "first")
 	put(t, root, allowlistRel, Allowlist{"files/bin/long": {Code: 80, Stmts: 80}}.Format())
-	r := run(t, root, "--base", "HEAD")
+	r := runMode(t, root, ModeCheck, func(o *Options) { o.SeedBaseline = true })
 	if r.code != ExitOK {
 		t.Fatalf("exit %d: %s", r.code, r.err)
 	}

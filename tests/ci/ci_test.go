@@ -193,7 +193,7 @@ func TestWorkflowsInstallActionlintAndGitleaksFromTheLock(t *testing.T) {
 // govulncheck reports against this module's own code; a lower toolchain turns the vuln runner red.
 // It is go.mod's toolchain line, which actions/setup-go (v6 on) installs unless the step runs
 // with GOTOOLCHAIN=local, when it reads the go directive instead.
-const patchedToolchain = "toolchain go1.26.11"
+const patchedToolchain = "toolchain go1.26.12"
 
 // consumerGoFloor is go.mod's go directive: the oldest Go a consumer may build go-qa with. A
 // consumer building under GOTOOLCHAIN=local with its distribution's Go cannot build a module whose
