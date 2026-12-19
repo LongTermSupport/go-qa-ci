@@ -26,8 +26,11 @@ import (
 const DirEnv = "GOQA_TOOLS_DIR"
 
 const (
-	downloadTimeout = 15 * time.Minute
-	dirMode         = 0o750
+	// attemptTimeout bounds one download attempt, so a stalled transfer is retried, not waited out.
+	attemptTimeout = 5 * time.Minute
+	// downloadAttempts is how many times a transient failure is tried before giving up.
+	downloadAttempts = 4
+	dirMode          = 0o750
 	// DefaultMaxArchiveBytes bounds a release download: the pinned archives are tens of megabytes,
 	// so 256 MiB leaves room to grow while a wrong or hostile URL cannot fill memory.
 	DefaultMaxArchiveBytes = 256 << 20
@@ -283,8 +286,13 @@ func (s *Store) fetchRelease(ctx context.Context, tool Tool, stage string) error
 	}
 	var archive bytes.Buffer
 	hash := sha256.New()
-	capped := &cappedWriter{w: io.MultiWriter(&archive, hash), left: limit}
-	if err := s.Download(ctx, url, capped); err != nil {
+	err := withRetry(ctx, s.Log, url, func() error {
+		// A failed attempt may have written part of the body: start each one empty.
+		archive.Reset()
+		hash.Reset()
+		return s.Download(ctx, url, &cappedWriter{w: io.MultiWriter(&archive, hash), left: limit})
+	})
+	if err != nil {
 		if errors.Is(err, errArchiveTooLarge) {
 			return fmt.Errorf("the archive at %s exceeds %d bytes", url, limit)
 		}
@@ -300,24 +308,96 @@ func httpDownload(ctx context.Context, url string, w io.Writer) error {
 	if !strings.HasPrefix(url, "https://") {
 		return fmt.Errorf("refusing the non-https URL %s", url)
 	}
-	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
+	return httpOnce(ctx, http.DefaultClient, url, w)
+}
+
+// errTransient marks a failure worth another attempt: the network or the server, not the request.
+var errTransient = errors.New("transient")
+
+// retryDelay is the wait before attempt n+1; a variable so the tests can make it zero.
+var retryDelay = func(n int) time.Duration { return time.Duration(n) * 2 * time.Second }
+
+// withRetry runs attempt up to downloadAttempts times while it fails with errTransient, stopping
+// at once when ctx ends. Any other failure, and success, return immediately.
+func withRetry(ctx context.Context, log io.Writer, url string, attempt func() error) error {
+	var err error
+	for n := 1; n <= downloadAttempts; n++ {
+		if err = attempt(); err == nil || !errors.Is(err, errTransient) {
+			return err
+		}
+		if n == downloadAttempts || ctx.Err() != nil {
+			break
+		}
+		if log != nil {
+			// A failed log line must not turn a retry into a failure: the download is what matters.
+			if _, werr := fmt.Fprintf(log, "retrying %s (attempt %d of %d failed: %v)\n", url, n, downloadAttempts, err); werr != nil {
+				return fmt.Errorf("logging a retry: %w", werr)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(err, ctx.Err())
+		case <-time.After(retryDelay(n)):
+		}
+	}
+	return fmt.Errorf("after %d attempts: %w", downloadAttempts, err)
+}
+
+// httpOnce is one attempt to fetch url into w, bounded by attemptTimeout. A network error, a 5xx, a
+// 429 and a body cut short are errTransient; a refusal (404, 403), a bad request and a failure of
+// w itself are not.
+func httpOnce(ctx context.Context, client *http.Client, url string, w io.Writer) (err error) {
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return fmt.Errorf("building the request: %w", err)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("fetching: %w", err)
+		return networkError(parent, fmt.Errorf("fetching: %w", err))
 	}
 	defer func() { err = errors.Join(err, resp.Body.Close()) }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("server answered %s", resp.Status)
+		failure := fmt.Errorf("server answered %s", resp.Status)
+		if resp.StatusCode >= http.StatusInternalServerError || resp.StatusCode == http.StatusTooManyRequests {
+			return fmt.Errorf("%w: %w", errTransient, failure)
+		}
+		return failure
 	}
-	if _, err = io.Copy(w, resp.Body); err != nil {
-		return fmt.Errorf("reading the body: %w", err)
+	body := &watchedReader{r: resp.Body}
+	if _, err = io.Copy(w, body); err != nil {
+		failure := fmt.Errorf("reading the body: %w", err)
+		if body.err != nil {
+			return networkError(parent, failure)
+		}
+		return failure
 	}
 	return nil
+}
+
+// networkError is err marked transient unless the caller's own context has ended.
+func networkError(parent context.Context, err error) error {
+	if parent.Err() != nil {
+		return err
+	}
+	return fmt.Errorf("%w: %w", errTransient, err)
+}
+
+// watchedReader remembers a read failure, so a failure of the reader can be told from one of the
+// writer it is copied into.
+type watchedReader struct {
+	r   io.Reader
+	err error
+}
+
+func (c *watchedReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		c.err = err
+	}
+	return n, err //nolint:wrapcheck // a pass-through: io.Copy compares against io.EOF itself
 }
 
 func goInstall(ctx context.Context, pkg, gobin string) error {
