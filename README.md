@@ -387,7 +387,8 @@ This repository must stay safe to publish. Two scans guard it:
     refused for any mode but `--history`. Feed the input from an Actions variable an admin sets,
     never from a file in the change under test. `history-skip-commits-file` may name a readable
     record of the list in the checkout; when that file exists it must match the list exactly, so
-    editing the file alone cannot widen the exemption. Limit: a change can still edit the caller
+    editing the file alone cannot widen the exemption. The secret scan (`scripts/secret-scan.sh`)
+    has no skip, so a listed commit that trips a secret rule still fails there. Limit: a change can still edit the caller
     workflow to feed another value, no weaker than dropping the scan, so protect the workflow
     files with branch protection and code owners.
 - `scripts/secret-scan.sh` runs gitleaks over the history, staged changes or tree, with no

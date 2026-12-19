@@ -103,6 +103,28 @@ func TestOnlyTheListedCommitIsSkippedWhenOneOfTwoIsListed(t *testing.T) {
 	}
 }
 
+// The skip drops only the patch: the header lines (author, committer) of a listed commit are still
+// scanned. The patch is clean here, so only the identity can trip the scan.
+func TestAListedCommitsAuthorAndCommitterAreStillScanned(t *testing.T) {
+	cases := map[string][]string{
+		"author":    {"-c", "user.name=Clean Name", "commit", "-q", "--author=" + plantedTerm + " <a@example.com>", "-m", "listed"},
+		"committer": {"-c", "user.name=" + plantedTerm, "commit", "-q", "--author=Clean Name <a@example.com>", "-m", "listed"},
+	}
+	for name, commit := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			commitFile(t, f.repo, "notes.txt", "first line\n", "clean subject")
+			writeFile(t, filepath.Join(f.repo, "other.txt"), "nothing to see\n")
+			git(t, f.repo, "add", "other.txt")
+			git(t, f.repo, append([]string{}, commit...)...)
+			listed := revParse(t, f.repo, "HEAD")
+			s := skipFixture{fixture: f, leak: listed}
+			out, code := scanHistoryWithSkip(t, s, skipList(listed+" # listed"))
+			assertLeaksNothing(t, out, code, "history text line")
+		})
+	}
+}
+
 func TestAListedCommitsMessageAndIdentityAreStillScanned(t *testing.T) {
 	f := newFixture(t)
 	commitFile(t, f.repo, "notes.txt", "first line\n", "clean subject")

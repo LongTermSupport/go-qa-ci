@@ -209,6 +209,7 @@ case "${mode}" in
             done
             # Header and end-of-message markers carry a fresh random token, so no commit message can
             # forge one; the patch lines after an end marker are dropped only for a listed commit.
+            # Linux only (CI runners and the dev VMs): the kernel's uuid source.
             token="$(cat /proc/sys/kernel/random/uuid)"
             : > "${work}/skip-seen"
             git -C "${repo_dir}" log --all -m --no-color -p --text \
