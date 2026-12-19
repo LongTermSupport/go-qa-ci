@@ -12,6 +12,8 @@
 #   --message FILE   a commit message file (commit-msg)
 #   --history        every ref: commit diffs, messages, author and committer identities, annotated
 #                    tag messages, notes and ref names (pre-push, CI, pre-publication audit)
+#   --range RANGE    only the commits in a revision range (BASE..HEAD): diffs, messages and identities;
+#                    what a change adds, so an old leak elsewhere in history does not block it
 #   --stdin          text on standard input (issue and PR text before posting, CI on issue events)
 #
 # Denylist format: one extended regular expression per line, matched case-insensitively. Carriage
@@ -231,6 +233,18 @@ case "${mode}" in
         fi
         git -C "${repo_dir}" for-each-ref \
             --format='ref %(refname)%0atagger %(taggername) %(taggeremail)%0a%(contents)' >> "${text}"
+        ;;
+    --range)
+        # Only the commits a change adds: diffs, messages and identities of a revision range such as
+        # BASE..HEAD. No ref names or tag messages: those are not commits the change adds. The
+        # blocking CI scan uses this; --history stays the full audit.
+        range="${2:-}"
+        if [[ -z "${range}" || "${range}" == -* ]] || ! git -C "${repo_dir}" rev-list --end-of-options "${range}" > /dev/null; then
+            echo "public-safety-scan: --range needs a valid revision range that does not start with -" >&2
+            exit 2
+        fi
+        git -C "${repo_dir}" log -m --no-color -p --text \
+            --format='commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' --end-of-options "${range}" > "${text}"
         ;;
     --stdin)
         cat > "${text}"

@@ -1,8 +1,9 @@
 name: Public safety
 
-# Keeps this repository safe to publish: a secret scan (gitleaks) and a denylist scan
-# (scripts/public-safety-scan.sh) over the tree and the whole history on every push and pull
-# request, and over issue, pull request and comment text when it is written. The denylist is never
+# Keeps this repository safe to publish: a secret scan (gitleaks) over the tree and the whole
+# history, and a denylist scan (scripts/public-safety-scan.sh) over the tree and the commits a push
+# or pull request ADDS (an old leak elsewhere does not block a change), with a weekly audit of every
+# ref that reports and never blocks; plus issue, pull request and comment text when written. The denylist is never
 # committed; its content comes from the GQACI_DENYLIST repository secret (docs/denylist.example
 # shows the format). Findings print the location and denylist line number, never the term.
 on:
@@ -74,8 +75,35 @@ jobs:
       - name: Scan the working tree
         if: env.GQACI_DENYLIST != ''
         run: scripts/public-safety-scan.sh --tree
-      - name: Scan every ref, commit, identity and tag message
+      # A change is judged by the commits IT adds. An old leak in another ref is the weekly audit's
+      # to report, so it never blocks unrelated work.
+      - name: Work out what this run adds
+        id: added
         if: env.GQACI_DENYLIST != ''
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: .github/scripts/new-commits-range.sh >> "${GITHUB_OUTPUT}"
+      - name: Scan the commits this change adds
+        if: env.GQACI_DENYLIST != '' && steps.added.outputs.mode == 'range'
+        env:
+          RANGE: ${{ steps.added.outputs.range }}
+        run: scripts/public-safety-scan.sh --range "${RANGE}"
+      - name: Scan a pushed tag's message
+        if: env.GQACI_DENYLIST != '' && steps.added.outputs.mode == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git for-each-ref --format='ref %(refname)%0atagger %(taggername) %(taggeremail)%0a%(contents)' "refs/tags/${TAG}" \
+            | scripts/public-safety-scan.sh --stdin
+      - name: Audit every ref, commit, identity and tag message (reports, never gates a change)
+        if: env.GQACI_DENYLIST != '' && steps.added.outputs.mode == 'history'
         run: scripts/public-safety-scan.sh --history
       - name: Scan the pull request title and body
         if: env.GQACI_DENYLIST != '' && github.event_name == 'pull_request'
@@ -83,6 +111,34 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
         run: printf '%s\n%s\n' "${TITLE}" "${BODY}" | scripts/public-safety-scan.sh --stdin
+
+  audit-report:
+    name: Weekly audit report
+    # The weekly full-history audit never blocks a change; when it finds something, this opens (or
+    # adds to) one issue that points at the run. The issue holds no term, no path and no line.
+    needs: denylist
+    if: ${{ always() && github.event_name == 'schedule' && needs.denylist.result == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open or update the audit issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Public safety: the weekly full-history audit found matches"
+          body="The weekly audit of every ref found matches against the denylist. See the run: ${RUN_URL}. This does not block any change; the log names locations, never terms."
+          existing="$(gh issue list --repo "${REPOSITORY}" --state open --search "\"${title}\" in:title" --json number,title --jq "[.[] | select(.title == \"${title}\")][0].number // empty")"
+          if [[ -n "${existing}" ]]; then
+            gh issue comment "${existing}" --repo "${REPOSITORY}" --body "${body}"
+          else
+            gh issue create --repo "${REPOSITORY}" --title "${title}" --body "${body}"
+          fi
 
   text:
     name: Denylist scan (issue and comment text)
