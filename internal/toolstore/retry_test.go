@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/toolstore"
 )
@@ -137,6 +138,10 @@ func TestHTTPOnceTreatsAConnectionDroppedMidBodyAsTransient(t *testing.T) {
 		if _, err := w.Write([]byte("only part")); err != nil {
 			t.Error(err)
 		}
+		// Without the flush the client fails before any header, which is another branch.
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			t.Error(err)
+		}
 		panic(http.ErrAbortHandler) // closes the connection before the promised length
 	}))
 	t.Cleanup(srv.Close)
@@ -144,6 +149,81 @@ func TestHTTPOnceTreatsAConnectionDroppedMidBodyAsTransient(t *testing.T) {
 	err := toolstore.HTTPOnce(t.Context(), srv.Client(), srv.URL, &got)
 	if !errors.Is(err, toolstore.ErrTransient) {
 		t.Fatalf("a short body must be transient, got %v", err)
+	}
+	if got.String() != "only part" || !strings.Contains(err.Error(), "reading the body") {
+		t.Errorf("the failure must come from the body, after the headers: wrote %q, error %v", got.String(), err)
+	}
+}
+
+// answering is a TLS server that always answers status (200 when zero) with body.
+func answering(t *testing.T, status int, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if status != 0 {
+			w.WriteHeader(status)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestHTTPOnceTreatsARequestTimeoutAsTransient(t *testing.T) {
+	srv := answering(t, http.StatusRequestTimeout, "")
+	if err := toolstore.HTTPOnce(t.Context(), srv.Client(), srv.URL, io.Discard); !errors.Is(err, toolstore.ErrTransient) {
+		t.Fatalf("a 408 asks for a retry: %v", err)
+	}
+}
+
+func TestHTTPOnceDoesNotRetryACertificateThatDoesNotVerify(t *testing.T) {
+	srv := answering(t, 0, "body")
+	err := toolstore.HTTPOnce(t.Context(), &http.Client{}, srv.URL, io.Discard) // trusts no test CA
+	if err == nil || errors.Is(err, toolstore.ErrTransient) {
+		t.Fatalf("an untrusted certificate is permanent: %v", err)
+	}
+}
+
+func TestHTTPOnceDoesNotRetryARedirectLoop(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, srv.URL, http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	client := srv.Client()
+	client.CheckRedirect = toolstore.DownloadClient.CheckRedirect
+	err := toolstore.HTTPOnce(t.Context(), client, srv.URL, io.Discard)
+	if err == nil || errors.Is(err, toolstore.ErrTransient) {
+		t.Fatalf("a redirect loop is permanent: %v", err)
+	}
+}
+
+func TestRetryAfterIsHonoured(t *testing.T) {
+	for _, tc := range []struct {
+		header string
+		want   time.Duration
+	}{{"3", 3 * time.Second}, {"", 0}, {"soon", 0}} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if tc.header != "" {
+				w.Header().Set("Retry-After", tc.header)
+			}
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+		}))
+		err := toolstore.HTTPOnce(t.Context(), srv.Client(), srv.URL, io.Discard)
+		srv.Close()
+		if !errors.Is(err, toolstore.ErrTransient) || toolstore.RetryAfterOf(err) != tc.want {
+			t.Errorf("Retry-After %q: want transient with %v, got %v (%v)", tc.header, tc.want, err, toolstore.RetryAfterOf(err))
+		}
+	}
+	if got := toolstore.WaitFor(1, fmt.Errorf("%w: busy", toolstore.ErrTransient)); got != 2*time.Second {
+		t.Errorf("no Retry-After: wait %v, want the 2s default", got)
+	}
+	if got := toolstore.WaitFor(1, toolstore.TransientAfter(time.Hour)); got != toolstore.MaxRetryAfter {
+		t.Errorf("a long Retry-After: wait %v, want it capped at %v", got, toolstore.MaxRetryAfter)
+	}
+	if got := toolstore.WaitFor(1, toolstore.TransientAfter(5*time.Second)); got != 5*time.Second {
+		t.Errorf("Retry-After 5s: wait %v", got)
 	}
 }
 

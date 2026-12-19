@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -26,7 +29,9 @@ import (
 const DirEnv = "GOQA_TOOLS_DIR"
 
 const (
-	// attemptTimeout bounds one download attempt, so a stalled transfer is retried, not waited out.
+	// attemptTimeout bounds one whole download attempt (a total, not an idle, cap), so a stalled
+	// transfer is retried, not waited out. The pinned archives are tens of megabytes: one that needs
+	// longer on a slow link would fail every attempt, so revisit this if the archives grow.
 	attemptTimeout = 5 * time.Minute
 	// downloadAttempts is how many times a transient failure is tried before giving up.
 	downloadAttempts = 4
@@ -286,7 +291,7 @@ func (s *Store) fetchRelease(ctx context.Context, tool Tool, stage string) error
 	}
 	var archive bytes.Buffer
 	hash := sha256.New()
-	err := withRetry(ctx, s.Log, url, func() error {
+	err := withRetry(ctx, s.Log, func() error {
 		// A failed attempt may have written part of the body: start each one empty.
 		archive.Reset()
 		hash.Reset()
@@ -308,44 +313,87 @@ func httpDownload(ctx context.Context, url string, w io.Writer) error {
 	if !strings.HasPrefix(url, "https://") {
 		return fmt.Errorf("refusing the non-https URL %s", url)
 	}
-	return httpOnce(ctx, http.DefaultClient, url, w)
+	return httpOnce(ctx, downloadClient, url, w)
 }
 
-// errTransient marks a failure worth another attempt: the network or the server, not the request.
-var errTransient = errors.New("transient")
+// downloadClient is the default client with a redirect failure that is told from a network one.
+var downloadClient = &http.Client{CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return errTooManyRedirects
+	}
+	return nil
+}}
+
+const maxRedirects = 10
+
+var (
+	// errTransient marks a failure worth another attempt: the network or the server, not the request.
+	errTransient        = errors.New("transient")
+	errTooManyRedirects = errors.New("too many redirects")
+	// errLocalWrite marks a failure of the writer the body is copied into: ours, never the network's.
+	errLocalWrite = errors.New("local write")
+)
 
 // retryDelay is the wait before attempt n+1; a variable so the tests can make it zero.
 var retryDelay = func(n int) time.Duration { return time.Duration(n) * 2 * time.Second }
 
+// maxRetryAfter caps how long a server's Retry-After is honoured.
+const maxRetryAfter = 30 * time.Second
+
+// retryAfterError is a transient failure whose server said how long to wait.
+type retryAfterError struct {
+	after time.Duration
+	err   error
+}
+
+func (r *retryAfterError) Error() string { return r.err.Error() }
+func (r *retryAfterError) Unwrap() error { return r.err }
+
 // withRetry runs attempt up to downloadAttempts times while it fails with errTransient, stopping
 // at once when ctx ends. Any other failure, and success, return immediately.
-func withRetry(ctx context.Context, log io.Writer, url string, attempt func() error) error {
-	var err error
-	for n := 1; n <= downloadAttempts; n++ {
-		if err = attempt(); err == nil || !errors.Is(err, errTransient) {
+func withRetry(ctx context.Context, log io.Writer, attempt func() error) error {
+	for n := 1; ; n++ {
+		err := attempt()
+		if err == nil || !errors.Is(err, errTransient) {
 			return err
 		}
 		if n == downloadAttempts || ctx.Err() != nil {
-			break
+			return fmt.Errorf("after %d attempt%s: %w", n, plural(n), errors.Join(err, ctx.Err()))
 		}
+		// A failing progress writer is an error, as it is everywhere here.
 		if log != nil {
-			// A failed log line must not turn a retry into a failure: the download is what matters.
-			if _, werr := fmt.Fprintf(log, "retrying %s (attempt %d of %d failed: %v)\n", url, n, downloadAttempts, err); werr != nil {
+			if _, werr := fmt.Fprintf(log, "retrying the download (attempt %d of %d failed: %v)\n", n, downloadAttempts, err); werr != nil {
 				return fmt.Errorf("logging a retry: %w", werr)
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return errors.Join(err, ctx.Err())
-		case <-time.After(retryDelay(n)):
+			return fmt.Errorf("after %d attempt%s: %w", n, plural(n), errors.Join(err, ctx.Err()))
+		case <-time.After(waitFor(n, err)):
 		}
 	}
-	return fmt.Errorf("after %d attempts: %w", downloadAttempts, err)
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+// waitFor is the pause after attempt n failed with err: the server's Retry-After (capped) when it
+// gave one, else retryDelay. A zero retryDelay (the tests') stays zero.
+func waitFor(n int, err error) time.Duration {
+	wait := retryDelay(n)
+	if ra, ok := errors.AsType[*retryAfterError](err); ok && wait > 0 {
+		return min(ra.after, maxRetryAfter)
+	}
+	return wait
 }
 
 // httpOnce is one attempt to fetch url into w, bounded by attemptTimeout. A network error, a 5xx, a
-// 429 and a body cut short are errTransient; a refusal (404, 403), a bad request and a failure of
-// w itself are not.
+// 408, a 429 and a body cut short are errTransient; a refusal (404, 403), a bad request, a
+// certificate or redirect failure and a failure of w itself are not.
 func httpOnce(ctx context.Context, client *http.Client, url string, w io.Writer) (err error) {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
@@ -360,44 +408,59 @@ func httpOnce(ctx context.Context, client *http.Client, url string, w io.Writer)
 	}
 	defer func() { err = errors.Join(err, resp.Body.Close()) }()
 	if resp.StatusCode != http.StatusOK {
-		failure := fmt.Errorf("server answered %s", resp.Status)
-		if resp.StatusCode >= http.StatusInternalServerError || resp.StatusCode == http.StatusTooManyRequests {
-			return fmt.Errorf("%w: %w", errTransient, failure)
-		}
-		return failure
+		return statusError(resp)
 	}
-	body := &watchedReader{r: resp.Body}
-	if _, err = io.Copy(w, body); err != nil {
+	if _, err = io.Copy(localWriter{w}, resp.Body); err != nil {
 		failure := fmt.Errorf("reading the body: %w", err)
-		if body.err != nil {
-			return networkError(parent, failure)
+		if errors.Is(err, errLocalWrite) {
+			return failure
 		}
-		return failure
+		return networkError(parent, failure)
 	}
 	return nil
 }
 
-// networkError is err marked transient unless the caller's own context has ended.
+func statusError(resp *http.Response) error {
+	failure := fmt.Errorf("server answered %s", resp.Status)
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
+		if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && secs > 0 {
+			return fmt.Errorf("%w: %w", errTransient, &retryAfterError{after: time.Duration(secs) * time.Second, err: failure})
+		}
+		return fmt.Errorf("%w: %w", errTransient, failure)
+	case resp.StatusCode >= http.StatusInternalServerError, resp.StatusCode == http.StatusRequestTimeout:
+		return fmt.Errorf("%w: %w", errTransient, failure)
+	}
+	return failure
+}
+
+// networkError is err marked transient, unless the caller's own context has ended or the failure
+// is one a retry cannot cure: a certificate that does not verify, or a redirect loop.
 func networkError(parent context.Context, err error) error {
-	if parent.Err() != nil {
+	if parent.Err() != nil || errors.Is(err, errTooManyRedirects) || certificateFailure(err) {
 		return err
 	}
 	return fmt.Errorf("%w: %w", errTransient, err)
 }
 
-// watchedReader remembers a read failure, so a failure of the reader can be told from one of the
-// writer it is copied into.
-type watchedReader struct {
-	r   io.Reader
-	err error
+func certificateFailure(err error) bool {
+	var verify *tls.CertificateVerificationError
+	var authority x509.UnknownAuthorityError
+	var hostname x509.HostnameError
+	var invalid x509.CertificateInvalidError
+	return errors.As(err, &verify) || errors.As(err, &authority) || errors.As(err, &hostname) || errors.As(err, &invalid)
 }
 
-func (c *watchedReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	if err != nil && !errors.Is(err, io.EOF) {
-		c.err = err
+// localWriter marks every failure of the writer it wraps, so a failure of ours is not mistaken
+// for the network's.
+type localWriter struct{ w io.Writer }
+
+func (l localWriter) Write(p []byte) (int, error) {
+	n, err := l.w.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("%w: %w", errLocalWrite, err)
 	}
-	return n, err //nolint:wrapcheck // a pass-through: io.Copy compares against io.EOF itself
+	return n, nil
 }
 
 func goInstall(ctx context.Context, pkg, gobin string) error {
