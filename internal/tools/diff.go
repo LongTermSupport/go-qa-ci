@@ -35,6 +35,8 @@ func (e Executor) packagesOf(module string) (patterns []string, run bool, err er
 func (e Executor) testPlanOf(module string) (plan runners.TestPlan, run bool, err error) {
 	plan.Forced = !e.Ctx.Config.Test.Cache
 	plan.Timeout = e.Ctx.Config.Test.Timeout
+	plan.PackageParallelism = e.Ctx.Config.Test.PackageParallelism
+	plan.TestParallelism = e.Ctx.Config.Test.TestParallelism
 	plan.Report = e.Stderr
 	packages, run, err := e.packagesOf(module)
 	if err != nil || !run {

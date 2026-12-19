@@ -62,6 +62,13 @@ forces a local run the same way, for a nightly or release run that wants a fresh
 test and coverage steps; empty keeps Go's default. A value that is not a positive duration is a
 configuration error.
 
+**Fewer packages at once on a loaded machine.** `test.package_parallelism = 4` is passed as `-p 4`
+and `test.test_parallelism` as `-parallel`, to every `go test` invocation of the test and coverage
+steps and each shard. 0 keeps Go's default (GOMAXPROCS). They are on the command line, so they win
+over a `-p` in `GOFLAGS`. A negative value is a configuration error. Changing `package_parallelism`
+keeps cached results; changing `test_parallelism` reruns once, because go keys its cache on
+`-parallel`.
+
 A cached run fails, naming the flag, when `GOFLAGS` (including what `go env -w` set) holds `-count`
 or `-shuffle`: the run would claim the cache and silently not use it.
 

@@ -158,6 +158,12 @@ func (c Config) problems(root string) []string {
 			problems = append(problems, fmt.Sprintf("test.timeout %q must be a positive Go duration such as \"30m\"", c.Test.Timeout))
 		}
 	}
+	if c.Test.PackageParallelism < 0 {
+		problems = append(problems, fmt.Sprintf("test.package_parallelism %d must be 0 (go's default) or a positive integer", c.Test.PackageParallelism))
+	}
+	if c.Test.TestParallelism < 0 {
+		problems = append(problems, fmt.Sprintf("test.test_parallelism %d must be 0 (go's default) or a positive integer", c.Test.TestParallelism))
+	}
 	problems = append(problems, c.Record.Problems()...)
 	for _, ref := range []struct{ key, value string }{{"record.history_base", c.Record.HistoryBase}, {"mutants.base", c.Mutants.Base}, {"bash_limits.base", c.BashLimits.Base}} {
 		if strings.HasPrefix(ref.value, "-") {
