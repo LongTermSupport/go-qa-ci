@@ -2,10 +2,29 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.9.0 (2026-12-19)
+
+### Changed
+
+- **The reusable public-safety workflow's denylist scan blocks on the commits a change adds, not on
+  every ref.** A pull request is judged by its commits not in the base, a merge group by its
+  base..head, a push by the pushed range (`scripts/public-safety-scan.sh --range BASE..HEAD`, with
+  `.github/scripts/new-commits-range.sh` placing each event). An old leak in another ref no longer
+  blocks unrelated work. What it cannot place (a shallow checkout, a push to the default branch
+  whose old tip is unknown) fails the scan instead of reading nothing. The full audit of every ref
+  and tag message (`--history`) runs on a scheduled or manual run and gates nothing: add
+  `on: schedule` to the calling workflow to get it, or an old leak elsewhere is never reported.
+  The secret scan is unchanged. This is the new default for every consumer.
 
 ### Added
 
+- **`history-skip-commits` and `history-skip-commits-file` inputs on the reusable public-safety
+  workflow** (off by default). `history-skip-commits` is a list of full 40-hex commit shas, one
+  `<sha> # why` per line, whose patch the denylist scan does not read (their messages and
+  identities, and every other commit, are still scanned). Feed it from an Actions variable an admin
+  sets, never from a file in the change under test; `history-skip-commits-file` may name a record
+  of it in the checkout, which must equal the list exactly. A short, duplicate or malformed line,
+  or a sha not in history, fails the scan.
 - **The bash-limits gate is a new public package, `github.com/LongTermSupport/go-qa-ci/bashlimits`**
   (issue 80). It runs git through `os/exec` and imports the standard library and the bash parser
   `mvdan.cc/sh/v3` only (Go 1.26 or later). The exported surface is exactly `Run`, `Options`,
