@@ -165,7 +165,7 @@ func (c Config) problems(root string) []string {
 		problems = append(problems, fmt.Sprintf("test.test_parallelism %d must be 0 (go's default) or a positive integer", c.Test.TestParallelism))
 	}
 	problems = append(problems, c.Record.Problems()...)
-	for _, ref := range []struct{ key, value string }{{"record.history_base", c.Record.HistoryBase}, {"mutants.base", c.Mutants.Base}, {"bash_limits.base", c.BashLimits.Base}} {
+	for _, ref := range []struct{ key, value string }{{"record.history_base", c.Record.HistoryBase}, {"mutants.base", c.Mutants.Base}, {"bash_limits.base", c.BashLimits.Base}, {"secrets.base", c.Secrets.Base}} {
 		if strings.HasPrefix(ref.value, "-") {
 			problems = append(problems, fmt.Sprintf("%s %q must be a git ref, not an option", ref.key, ref.value))
 		}

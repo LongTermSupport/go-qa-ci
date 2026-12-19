@@ -57,6 +57,8 @@ func (e Executor) run(step pipeline.Step) pipeline.Outcome {
 		return e.runGoDeps()
 	case "bash-limits":
 		return e.runBashLimits()
+	case "secrets":
+		return e.runSecrets()
 	case "ast-grep":
 		return e.runAstGrep()
 	case "golangci":

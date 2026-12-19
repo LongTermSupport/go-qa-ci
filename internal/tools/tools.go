@@ -40,6 +40,7 @@ func Catalogue() []Tool {
 		{Name: "deadcode", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Deadcode }},
 		{Name: "go-deps", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.GoDeps }},
 		{Name: "bash-limits", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.BashLimits }},
+		{Name: "secrets", Phase: pipeline.PhaseDetectors, Enabled: func(t config.Tools) bool { return t.Secrets }},
 		{Name: "vuln", Phase: pipeline.PhaseRunners, Enabled: func(t config.Tools) bool { return t.Vuln }},
 		{Name: "mod", Phase: pipeline.PhaseRunners, Enabled: func(t config.Tools) bool { return t.Mod }},
 		{Name: "build", Phase: pipeline.PhaseRunners, Enabled: func(t config.Tools) bool { return t.Build }},

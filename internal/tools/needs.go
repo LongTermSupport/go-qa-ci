@@ -13,6 +13,7 @@ var stepTools = map[string]string{
 	"golangci": "golangci-lint",
 	"ast-grep": "ast-grep",
 	"deadcode": "deadcode",
+	"secrets":  "gitleaks",
 	"vuln":     "govulncheck",
 	"mutants":  "gremlins",
 }

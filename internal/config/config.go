@@ -48,6 +48,14 @@ type Config struct {
 	GoDeps GoDeps `toml:"go_deps"`
 	// BashLimits configures the bash-limits detector.
 	BashLimits BashLimits `toml:"bash_limits"`
+	// Secrets configures the secrets detector.
+	Secrets Secrets `toml:"secrets"`
+}
+
+// Secrets configures the secrets detector: gitleaks over the commits a change adds.
+type Secrets struct {
+	// Base is the ref whose merge base with HEAD starts the commits the change adds.
+	Base string `toml:"base"`
 }
 
 // GoDeps configures the go-deps detector.
@@ -216,6 +224,7 @@ type Tools struct {
 	Mutants     bool `toml:"mutants"`
 	GoDeps      bool `toml:"go_deps"`
 	BashLimits  bool `toml:"bash_limits"`
+	Secrets     bool `toml:"secrets"`
 }
 
 // AstGrep configures the ast-grep detector.
@@ -325,8 +334,9 @@ func Default() Config {
 		Tools: Tools{
 			Fmt: true, Record: true, Suppression: true, Summary: true, Docs: true, CI: true, AstGrep: true,
 			Golangci: true, Analyzers: true, Deadcode: true, Vuln: true, Mod: true, Build: true, Test: true,
-			Coverage: true, Mutants: true,
+			Coverage: true, Mutants: true, Secrets: true,
 		},
+		Secrets:    Secrets{Base: "origin/main"},
 		AstGrep:    AstGrep{Bundled: true},
 		GoDeps:     GoDeps{Allowlist: "go-deps.allowlist"},
 		BashLimits: BashLimits{Allowlist: "qa/bash-limits.allowlist"},

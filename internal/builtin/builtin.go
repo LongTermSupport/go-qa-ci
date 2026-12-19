@@ -119,6 +119,8 @@ var descriptions = map[string]string{
 	BashLimitsUnshipped:      "every daemon-owned bash file is named by a hooks-daemon upgrade commit",
 	BashLimitsMasked:         "no assignment hides the failure of a command substitution from errexit",
 	BashLimitsInvalid:        "the bash-limits allowlist and configuration can be read",
+	SecretsFound:             "no commit the change adds holds a credential, key or token that gitleaks finds",
+	SecretsInvalid:           "the secret scan can be run: gitleaks, the base ref and the absence of a gitleaks suppression file",
 	RulesUnnamed:             "every project ast-grep rule has an id",
 	RulesUntested:            "every project ast-grep rule has valid and invalid test cases",
 }
