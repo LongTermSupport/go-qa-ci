@@ -23,6 +23,12 @@ Changes that alter what a consuming project sees. The version is the release tag
   small or loaded machine a lower value keeps mutants from timing out, which gremlins counts as not
   killed. There is no upper bound. The docs also say not to use gremlins' own `test-cpu` setting:
   in a real v0.6.0 run it made every mutant read as killed (issue 86).
+- **`test.package_parallelism` and `test.test_parallelism` set go test's `-p` and `-parallel`.**
+  Integers, 0 (the default) or more; 0 leaves Go's own default (GOMAXPROCS). A positive value is
+  passed on the command line of every `go test` of the test and coverage steps and of each shard,
+  so it wins over a `-p` in `GOFLAGS`; a negative value is a configuration error. Changing
+  `package_parallelism` keeps cached test results; changing `test_parallelism` reruns once, because
+  Go keys its cache on `-parallel`. For a loaded machine or a runner with few CPUs.
 
 ## v0.10.0 (2026-12-19)
 
