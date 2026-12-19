@@ -121,6 +121,24 @@ func (a Analyzers) BuildDir(root string) string {
 	return filepath.Join(root, filepath.FromSlash(a.Module))
 }
 
+// TestModules lists the module directories the test and coverage steps run in: the root (""), the
+// further modules the configuration names, and the module holding the analyzer driver when it is
+// a nested one not already named. A project keeps its own rules there, and a module whose tests
+// never run lets a broken rule pass; the other steps still cover only Modules.
+func (c Config) TestModules() []string {
+	out := append([]string{""}, c.Modules...)
+	module := path.Clean(c.Analyzers.Module)
+	if c.Analyzers.Module == "" || module == "." || strings.HasPrefix(module, "..") {
+		return out
+	}
+	for _, named := range out {
+		if path.Clean(named) == module {
+			return out
+		}
+	}
+	return append(out, module)
+}
+
 // RecordPolicy is the [record] table: where the project record lives and how large it may grow.
 type RecordPolicy struct {
 	// Path of the project record, relative to the root.

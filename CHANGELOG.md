@@ -14,6 +14,12 @@ Changes that alter what a consuming project sees. The version is the release tag
   buffer, so a half archive never reaches the pinned sha256 check. A 404, a checksum mismatch, a
   certificate or redirect failure and a cancelled run still fail at once. A flaky download no
   longer fails the install step of a consumer's run.
+- **The test and coverage steps run the tests of the nested analyzers module.** A project that
+  keeps its own rules in a nested module (`analyzers.module`) had that module outside `./...`, so a
+  broken rule or a drifted rule table passed the gate. The test and coverage steps now include it
+  (whether or not it is also listed under `modules`); its coverage is reported as a note and not
+  judged against `fail_under_statements`. Every other step is unchanged. A project whose nested
+  module has failing tests will see the test step fail where it passed before.
 
 ### Added
 
