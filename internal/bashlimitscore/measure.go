@@ -1,9 +1,14 @@
-// Package bashlimits is the QA gate behind the rule "tooling is Go; bash only for very small
+// Package bashlimitscore is the QA gate behind the rule "tooling is Go; bash only for very small
 // helpers". It measures every bash file git knows
 // against the limits below, exempts the few kinds of file where bash is not the thing being
 // judged (test suites, test fixtures and testdata, plan-folder scaffolding, vendored and
 // daemon-owned trees: see Policy; the limits are for tooling, and a tool stays measured
 // even when it is named for tests), and holds the files already over a limit to a ratchet allowlist that may only shrink.
+//
+// The package imports the standard library and the bash parser mvdan.cc/sh/v3, nothing else, and
+// needs Go 1.26 or later (it uses errors.AsType).
+//
+// This package is internal: the public surface is package bashlimits, which wraps Run.
 //
 // # Exemptions
 //
@@ -40,16 +45,16 @@
 // skipped: shellcheck would reject it anyway. Jinja templates are measured with their tags set
 // aside (MeasureTemplate).
 //
-// The numbers are in the constants below. When the
-// measure changes, MeasurerVersion rises and the allowlist is rewritten once by go-qa bash-limits --remeasure;
-// that is the only time a record may go up.
+// The numbers are in the constants below. When the measure changes, MeasurerVersion rises and the
+// allowlist is rewritten once by the repository's command run with --remeasure; that is the only
+// time a record may go up.
 //
 // # The rule assignment-masks-substitution-failure
 //
 // The same scan parses every bash file but the Unjudged (exempt.go), exempt or not, for an
 // assignment that hides a command substitution's failure from errexit (masked.go). It is a defect rule, not a limit: it has
 // no allowlist, and does not touch the measure or MeasurerVersion.
-package bashlimits
+package bashlimitscore
 
 import (
 	"fmt"
