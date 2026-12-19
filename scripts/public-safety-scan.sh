@@ -79,7 +79,8 @@ paths="${work}/paths"
 # scanned as before, and no path, term or ref is ever exempted. The list is the authority; the
 # optional GQACI_HISTORY_SKIP_COMMITS_FILE names a record of it kept in the checkout and, when that
 # file exists, must say exactly the same, so a change cannot widen the exemption by editing the
-# file alone. Both are refused outside --history and unset by default.
+# file alone. Both apply to --history and --range, are refused for any other mode, and
+# are unset by default.
 skip_text="${GQACI_HISTORY_SKIP_COMMITS:-}"
 skip_record="${GQACI_HISTORY_SKIP_COMMITS_FILE:-}"
 skip_shas=()
@@ -117,8 +118,8 @@ parse_skip_entries() {
 }
 
 if [[ -n "${skip_text}${skip_record}" ]]; then
-    if [[ "${mode}" != "--history" ]]; then
-        echo "public-safety-scan: a history skip list applies only to --history, not ${mode}" >&2
+    if [[ "${mode}" != "--history" && "${mode}" != "--range" ]]; then
+        echo "public-safety-scan: a commit skip list applies only to --history and --range, not ${mode}" >&2
         exit 2
     fi
     parse_skip_entries "GQACI_HISTORY_SKIP_COMMITS" "${skip_text}"
@@ -149,6 +150,41 @@ if [[ -n "${skip_text}${skip_record}" ]]; then
         fi
     fi
 fi
+
+# skip_log REVISION-ARGS...: the git log text of those revisions into ${text}, with the PATCH of
+# each listed commit dropped (its message and identities stay). Needs a non-empty skip_shas.
+skip_log() {
+    local sha token skipped
+    # Every listed sha must be a commit of this history, else the list is stale or wrong.
+    git -C "${repo_dir}" rev-list --all > "${work}/all-commits"
+    for sha in "${skip_shas[@]}"; do
+        if ! grep -qxF -- "${sha}" "${work}/all-commits"; then
+            echo "public-safety-scan: skip list names commit ${sha}, which is not in this repository's history" >&2
+            exit 2
+        fi
+    done
+    # Header and end-of-message markers carry a fresh random token, so no commit message can
+    # forge one; the patch lines after an end marker are dropped only for a listed commit.
+    # Linux only (CI runners and the dev VMs): the kernel's uuid source.
+    token="$(cat /proc/sys/kernel/random/uuid)"
+    : > "${work}/skip-seen"
+    git -C "${repo_dir}" log -m --no-color -p --text \
+        --format="${token}H %H%ncommit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B%n${token}E" "$@" \
+        | GQ_TOKEN="${token}" GQ_LIST="${skip_shas[*]}" GQ_SEEN="${work}/skip-seen" awk '
+            BEGIN {
+                n = split(ENVIRON["GQ_LIST"], listed, " ")
+                for (i = 1; i <= n; i++) skip[listed[i]] = 1
+                head = ENVIRON["GQ_TOKEN"] "H "
+                tail = ENVIRON["GQ_TOKEN"] "E"
+            }
+            index($0, head) == 1 { current = substr($0, length(head) + 1); dropping = 0; next }
+            $0 == tail { if (current in skip) { dropping = 1; print current >> ENVIRON["GQ_SEEN"] }; next }
+            !dropping { print }
+        ' > "${text}"
+    skipped="$(sort -u "${work}/skip-seen" | wc -l)"
+    echo "public-safety-scan: skipped the patch of ${skipped} listed commits (message and identities still scanned):"
+    sort -u "${work}/skip-seen" | awk '{ print "  " $0 }'
+}
 
 case "${mode}" in
     --tree)
@@ -201,35 +237,7 @@ case "${mode}" in
             git -C "${repo_dir}" log --all -m --no-color -p --text \
                 --format='commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' > "${text}"
         else
-            # Every listed sha must be a commit of this history, else the list is stale or wrong.
-            git -C "${repo_dir}" rev-list --all > "${work}/all-commits"
-            for sha in "${skip_shas[@]}"; do
-                if ! grep -qxF -- "${sha}" "${work}/all-commits"; then
-                    echo "public-safety-scan: skip list names commit ${sha}, which is not in this repository's history" >&2
-                    exit 2
-                fi
-            done
-            # Header and end-of-message markers carry a fresh random token, so no commit message can
-            # forge one; the patch lines after an end marker are dropped only for a listed commit.
-            # Linux only (CI runners and the dev VMs): the kernel's uuid source.
-            token="$(cat /proc/sys/kernel/random/uuid)"
-            : > "${work}/skip-seen"
-            git -C "${repo_dir}" log --all -m --no-color -p --text \
-                --format="${token}H %H%ncommit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B%n${token}E" \
-                | GQ_TOKEN="${token}" GQ_LIST="${skip_shas[*]}" GQ_SEEN="${work}/skip-seen" awk '
-                    BEGIN {
-                        n = split(ENVIRON["GQ_LIST"], listed, " ")
-                        for (i = 1; i <= n; i++) skip[listed[i]] = 1
-                        head = ENVIRON["GQ_TOKEN"] "H "
-                        tail = ENVIRON["GQ_TOKEN"] "E"
-                    }
-                    index($0, head) == 1 { current = substr($0, length(head) + 1); dropping = 0; next }
-                    $0 == tail { if (current in skip) { dropping = 1; print current >> ENVIRON["GQ_SEEN"] }; next }
-                    !dropping { print }
-                ' > "${text}"
-            skipped="$(sort -u "${work}/skip-seen" | wc -l)"
-            echo "public-safety-scan: skipped the patch of ${skipped} listed commits (message and identities still scanned):"
-            sort -u "${work}/skip-seen" | awk '{ print "  " $0 }'
+            skip_log --all
         fi
         git -C "${repo_dir}" for-each-ref \
             --format='ref %(refname)%0atagger %(taggername) %(taggeremail)%0a%(contents)' >> "${text}"
@@ -243,8 +251,12 @@ case "${mode}" in
             echo "public-safety-scan: --range needs a valid revision range that does not start with -" >&2
             exit 2
         fi
-        git -C "${repo_dir}" log -m --no-color -p --text \
-            --format='commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' --end-of-options "${range}" > "${text}"
+        if (( ${#skip_shas[@]} == 0 )); then
+            git -C "${repo_dir}" log -m --no-color -p --text \
+                --format='commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' --end-of-options "${range}" > "${text}"
+        else
+            skip_log --end-of-options "${range}"
+        fi
         ;;
     --stdin)
         cat > "${text}"

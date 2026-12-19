@@ -101,12 +101,79 @@ func TestRangeScanNeedsARange(t *testing.T) {
 	}
 }
 
-func TestTheSkipListIsRefusedForARange(t *testing.T) {
+// A branch that carries an already-listed old commit into its range (cut before a rewrite, a sync
+// merge) must pass on the list, the same list and the same rules as the full audit: only that
+// commit's patch is skipped, and an unlisted commit with the same string still fails.
+func TestARangeHoldingAListedCommitPassesAndAnUnlistedOneFails(t *testing.T) {
 	r := newRangeFixture(t)
-	env := []string{"GQACI_DENYLIST=" + r.denylist, skipEnv + skipList(r.base+" # old")}
+	listed := commitFile(t, r.repo, "carried.txt", "has "+plantedTerm+" carried\n", "an old listed commit")
+	env := []string{"GQACI_DENYLIST=" + r.denylist, skipEnv + skipList(listed+" # old, listed")}
+
+	out, code := scanWith(t, r.repo, scanOptions{env: env}, "--range", r.base+".."+listed)
+	if code != 0 {
+		t.Fatalf("a range holding only a listed commit: exit code = %d, want 0\n%s", code, out)
+	}
+	if !strings.Contains(out, listed) || !strings.Contains(out, "skipped the patch of 1 listed commits") {
+		t.Errorf("the skipped commit is not reported:\n%s", out)
+	}
+
+	unlisted := commitFile(t, r.repo, "again.txt", "has "+plantedTerm+" again\n", "an unlisted leak")
+	out, code = scanWith(t, r.repo, scanOptions{env: env}, "--range", r.base+".."+unlisted)
+	assertLeaksNothing(t, out, code, "range text line")
+}
+
+func TestARangeSkipListFollowsTheSameRules(t *testing.T) {
+	r := newRangeFixture(t)
+	env := []string{"GQACI_DENYLIST=" + r.denylist, skipEnv + skipList(r.base[:12]+" # short")}
 	out, code := scanWith(t, r.repo, scanOptions{env: env}, "--range", r.base+".."+r.added)
 	if code != 2 {
-		t.Fatalf("a skip list with --range: exit code = %d, want 2\n%s", code, out)
+		t.Fatalf("a short sha in the list with --range: exit code = %d, want 2\n%s", code, out)
+	}
+}
+
+func TestRangeHelperPushToTheDefaultBranchWhoseOldTipIsGoneIsRefused(t *testing.T) {
+	r := newRangeFixture(t)
+	// After the push, origin/main IS the pushed commit: the fallback range would be empty and the
+	// scan would read nothing and pass. That must be refused, not passed.
+	git(t, r.repo, "update-ref", "refs/remotes/origin/main", r.added)
+	for name, before := range map[string]string{
+		"zeros":      strings.Repeat("0", 40),
+		"unknown":    strings.Repeat("b", 40),
+		"no payload": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, code := runRangeHelper(t, r.repo, "EVENT_NAME=push", "REF_TYPE=branch", "BEFORE="+before, "SHA="+r.added, "DEFAULT_BRANCH=main")
+			if code != 2 {
+				t.Fatalf("exit code = %d, want 2 (an empty fallback range reads nothing)\n%s", code, out)
+			}
+		})
+	}
+}
+
+func TestRangeHelperRefusesAShallowCheckout(t *testing.T) {
+	r := newRangeFixture(t)
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	git(t, filepath.Dir(r.repo), "clone", "-q", "--depth", "1", "file://"+r.repo, shallow)
+	head := revParse(t, shallow, "HEAD")
+	zeros := strings.Repeat("0", 40)
+	out, code := runRangeHelper(t, shallow, "EVENT_NAME=push", "REF_TYPE=branch", "BEFORE="+zeros, "SHA="+head, "DEFAULT_BRANCH=nowhere")
+	if code != 2 {
+		t.Fatalf("a first push in a shallow checkout would read one commit: exit code = %d, want 2\n%s", code, out)
+	}
+	out, code = runRangeHelper(t, shallow, "EVENT_NAME=pull_request", "PR_BASE_SHA="+head, "PR_HEAD_SHA="+head)
+	if code != 2 {
+		t.Fatalf("a pull request in a shallow checkout: exit code = %d, want 2\n%s", code, out)
+	}
+}
+
+func TestRangeHelperMergeGroupReadsBaseToHead(t *testing.T) {
+	r := newRangeFixture(t)
+	out, code := runRangeHelper(t, r.repo, "EVENT_NAME=merge_group", "MG_BASE_SHA="+r.base, "MG_HEAD_SHA="+r.added)
+	if code != 0 || out != "mode=range\nrange="+r.base+".."+r.added+"\n" {
+		t.Fatalf("exit code = %d, output:\n%s", code, out)
+	}
+	if _, code = runRangeHelper(t, r.repo, "EVENT_NAME=merge_group", "MG_BASE_SHA="+strings.Repeat("a", 40), "MG_HEAD_SHA="+r.added); code != 2 {
+		t.Fatalf("a merge group with an unknown base: exit code = %d, want 2", code)
 	}
 }
 
@@ -198,7 +265,7 @@ func TestRangeHelperTagPushScansTheTagMessage(t *testing.T) {
 
 func TestRangeHelperScheduledAndUnknownEventsRunTheFullAudit(t *testing.T) {
 	r := newRangeFixture(t)
-	for _, event := range []string{"schedule", "workflow_dispatch", "merge_group"} {
+	for _, event := range []string{"schedule", "workflow_dispatch", "release"} {
 		out, code := runRangeHelper(t, r.repo, "EVENT_NAME="+event)
 		if code != 0 || out != "mode=history\n" {
 			t.Errorf("%s: exit code = %d, output:\n%s", event, code, out)

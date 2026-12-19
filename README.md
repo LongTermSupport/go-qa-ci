@@ -381,10 +381,11 @@ This repository must stay safe to publish. Two scans guard it:
   never the term.
   - **History skip (off by default, owner-approved).** `GQACI_HISTORY_SKIP_COMMITS` (in the reusable
     workflow: the `history-skip-commits` input) lists full 40-hex shas, one `<sha> # why` per line,
-    whose patch `--history` does not read. Their messages and identities, and every other commit,
+    whose patch `--history` and `--range` do not read (so a branch that carries a listed old commit
+    into its range passes on the list). Their messages and identities, and every other commit,
     are still scanned; no path, term or ref is ever exempted; the scan prints each skipped sha. A
     short or malformed line, a duplicate or a sha not in history fails the scan, and the list is
-    refused for any mode but `--history`. Feed the input from an Actions variable an admin sets,
+    refused for any mode but `--history` and `--range`. Feed the input from an Actions variable an admin sets,
     never from a file in the change under test. `history-skip-commits-file` may name a readable
     record of the list in the checkout; when that file exists it must match the list exactly, so
     editing the file alone cannot widen the exemption. The secret scan (`scripts/secret-scan.sh`)
@@ -403,6 +404,8 @@ commits not in the base) or a push adds (the pushed range), so an old leak in an
 block unrelated work. A weekly (or manual) run audits every ref with `--history`; red there is the
 report (in this repository it also opens one issue that points at the run), and no change waits on
 it. The reusable workflow does the same for a consumer; add `on: schedule` to the caller to get the
-weekly audit. The secret scan still covers the whole history. `--history` remains the
-pre-publication audit. The pre-publication audit is
+weekly audit; without it an old leak elsewhere is never reported, which is what choosing this
+mode means. A merge group is read as its base..head, and a shallow checkout, or a push whose old tip
+is unknown and already inside the default branch, is refused rather than read short. The secret
+scan still covers the whole history. `--history` remains the pre-publication audit. The pre-publication audit is
 [docs/PUBLICATION-CHECKLIST.md](docs/PUBLICATION-CHECKLIST.md).

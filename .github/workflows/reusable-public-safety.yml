@@ -173,6 +173,8 @@ jobs:
           FORK_PR: "false"
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
           REF_TYPE: ${{ github.ref_type }}
@@ -192,13 +194,15 @@ jobs:
           # A change is judged by the commits IT adds (a pull request: its commits not in the base; a
           # push: the pushed range), so an old leak in another ref never blocks unrelated work. The
           # full audit of every ref runs on a scheduled or manual run: red there is the report, and
-          # nothing waits on it. The skip list applies to that audit only.
+          # nothing waits on it. The skip list (an admin-set input) applies to both, so a branch that
+          # carries a listed old commit into its range passes on the list.
           added="$(.go-qa-ci/.github/scripts/new-commits-range.sh)"
           mode="$(awk -F= '$1 == "mode" { print $2 }' <<< "${added}")"
           range="$(awk -F= '$1 == "range" { print $2 }' <<< "${added}")"
           case "${mode}" in
             range)
-              .go-qa-ci/scripts/public-safety-scan.sh --range "${range}"
+              GQACI_HISTORY_SKIP_COMMITS="${SKIP_COMMITS}" GQACI_HISTORY_SKIP_COMMITS_FILE="${SKIP_COMMITS_FILE}" \
+                .go-qa-ci/scripts/public-safety-scan.sh --range "${range}"
               ;;
             tag)
               git for-each-ref --format='ref %(refname)%0atagger %(taggername) %(taggeremail)%0a%(contents)' "refs/tags/${REF_NAME}" \
