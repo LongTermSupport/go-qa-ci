@@ -79,6 +79,10 @@ const (
 	BashLimitsMasked = "gqaci.bashlimits.masked"
 	// BashLimitsInvalid marks a bash-limits allowlist or configuration that cannot be judged.
 	BashLimitsInvalid = "gqaci.bashlimits.invalid"
+	// SecretsFound marks a credential, key or token in a commit the change adds.
+	SecretsFound = "gqaci.secrets.found"
+	// SecretsInvalid marks a secret scan that cannot be run: no gitleaks, no base, or a suppression file.
+	SecretsInvalid = "gqaci.secrets.invalid"
 	// RulesUnnamed marks a project ast-grep rule that has no id.
 	RulesUnnamed = "gqaci.rules.unnamed"
 	// RulesUntested marks a project ast-grep rule without valid and invalid test cases.
