@@ -111,6 +111,7 @@ var owners = []struct{ prefix, tool string }{
 	{"gqaci.godeps.", "go-deps"},
 	{"gqaci.bashlimits.", "bash-limits"},
 	{"gqaci.rules.", "ast-grep"},
+	{"gqaci.secrets.", "secrets"},
 }
 
 // Collect derives the listing. A tool that cannot report its rules (golangci-lint missing, an

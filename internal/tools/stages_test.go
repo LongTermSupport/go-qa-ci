@@ -262,7 +262,7 @@ func TestSelectPutsStagesAfterTheBuiltinsOfTheirPhaseInDeclaredOrder(t *testing.
 		ran = append(ran, result.Step.Name)
 	}
 	order := strings.Join(ran, " ")
-	if !strings.Contains(order, "fmt prettier record") || !strings.Contains(order, "deadcode weblint vuln") || !strings.HasSuffix(order, "mutants e2e") {
+	if !strings.Contains(order, "fmt prettier record") || !strings.Contains(order, "deadcode secrets weblint vuln") || !strings.HasSuffix(order, "mutants e2e") {
 		t.Errorf("order = %s (selected %v)", order, names)
 	}
 }
