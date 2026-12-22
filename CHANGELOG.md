@@ -2,7 +2,7 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.11.0 (2026-12-22)
 
 ### Changed
 
@@ -23,6 +23,13 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Added
 
+- **A project stage can say `cache = false`.** go-qa then adds `-count=1` to the stage's `go test`
+  command itself and runs the stage in every mode, diff runs included. It is for a test that
+  guards the tree's shape (it lists directories of other packages): a cached pass of it can hide a
+  new file that a clean CI runner fails (the local gate passed what CI failed). The raw `-count`
+  and `-shuffle` flags stay refused outside `when = "full"`, and `cache = false` on a command that
+  is not `go test` is a configuration error. A project with such a stage sets the key on it after
+  taking this release; nothing changes for a stage that does not.
 - **`mutants.workers` bounds how many mutants gremlins tests at once.** An integer, 0 (the default)
   or more, written as `unleash.workers` in the generated gremlins file; 0 writes nothing and keeps
   gremlins' own default of one worker per CPU. A negative value is a configuration error. On a

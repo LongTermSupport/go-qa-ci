@@ -60,6 +60,16 @@ and either behind `env NAME=value ...`, whose `GOFLAGS` it reads too. It reads t
 only: `go test` started through a shell or a script is not seen. A `GOFLAGS` in go-qa's own
 environment is judged by the `test` step itself (docs/runners.md).
 
+## Uncached tests
+
+`cache = false` makes go-qa add `-count=1` right after the `test` word of the stage's `go test`
+command (`command` and `files_command` both), so the stage never passes from Go's test cache. Use it
+for a test that guards the tree's shape: the cache can pass it after a file is added to a directory
+it lists, and a clean runner then fails it. Unlike a raw `-count`, it keeps the stage in every mode,
+diff runs included. It is a configuration error on a command that is not `go test` (read as above:
+`go test ...`, `go -C <dir> test ...`, either behind `env NAME=value ...`). The raw `-count` and
+`-shuffle` flags stay refused outside `when = "full"`. The default, `cache = true`, changes nothing.
+
 ## Files
 
 `{files}` must be a whole argument; it expands to one argument per chosen file, relative to `dir`
