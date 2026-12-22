@@ -87,6 +87,11 @@ that cannot (an integration test against a live service) belongs in a project st
 `when = "full"` that runs it with `-count=1`, so it reruns in full runs and stays out of diff mode
 (docs/stages.md).
 
+A test that guards the tree's shape (it lists directories of other packages and fails for a file
+missing from a table) can pass from the cache while a clean runner fails it. The built-in `test`
+step keeps the cache, so put such a test in a project stage with `cache = false`: go-qa adds
+`-count=1` itself and the stage runs in every mode (docs/stages.md).
+
 In a narrowed diff-mode run the race detector is spent on the changed packages only: their
 importers' tests run too, since a change can break them, but without `-race`, which would rebuild
 every importer for the race detector even where its result is cached. Coverage still counts what
