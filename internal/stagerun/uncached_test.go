@@ -11,8 +11,9 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/stagerun"
 )
 
-// shapeModule is a module whose one test lists a directory outside its own package and fails for a
-// file it does not know: the shape guard of go-qa-ci#109.
+// shapeModule is a module whose one test lists the directory named by SHAPE_DIR, which stands outside
+// the module, and fails for a file it does not know: the shape guard of go-qa-ci#109. go's test cache
+// records only the files inside the module root, so a listing of a directory outside it is no input.
 func shapeModule(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -27,7 +28,7 @@ import (
 )
 
 func TestTheListedDirectoryHoldsOnlyKnownFiles(t *testing.T) {
-	entries, err := os.ReadDir("../listed")
+	entries, err := os.ReadDir(os.Getenv("SHAPE_DIR"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +39,6 @@ func TestTheListedDirectoryHoldsOnlyKnownFiles(t *testing.T) {
 	}
 }
 `,
-		"listed/known.go": "package listed\n",
 	}
 	for name, text := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -74,14 +74,26 @@ func TestAStageWithoutTheCacheSeesAFileAddedToAListedDirectory(t *testing.T) {
 	}
 	t.Setenv("GOCACHE", t.TempDir())
 	t.Setenv("GOFLAGS", "")
+	listed := t.TempDir()
+	t.Setenv("SHAPE_DIR", listed) // set before the first run: the environment is part of go's cache key
+	if err := os.WriteFile(filepath.Join(listed, "known.go"), []byte("package listed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	root := shapeModule(t)
 	no := false
-	uncached := stage.Stage{Name: "shape", Phase: "runners", Says: "s", Fix: "f", Command: []string{"go", "test", "./rules/"}, Cache: &no}
-	if code := run(t, root, uncached); code != 0 {
-		t.Fatalf("first run: exit %d", code)
+	cached := stage.Stage{Name: "shape", Phase: "runners", Says: "s", Fix: "f", Command: []string{"go", "test", "./rules/"}}
+	uncached := cached
+	uncached.Cache = &no
+	for range 2 {
+		if code := run(t, root, cached); code != 0 {
+			t.Fatalf("a run before the change: exit %d", code)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(root, "listed", "new.go"), []byte("package listed\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(listed, "new.go"), []byte("package listed\n"), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if code := run(t, root, cached); code != 0 {
+		t.Skip("go no longer serves this listing from its cache: the hazard this stage key answers is not reproduced here")
 	}
 	if code := run(t, root, uncached); code == 0 {
 		t.Error("cache = false passed a tree its test rejects")
