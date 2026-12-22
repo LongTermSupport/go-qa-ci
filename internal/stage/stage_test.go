@@ -202,6 +202,63 @@ func TestFilesArePassedRelativeToTheStageDirectory(t *testing.T) {
 	}
 }
 
+// Defence for the class "a stage that guards the tree's shape passes from the test cache": a stage
+// that says cache = false gets -count=1 from go-qa itself, in whole and subset runs, in every mode.
+func TestAStageWithoutTheCacheRunsGoTestWithCountOne(t *testing.T) {
+	const declared = "name = \"shape\"\nphase = \"runners\"\nsays = \"s\"\nfix = \"f\"\ncache = false\n"
+	for command, want := range map[string]string{
+		`["go", "test", "./rules/"]`:                                `go test -count=1 ./rules/`,
+		`["go", "-C", "qa", "test", "./rules/"]`:                    `go -C qa test -count=1 ./rules/`,
+		`["go", "-C=qa", "test", "-race", "./..."]`:                 `go -C=qa test -count=1 -race ./...`,
+		`["/usr/local/go/bin/go", "test", "./..."]`:                 `/usr/local/go/bin/go test -count=1 ./...`,
+		`["env", "CGO_ENABLED=0", "go", "-C", "qa", "test", "./x"]`: `env CGO_ENABLED=0 go -C qa test -count=1 ./x`,
+	} {
+		s := parse(t, declared+"command = "+command+"\n")
+		if problems := s.Problems(); len(problems) != 0 {
+			t.Errorf("%s: problems %v", command, problems)
+		}
+		if s.FullOnly() {
+			t.Errorf("%s: cache = false must not make a stage full-only", command)
+		}
+		if got := strings.Join(argv(t, s, false, nil), " "); got != want {
+			t.Errorf("%s: argv %q; want %q", command, got, want)
+		}
+	}
+	subset := parse(t, declared+"command = [\"go\", \"test\", \"./...\"]\nfiles_command = [\"go\", \"test\", \"{files}\"]\nfiles = [\"**/*.go\"]\n")
+	if got := strings.Join(argv(t, subset, true, []string{"a.go"}), " "); got != "go test -count=1 a.go" {
+		t.Errorf("subset run: %q", got)
+	}
+}
+
+func TestAStageThatKeepsTheCacheIsUnchanged(t *testing.T) {
+	const declared = "name = \"shape\"\nphase = \"runners\"\nsays = \"s\"\nfix = \"f\"\n"
+	for _, extra := range []string{"", "cache = true\n"} {
+		s := parse(t, declared+extra+"command = [\"go\", \"test\", \"./...\"]\n")
+		if got := strings.Join(argv(t, s, false, nil), " "); got != "go test ./..." {
+			t.Errorf("%q: argv %q", extra, got)
+		}
+	}
+}
+
+func TestNoCacheNeedsAGoTestCommandAndTakesNoRawRerunFlag(t *testing.T) {
+	const declared = "name = \"shape\"\nphase = \"runners\"\nsays = \"s\"\nfix = \"f\"\ncache = false\n"
+	for _, command := range []string{
+		`["shellcheck", "x.sh"]`, `["go", "vet", "./..."]`, `["bash", "-c", "go test ./..."]`, `["env", "A=b", "go", "build"]`,
+	} {
+		if problems := strings.Join(parse(t, declared+"command = "+command+"\n").Problems(), "\n"); !strings.Contains(problems, "cache = false") || !strings.Contains(problems, "go test") {
+			t.Errorf("%s: problems %q", command, problems)
+		}
+	}
+	files := parse(t, declared+"command = [\"go\", \"test\", \"./...\"]\nfiles_command = [\"lint\", \"{files}\"]\nfiles = [\"**/*.go\"]\n")
+	if problems := strings.Join(files.Problems(), "\n"); !strings.Contains(problems, "cache = false") {
+		t.Errorf("files_command that is not go test: %q", problems)
+	}
+	raw := parse(t, declared+"command = [\"go\", \"test\", \"-count=1\", \"./...\"]\n")
+	if problems := strings.Join(raw.Problems(), "\n"); !strings.Contains(problems, "when = \"full\"") {
+		t.Errorf("the raw flag stays refused outside a full run: %q", problems)
+	}
+}
+
 func TestAStageDocumentsItselfWithTheCorrectConstruction(t *testing.T) {
 	doc := parse(t, shell).Doc()
 	for _, want := range []string{

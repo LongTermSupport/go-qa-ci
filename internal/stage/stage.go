@@ -88,6 +88,10 @@ type Stage struct {
 	// When is which runs include the stage: always (the default) or full, which leaves it out of
 	// every diff-mode run (`run --changed`).
 	When string `toml:"when"`
+	// Cache is whether a `go test` command may use go's test cache; unset or true is yes. False
+	// makes go-qa add -count=1 itself, in every mode: for a test that reads the tree's shape, which
+	// the cache does not track (a directory listing).
+	Cache *bool `toml:"cache"`
 }
 
 // The values of when.
@@ -110,33 +114,59 @@ const goFlagsVar = "GOFLAGS="
 // -shuffle, gotest.RerunFlag), if command is a go test run. It reads `go test ...`, `go -C dir
 // test ...` and either of those behind `env NAME=value ...`, whose GOFLAGS is read too.
 func forcesGoTestRerun(command []string) (string, bool) {
-	var goFlags []string
-	for len(command) > 0 && (path.Base(filepath.ToSlash(command[0])) == "env" || isAssignment(command[0])) {
-		if value, found := strings.CutPrefix(command[0], goFlagsVar); found {
-			goFlags = strings.Fields(value)
-		}
-		command = command[1:]
-	}
-	if len(command) < 2 || path.Base(filepath.ToSlash(command[0])) != "go" {
+	at, goFlags, ok := goTestAt(command)
+	if !ok {
 		return "", false
 	}
-	command = command[1:]
-	switch {
-	case command[0] == "-C" && len(command) > 2:
-		command = command[2:]
-	case strings.HasPrefix(command[0], "-C="):
-		command = command[1:]
-	}
-	if len(command) == 0 || command[0] != "test" {
-		return "", false
-	}
-	if flag, found := gotest.RerunFlag(command[1:]); found {
+	if flag, found := gotest.RerunFlag(command[at+1:]); found {
 		return flag, true
 	}
 	if flag, found := gotest.RerunFlag(goFlags); found {
 		return goFlagsVar + flag, true
 	}
 	return "", false
+}
+
+// goTestAt reports where the `test` word of a `go test` command is, and the GOFLAGS an `env`
+// prefix sets. It reads `go test ...`, `go -C dir test ...` and either behind `env NAME=value ...`.
+func goTestAt(command []string) (at int, goFlags []string, ok bool) {
+	i := 0
+	for i < len(command) && (path.Base(filepath.ToSlash(command[i])) == "env" || isAssignment(command[i])) {
+		if value, found := strings.CutPrefix(command[i], goFlagsVar); found {
+			goFlags = strings.Fields(value)
+		}
+		i++
+	}
+	if len(command)-i < 2 || path.Base(filepath.ToSlash(command[i])) != "go" {
+		return 0, nil, false
+	}
+	i++
+	switch {
+	case command[i] == "-C" && len(command)-i > 2:
+		i += 2
+	case strings.HasPrefix(command[i], "-C="):
+		i++
+	}
+	if i >= len(command) || command[i] != "test" {
+		return 0, nil, false
+	}
+	return i, goFlags, true
+}
+
+// UsesCache reports whether the stage leaves go test's cache on: the default, off only for
+// `cache = false`.
+func (s Stage) UsesCache() bool {
+	return s.Cache == nil || *s.Cache
+}
+
+// uncached is command with -count=1 right after its `test` word, for a stage that says
+// cache = false. A command that is not `go test` is returned as it is (Problems refuses it).
+func uncached(command []string) []string {
+	at, _, ok := goTestAt(command)
+	if !ok {
+		return command
+	}
+	return slices.Insert(slices.Clone(command), at+1, "-count=1")
 }
 
 // isAssignment reports whether arg is an env-style NAME=value assignment.
@@ -178,6 +208,15 @@ func (s Stage) Problems() []string {
 			if flag, forced := forcesGoTestRerun(command); forced {
 				problems = append(problems, fmt.Sprintf("%s: `go test %s` reruns every test whose result the test cache already holds; "+
 					"drop the flag, or keep it and give the stage `when = \"full\"` so it never runs in diff mode", label, flag))
+			}
+		}
+	}
+	if !s.UsesCache() {
+		for _, command := range [][]string{s.Command, s.FilesCommand} {
+			if _, _, ok := goTestAt(command); command != nil && !ok {
+				problems = append(problems, fmt.Sprintf("%s: `cache = false` uncaches `go test`, and `%s` is not a `go test` command "+
+					"(go-qa reads `go test ...`, `go -C <dir> test ...` and either behind `env NAME=value ...`; "+
+					"a command started through a shell is not seen), so drop the key or fix the command", label, strings.Join(command, " ")))
 			}
 		}
 	}
@@ -265,7 +304,11 @@ func (s Stage) chosenCommand(scoped bool) []string {
 // passed relative to the stage directory). It reports false when the command takes files and there
 // are none: the stage is skipped, never run with nothing to check.
 func (s Stage) Argv(scoped bool, files []string) (argv []string, ok bool) {
-	for _, arg := range s.chosenCommand(scoped) {
+	command := s.chosenCommand(scoped)
+	if !s.UsesCache() {
+		command = uncached(command)
+	}
+	for _, arg := range command {
 		if arg != Files {
 			argv = append(argv, arg)
 			continue
