@@ -1240,6 +1240,13 @@ autonomy:
   environments: [host, docker, podman, lxc, generic]
   hosts: []
 
+# Branch hygiene: the owner's order of 22 Dec (confirmed in this team's questions room, Q173,
+# "1 for now"): no daemon rule stands in the way of branch hygiene, so the removal-rate limit is
+# lifted while the limit is discussed with hooks-daemon. window_days stays at its default.
+branches:
+  reject:
+    refuse_after: 1000
+
 # Pseudo-events: handlers driven on a trigger ratio over real events rather
 # than by a hook event of their own. The two nitpick detectors live ONLY here —
 # a `hedging_language_detector` / `dismissive_language_detector` entry under
