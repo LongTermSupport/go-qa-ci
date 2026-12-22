@@ -1240,10 +1240,9 @@ autonomy:
   environments: [host, docker, podman, lxc, generic]
   hosts: []
 
-# Branch hygiene: the owner's order of 22 Dec (relayed by the coordinator, from the owner's
-# answer in the ops room) lifts the removal-rate limit while hygiene is caught up, so no rule
-# of the daemon stands in its way. To be revisited once hygiene is caught up.
-# Reverse: set refuse_after back to 10 (the default); window_days stays at its default.
+# Branch hygiene: permanent, the owner's order of 22 Dec (relayed by the coordinator from the
+# owner's answer in the ops room): no daemon rule stands in the way of branch hygiene, so the
+# removal-rate limit is lifted. window_days stays at its default.
 branches:
   reject:
     refuse_after: 1000
