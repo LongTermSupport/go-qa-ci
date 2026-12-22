@@ -38,6 +38,7 @@ fails as not implemented; neither counts as a pass. Within a phase the built-in 
 |           | `deadcode`       | functions unreachable from every `main` function and test (modules with a `main` package)                                                                                           |
 |           | `go-deps`        | off by default: every module `go.mod` requires is on a dependency allowlist with its reason (`gqaci.godeps.unlisted`, `.pseudo`, `.replace`, `.stale`, `.keepout`, `.invalid`; docs/go-deps.md) |
 |           | `bash-limits`    | off by default: every bash file is held to small-helper limits (60 code lines, 90 statements, 4 functions, no associative arrays, no interactive UI, no data parsing past one `jq`) with a ratchet allowlist that only shrinks; `gqaci.bashlimits.*`, docs/bash-limits.md |
+|           | `secrets`        | gitleaks over the commits this change adds (after the merge base with `[secrets] base`), values redacted, no allowlist honoured; a tracked `.gitleaks.toml` or `.gitleaksignore` is itself a finding; opt out with `tools.secrets = false` |
 | runners   | `vuln`           | govulncheck, symbol-level                                                                                                                                                           |
 |           | `mod`            | `go mod tidy -diff`, then `go mod verify`                                                                                                                                           |
 |           | `build`          | `go build -o /dev/null ./...`: every package, for the host GOOS/GOARCH and default tags, compiled without its tests     |
@@ -243,12 +244,16 @@ coverage = true
 mutants = true
 go_deps = false              # opt in: see [go_deps] and docs/go-deps.md
 bash_limits = false           # opt in: see [bash_limits] and docs/bash-limits.md
+secrets = true                # gitleaks over the commits the change adds; false opts out
 
 [ast_grep]
 bundled = true               # run the bundled gqaci.ast.* pack beside the project's own rules
 
 [go_deps]
 allowlist = "go-deps.allowlist"  # the dependency allowlist, relative to each Go module's directory
+
+[secrets]
+base = "origin/main"         # the commits after its merge base with HEAD are scanned
 
 [bash_limits]
 allowlist = "qa/bash-limits.allowlist"  # the ratchet allowlist, relative to the root

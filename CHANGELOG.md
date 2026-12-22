@@ -2,6 +2,23 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Added
+
+- **A `secrets` step scans the commits a change adds for credentials.** gitleaks, at the version
+  `tools.lock` pins, runs over the commits after the merge base of `HEAD` with `[secrets] base`
+  (default `origin/main`), so a change is judged by what it adds and old history never blocks it. It
+  is the scan the CI public-safety job runs, brought into the local gate, so a secret is found before
+  the push. Findings are redacted (`gqaci.secrets.found`). The scan honours no allowlist: it reads no
+  gitleaks configuration, ignore file or baseline, empties every `GITLEAKS_` setting of the
+  environment, and ignores `gitleaks:allow` comments. A scan that cannot run is a failure, never a
+  pass (`gqaci.secrets.invalid`): no gitleaks, no merge base with the base ref, or a project that
+  tracks a `.gitleaks.toml` or `.gitleaksignore`, which would let it hide a finding. It is on by
+  default. **A project that tracks a gitleaks suppression file fails the step until the file is removed
+  or the step is turned off with `tools.secrets = false`**, and a project whose clone has no
+  `origin/main` sets `[secrets] base`.
+
 ## v0.11.0 (2026-12-22)
 
 ### Changed
