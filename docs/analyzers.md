@@ -39,8 +39,9 @@ driver = "./driver"      # the main package, relative to that module
 
 `module` must be a relative path inside the root holding a `go.mod`, and needs `driver`. The nested
 module is not part of the root module, so `go vet ./...` over the root does not enter it; list it
-under `modules` as well to have the tools that work per module (`golangci`, `test`, ...) run over
-it too. In `--changed` runs, a change to a file the driver binary is built from widens the run to the whole
+under `modules` as well to have the tools that work per module (`golangci`, `build`, ...) run over
+it too. The `test` and `coverage` steps run its tests anyway, so a broken rule cannot pass unseen;
+its coverage is reported as a note and is not judged against `fail_under_statements`. In `--changed` runs, a change to a file the driver binary is built from widens the run to the whole
 project, because a changed rule must be re-applied everywhere. Those files are the non-test files
 (and embedded files) of the driver package and of every package of the project it links, found with
 `go list -deps`. A `_test.go` file or a `testdata` fixture is not compiled into the driver, so a

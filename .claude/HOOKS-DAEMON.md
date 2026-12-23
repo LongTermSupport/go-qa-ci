@@ -1,10 +1,10 @@
 # Hooks Daemon - Active Configuration
 
-> Generated on 2026-12-15 (v3.80.0) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
+> Generated on 2026-12-23 (v3.80.17) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
 
 ## Active Handlers
 
-### PreToolUse (61 handlers)
+### PreToolUse (63 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -42,7 +42,9 @@
 | 20 | pip_break_system | BLOCKING | Block pip install --break-system-packages commands |
 | 21 | host_command_guard | BLOCKING | Deny the four commands of owner ruling A6 that reach past the project |
 | 21 | host_seat_lane_guard | BLOCKING | Refuse a host-duty seat's test, build, lint or QA command |
+| 21 | seat_terminal_wait_guard | BLOCKING | Deny EnterPlanMode while a teamchat seat is connected |
 | 21 | sudo_pip | BLOCKING | Block sudo pip install commands |
+| 23 | ask_user_question_blocker | BLOCKING | Allow AskUserQuestion only when every question is prefix-justified |
 | 30 | plan_status_snapshot | ADVISORY | Record a PLAN.md's pre-write status for `goal_injection` to consume |
 | 31 | plan_journal_guard | BLOCKING | Deny a journal entry written by hand rather than through `mkplan.bash --journal` |
 | 36 | bash_safe_mode | ADVISORY | Require a bash safety prelude on multi-statement Bash invocations |
@@ -53,8 +55,8 @@
 | 39 | resume_guard | BLOCKING | Gate a SendMessage that would cold-resume a large stopped agent |
 | 39 | subagent_context_budget | BLOCKING | Advise a subagent past ``soft_tokens``; past ``hard_tokens`` allow only its handoff |
 | 40 | branch_creation_guard | BLOCKING | Hold the open work branches to ``branches.wip.cap`` (the deny starts ``wip.creation_grace`` |
-| 40 | gh_issue_comments | BLOCKING | Ensure gh issue view commands always include --comments flag |
-| 40 | gh_pr_comments | BLOCKING | Ensure gh pr view commands always include --comments flag |
+| 40 | gh_issue_comments | BLOCKING | Ensure gh issue view commands use --json with body and comments |
+| 40 | gh_pr_comments | BLOCKING | Ensure gh pr view commands use --json with body and comments |
 | 42 | conflict_marker_commit_gate | BLOCKING | Deny a commit that would record a merge-conflict marker |
 | 42 | global_npm_advisor | NON-TERMINAL | Advise on global npm/yarn package installations |
 | 42 | installed_plugin_edit_advisor | ADVISORY | Say so when a write lands in an installed Claude Code plugin's files |
@@ -92,7 +94,7 @@
 | 42 | scratch_inventory_refresher | ADVISORY | Start an inventory refresh after a directory-creating command into scratch |
 | 44 | ci_state_reading | ADVISORY | Read a `gh` CI output as queued, stuck, pending or unknown. Advisory, never denies |
 
-### SessionStart (34 handlers)
+### SessionStart (35 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -107,6 +109,7 @@
 | 51 | plugin_hooks_advisor | ADVISORY | Name the enabled plugins whose hooks run beside the daemon's |
 | 52 | optimal_config_checker | ADVISORY | Check Claude Code environment for optimal configuration on session start |
 | 53 | git_filemode_checker | ADVISORY | Warn when git core.fileMode=false is detected |
+| 53 | pre_push_hook_gap_checker | ADVISORY | Warn when the daemon's pre-push hook is not in the effective hooks directory |
 | 54 | gitignore_safety_checker | ADVISORY | Warn when required .claude/ paths are absent from .gitignore |
 | 55 | suggest_status_line | ADVISORY | Suggest setting up daemon-based statusline on session start |
 | 56 | branch_sweep | ADVISORY | Summarise branches that need attention: unpushed, merged, dormant, over the cap |
@@ -153,11 +156,12 @@
 | 57 | standing_authorisations | ADVISORY | Inject the authorisations a project has recorded in its config |
 | 58 | daemon_upgrade_detector | ADVISORY | Advise when the INSTALLED daemon version has changed underneath this process |
 
-### PermissionRequest (1 handler)
+### PermissionRequest (2 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
 | 10 | auto_approve_reads | TERMINAL | Auto-approve read-only tool permission requests |
+| 20 | seat_permission_prompt_guard | TERMINAL | Deny a permission request while a teamchat seat is connected |
 
 ### Notification (1 handler)
 
@@ -226,11 +230,12 @@
 |----------|---------|----------|-------------|
 | 50 | worktree_remove | TERMINAL | Remove a worktree without loss, then delete its branch when proven merged |
 
-### PostToolUseFailure (1 handler)
+### PostToolUseFailure (2 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
 | 10 | agent_terminated_early_failure_detector | ADVISORY | PostToolUseFailure advisory: surfaces a foreground Agent/Task dispatch killed by a harness usage limit |
+| 20 | branch_reject_dispatch_releaser | NON-TERMINAL | Release a review dispatch record when its Agent call failed before any agent ran |
 
 ### StopFailure (1 handler)
 

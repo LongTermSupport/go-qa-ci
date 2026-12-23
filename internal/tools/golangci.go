@@ -24,6 +24,18 @@ func (e Executor) modules() []string {
 // modulePaths returns the scope entries that belong to module, relative to its directory, and
 // whether the module is in scope at all. A nil slice with true means the whole module.
 func (e Executor) modulePaths(module string) (paths []string, inScope bool) {
+	return e.modulePathsIn(e.modules(), module)
+}
+
+// testModules is modules() plus the nested module holding the analyzer driver, which only the
+// test and coverage steps cover (see config.Config.TestModules).
+func (e Executor) testModules() []string {
+	return e.Ctx.Config.TestModules()
+}
+
+// modulePathsIn is modulePaths among the given modules: a scope entry belongs to the deepest of
+// them that contains it.
+func (e Executor) modulePathsIn(among []string, module string) (paths []string, inScope bool) {
 	if len(e.Ctx.Scope) == 0 {
 		return nil, true
 	}
@@ -31,7 +43,7 @@ func (e Executor) modulePaths(module string) (paths []string, inScope bool) {
 		if entry == "." {
 			return nil, true
 		}
-		if owner := e.owner(entry); owner == module {
+		if owner := ownerAmong(among, entry); owner == module {
 			rel := strings.TrimPrefix(strings.TrimPrefix(entry, module), "/")
 			if rel == "" {
 				return nil, true
@@ -42,10 +54,10 @@ func (e Executor) modulePaths(module string) (paths []string, inScope bool) {
 	return paths, len(paths) > 0
 }
 
-// owner is the module whose directory is the deepest one containing entry.
-func (e Executor) owner(entry string) string {
+// ownerAmong is the deepest of the given modules whose directory contains entry.
+func ownerAmong(among []string, entry string) string {
 	best := ""
-	for _, module := range e.modules() {
+	for _, module := range among {
 		if module == "" || entry == module || strings.HasPrefix(entry, module+"/") {
 			if len(module) >= len(best) {
 				best = module
@@ -89,7 +101,10 @@ func (e Executor) runFmt() pipeline.Outcome {
 	}
 	check := !e.Ctx.Fix && !e.Ctx.CI
 	var before map[string]string
-	if e.Ctx.CI {
+	// A run that rewrites files, in CI or locally, takes the working tree first so it can say what it
+	// changed: CI fails on it, a local run passes and says so (issue 101).
+	tracked := e.Ctx.CI || !check
+	if tracked {
 		if before, err = worktree.Snapshot(e.Ctx.Root); err != nil {
 			return e.fail("%v", err)
 		}
@@ -127,20 +142,38 @@ func (e Executor) runFmt() pipeline.Outcome {
 	if err != nil {
 		return e.fail("%v", err)
 	}
-	if e.Ctx.CI {
-		after, snapErr := worktree.Snapshot(e.Ctx.Root)
-		if snapErr != nil {
-			return e.fail("%v", snapErr)
-		}
-		if changed := worktree.Changed(before, after); len(changed) > 0 {
-			return e.fail("error[fmt]: working tree changed: formatting rewrote %s; commit the formatted code, which is this diff:\n%s",
-				strings.Join(changed, ", "), strings.Join(ciDiffs, "\n"))
+	if tracked {
+		if outcome, stop := e.judgeRewrite(before, ciDiffs); stop {
+			return outcome
 		}
 	}
 	if failed {
 		return pipeline.Failed()
 	}
 	return pipeline.Passed()
+}
+
+// judgeRewrite compares the working tree with the snapshot taken before the formatters ran. Files
+// they changed fail a CI run, with the diff taken beforehand; a local run says which files it
+// rewrote and goes on (issue 101). It reports an outcome and true only where the stage must stop.
+func (e Executor) judgeRewrite(before map[string]string, ciDiffs []string) (pipeline.Outcome, bool) {
+	after, err := worktree.Snapshot(e.Ctx.Root)
+	if err != nil {
+		return e.fail("%v", err), true
+	}
+	changed := worktree.Changed(before, after)
+	if len(changed) == 0 {
+		return pipeline.Outcome{}, false
+	}
+	if e.Ctx.CI {
+		return e.fail("error[fmt]: working tree changed: formatting rewrote %s; commit the formatted code, which is this diff:\n%s",
+			strings.Join(changed, ", "), strings.Join(ciDiffs, "\n")), true
+	}
+	if _, err := fmt.Fprintf(e.Stderr, "note[fmt]: formatting rewrote %d file(s), still passing; they are changed in your working tree, so stage them before you commit: %s\n",
+		len(changed), strings.Join(changed, ", ")); err != nil {
+		return e.fail("writing the note: %v", err), true
+	}
+	return pipeline.Outcome{}, false
 }
 
 // runGolangci runs the aggregated linters, keeps the findings inside the scope that the project

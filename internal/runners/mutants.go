@@ -23,6 +23,8 @@ type MutantsOptions struct {
 	Base string
 	// ThresholdEfficacy is the least percentage of mutants the tests must kill.
 	ThresholdEfficacy int
+	// Workers bounds how many mutants gremlins tests at once; 0 keeps its default (one per CPU).
+	Workers int
 }
 
 // efficacyMargin turns "at least N percent" into gremlins' "fail when efficacy <= threshold": the
@@ -41,13 +43,22 @@ const timeoutCoefficient = 10
 // as 0 and no gate applies) but honours the same key from a configuration file. gremlins fails when
 // efficacy <= threshold and treats 0 as no gate, so a threshold of N percent is written as N less
 // efficacyMargin, and a threshold of 0 stays 0.
-func MutantsConfig(thresholdEfficacy int) string {
+//
+// workers bounds how many mutants gremlins tests at once (its default is one per CPU, which
+// oversubscribes a small or loaded machine); 0 writes no key and leaves that default. gremlins
+// has no setting for the `-p` of the go test it starts, and its `test-cpu` is passed to go test
+// as the single argument "-cpu N", and in a real v0.6.0 run that made every mutant read as
+// killed (issue 86): workers is the only bound, and test-cpu is never set.
+func MutantsConfig(thresholdEfficacy, workers int) string {
 	threshold := 0.0
 	if thresholdEfficacy > 0 {
 		threshold = float64(thresholdEfficacy) - efficacyMargin
 	}
-	return "unleash:\n  timeout-coefficient: " + strconv.Itoa(timeoutCoefficient) +
-		"\n  threshold:\n    efficacy: " + strconv.FormatFloat(threshold, 'f', -1, 64) + "\n"
+	text := "unleash:\n  timeout-coefficient: " + strconv.Itoa(timeoutCoefficient) + "\n"
+	if workers > 0 {
+		text += "  workers: " + strconv.Itoa(workers) + "\n"
+	}
+	return text + "  threshold:\n    efficacy: " + strconv.FormatFloat(threshold, 'f', -1, 64) + "\n"
 }
 
 // MutantsArgs are the arguments of `gremlins unleash` for the options, reading the threshold from
@@ -80,7 +91,7 @@ func Mutants(ctx context.Context, dir string, opts MutantsOptions) (output strin
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(configDir)) }()
 	configPath := filepath.Join(configDir, "gremlins.yaml")
-	if writeErr := os.WriteFile(configPath, []byte(MutantsConfig(opts.ThresholdEfficacy)), 0o600); writeErr != nil {
+	if writeErr := os.WriteFile(configPath, []byte(MutantsConfig(opts.ThresholdEfficacy, opts.Workers)), 0o600); writeErr != nil {
 		return "", false, fmt.Errorf("write %s: %w", configPath, writeErr)
 	}
 	args, err := MutantsArgs(opts, configPath)

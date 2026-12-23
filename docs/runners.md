@@ -62,6 +62,13 @@ forces a local run the same way, for a nightly or release run that wants a fresh
 test and coverage steps; empty keeps Go's default. A value that is not a positive duration is a
 configuration error.
 
+**Fewer packages at once on a loaded machine.** `test.package_parallelism = 4` is passed as `-p 4`
+and `test.test_parallelism` as `-parallel`, to every `go test` invocation of the test and coverage
+steps and each shard. 0 keeps Go's default (GOMAXPROCS). They are on the command line, so they win
+over a `-p` in `GOFLAGS`. A negative value is a configuration error. Changing `package_parallelism`
+keeps cached results; changing `test_parallelism` reruns once, because go keys its cache on
+`-parallel`.
+
 A cached run fails, naming the flag, when `GOFLAGS` (including what `go env -w` set) holds `-count`
 or `-shuffle`: the run would claim the cache and silently not use it.
 
@@ -79,6 +86,11 @@ configuration through environment variables, a fake clock, a fake in place of th
 that cannot (an integration test against a live service) belongs in a project stage with
 `when = "full"` that runs it with `-count=1`, so it reruns in full runs and stays out of diff mode
 (docs/stages.md).
+
+A test that guards the tree's shape (it lists directories of other packages and fails for a file
+missing from a table) can pass from the cache while a clean runner fails it. The built-in `test`
+step keeps the cache, so put such a test in a project stage with `cache = false`: go-qa adds
+`-count=1` itself and the stage runs in every mode (docs/stages.md).
 
 In a narrowed diff-mode run the race detector is spent on the changed packages only: their
 importers' tests run too, since a change can break them, but without `-race`, which would rebuild
@@ -122,6 +134,15 @@ from a configuration file. gremlins fails when efficacy is at or below the thres
 as no gate, so the file holds `threshold_efficacy` less 0.0001: a run at exactly the threshold
 passes, one below it fails. A test with a real gremlins run (it fails when gremlins is not
 installed, as every test needing a pinned tool does) proves the gate; the fakes in the other tests only prove the exit code is honoured.
+
+`mutants.workers` bounds how many mutants gremlins tests at once, written as `unleash.workers` in
+the same file (0, the default, writes nothing and leaves gremlins' own default of one worker per
+CPU). On a small or loaded machine a lower value keeps mutants from timing out, which gremlins
+counts as not killed. There is no upper bound: a very large value makes that many workers. It is
+the only bound gremlins offers: it has no setting for the `-p` of the `go test` it starts, and its
+`test-cpu` setting is passed to `go test` as the single argument `-cpu N`. Do not use it: in a
+real v0.6.0 run it made every mutant read as killed, even with a test that asserts nothing (issue
+86).
 
 ## Recorded gaps (TOOLING-SPEC 9.2)
 

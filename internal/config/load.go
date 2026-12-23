@@ -147,6 +147,9 @@ func (c Config) problems(root string) []string {
 	if c.Mutants.ThresholdEfficacy < 0 || c.Mutants.ThresholdEfficacy > maxPercent {
 		problems = append(problems, fmt.Sprintf("mutants.threshold_efficacy must be between 0 and %d", maxPercent))
 	}
+	if c.Mutants.Workers < 0 {
+		problems = append(problems, "mutants.workers must be 0 (gremlins' default) or more")
+	}
 	if !c.Mutants.Mode.Valid() {
 		problems = append(problems, fmt.Sprintf("mutants.mode %q is unknown (want off, diff or full)", c.Mutants.Mode))
 	}
@@ -154,6 +157,12 @@ func (c Config) problems(root string) []string {
 		if d, err := time.ParseDuration(c.Test.Timeout); err != nil || d <= 0 {
 			problems = append(problems, fmt.Sprintf("test.timeout %q must be a positive Go duration such as \"30m\"", c.Test.Timeout))
 		}
+	}
+	if c.Test.PackageParallelism < 0 {
+		problems = append(problems, fmt.Sprintf("test.package_parallelism %d must be 0 (go's default) or a positive integer", c.Test.PackageParallelism))
+	}
+	if c.Test.TestParallelism < 0 {
+		problems = append(problems, fmt.Sprintf("test.test_parallelism %d must be 0 (go's default) or a positive integer", c.Test.TestParallelism))
 	}
 	problems = append(problems, c.Record.Problems()...)
 	for _, ref := range []struct{ key, value string }{{"record.history_base", c.Record.HistoryBase}, {"mutants.base", c.Mutants.Base}, {"bash_limits.base", c.BashLimits.Base}} {

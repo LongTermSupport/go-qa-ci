@@ -2,6 +2,125 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Changed
+
+- **A local `fmt` run says which files it rewrote.** The stage still rewrites the tracked Go files
+  and passes, but it now prints one `note[fmt]` line with the count and the paths when it changed
+  any, so the rewrite is not seen only in `git status` (issue 101). CI is unchanged: it fails on the
+  changed working tree. A run that changes nothing prints nothing, and `--no-fix` is unchanged. A
+  local run that left the tree changed does not fail; that stricter shape is not taken.
+
+### Fixed
+
+- **`fmt` leaves `testdata`, `_`- and `.`-prefixed directories alone when it is given a file list.**
+  In a tree that holds git-ignored Go, fmt is given the files git would publish instead of the
+  module directory, and that list included fixture directories that Go itself leaves out of `./...`.
+  A fixture written to be malformed was then rewritten by every local run, and a test that read it
+  failed. The list now leaves those directories out, as the directory form always did.
+
+## v0.11.0 (2026-12-22)
+
+### Changed
+
+- **A tool download that fails for a transient reason is retried.** The pinned tools' release
+  archives are fetched up to 4 times (waiting 2, 4 then 6 seconds) after a network error, a 5xx, a
+  408 or 429, a rate-limited 403 (one carrying `Retry-After` or `X-RateLimit-Remaining: 0`; the
+  wait follows `Retry-After`, capped at 30 seconds) or a body cut short. Each attempt is bounded to
+  5 minutes, replacing the one 15-minute bound over the whole fetch, and starts from an empty
+  buffer, so a half archive never reaches the pinned sha256 check. A 404, a checksum mismatch, a
+  certificate or redirect failure and a cancelled run still fail at once. A flaky download no
+  longer fails the install step of a consumer's run.
+- **The test and coverage steps run the tests of the nested analyzers module.** A project that
+  keeps its own rules in a nested module (`analyzers.module`) had that module outside `./...`, so a
+  broken rule or a drifted rule table passed the gate. The test and coverage steps now include it
+  (whether or not it is also listed under `modules`); its coverage is reported as a note and not
+  judged against `fail_under_statements`. Every other step is unchanged. A project whose nested
+  module has failing tests will see the test step fail where it passed before.
+
+### Added
+
+- **A project stage can say `cache = false`.** go-qa then adds `-count=1` to the stage's `go test`
+  command itself and runs the stage in every mode, diff runs included. It is for a test that
+  guards the tree's shape (it lists directories of other packages): a cached pass of it can hide a
+  new file that a clean CI runner fails (the local gate passed what CI failed). The raw `-count`
+  and `-shuffle` flags stay refused outside `when = "full"`, and `cache = false` on a command that
+  is not `go test` is a configuration error. A project with such a stage sets the key on it after
+  taking this release; nothing changes for a stage that does not.
+- **`mutants.workers` bounds how many mutants gremlins tests at once.** An integer, 0 (the default)
+  or more, written as `unleash.workers` in the generated gremlins file; 0 writes nothing and keeps
+  gremlins' own default of one worker per CPU. A negative value is a configuration error. On a
+  small or loaded machine a lower value keeps mutants from timing out, which gremlins counts as not
+  killed. There is no upper bound. The docs also say not to use gremlins' own `test-cpu` setting:
+  in a real v0.6.0 run it made every mutant read as killed (issue 86).
+- **`test.package_parallelism` and `test.test_parallelism` set go test's `-p` and `-parallel`.**
+  Integers, 0 (the default) or more; 0 leaves Go's own default (GOMAXPROCS). A positive value is
+  passed on the command line of every `go test` of the test and coverage steps and of each shard,
+  so it wins over a `-p` in `GOFLAGS`; a negative value is a configuration error. Changing
+  `package_parallelism` keeps cached test results; changing `test_parallelism` reruns once, because
+  Go keys its cache on `-parallel`. For a loaded machine or a runner with few CPUs.
+
+## v0.10.0 (2026-12-19)
+
+### Added
+
+- **The bash-limits gate is a new public package, `github.com/LongTermSupport/go-qa-ci/bashlimits`**
+  (issue 80). It runs git through `os/exec` and imports the standard library and the bash parser
+  `mvdan.cc/sh/v3` only (Go 1.26 or later). The exported surface is exactly `Run`, `Options`,
+  `Policy` (with `Validate`, `ExemptionFor`, `IsDaemonOwned`, `IsTestCode`, so a repository can test
+  its own table), `Mode` and its four values, `Result`, `Finding` and the `Kind*` constants,
+  `Exemption`, `Git`, `OSGit`, `RefusedError`, `SeedRefusedError` (a seed that finds an allowlist),
+  `MeasurerVersion`, the three limit constants and `MaskedRuleID`. The measurer lives in
+  `internal/bashlimitscore`, and tests pin the exported names and members.
+- **`.../bashlimits/cli` is the `qa-bash-limits` command's shell**: `App` (`Git`, `Out`, `Err`,
+  `Policy`, `Program`, `DefaultAllowlist`, `Run`), the flags `--base --root --allowlist --update
+  --remeasure --seed`, and the exit codes `ExitOK` 0, `ExitFailure` 1, `ExitCannotRun` 2 and
+  `ExitUsage` 64, with `DefaultAllowlist` and `DefaultProgram`.
+- **Import them from the nested QA module**, not a main module: the import adds go-qa-ci's
+  requirements to the importing module's `go.mod`.
+
+### Changed (what a consumer's own copy of this command will see when it switches)
+
+- **A base with no allowlist fails closed**: only an empty list passes against it, and any other
+  list is exit 2 ("has no allowlist at <ref>"), as the copies do. go-qa's own gate keeps the rule
+  introduced in v0.7.0 (it judges against what `--seed` would write) by setting the new
+  `bashlimits.Options.SeedBaseline`, so go-qa's behaviour is unchanged.
+- **`--root` must be the git top level**; a subdirectory is exit 2. The copies did not check.
+- Writing an allowlist creates its directory (mode 0750 before the umask); the copies failed on a
+  missing directory.
+- The header of a written allowlist and the texts that tell the reader what to run name the
+  command's `Program`, not `go-qa bash-limits`; the message for a missing base names `--base`.
+
+## v0.9.0 (2026-12-19)
+
+### Changed
+
+- **The reusable public-safety workflow's denylist scan blocks on the commits a change adds, not on
+  every ref.** A pull request is judged by its commits not in the base, a merge group by its
+  base..head, a push by the pushed range (`scripts/public-safety-scan.sh --range BASE..HEAD`, with
+  `.github/scripts/new-commits-range.sh` placing each event). An old leak in another ref no longer
+  blocks unrelated work. What it cannot place (a shallow checkout, a push to the default branch
+  whose old tip is unknown) fails the scan instead of reading nothing. The full audit of every ref
+  and tag message (`--history`) runs on a scheduled or manual run and gates nothing: add
+  `on: schedule` to the calling workflow to get it, or an old leak elsewhere is never reported.
+  The secret scan is unchanged. This is the new default for every consumer.
+
+### Added
+
+- **`history-skip-commits` and `history-skip-commits-file` inputs on the reusable public-safety
+  workflow** (off by default). `history-skip-commits` is a list of full 40-hex commit shas, one
+  `<sha> # why` per line, whose patch the denylist scan does not read (their messages and
+  identities, and every other commit, are still scanned). Feed it from an Actions variable an admin
+  sets, never from a file in the change under test; `history-skip-commits-file` may name a record
+  of it in the checkout, which must equal the list exactly. A short, duplicate or malformed line,
+  or a sha not in history, fails the scan. The list applies to `--history` and `--range`.
+
+### Fixed
+
+- The Go toolchain line moves to go1.26.12 (GO-2026-7049, GO-2026-7052, `net/http`); the `go`
+  directive is unchanged, so a consumer's Go floor does not move.
+
 ## v0.8.0 (2026-12-09)
 
 ### Changed

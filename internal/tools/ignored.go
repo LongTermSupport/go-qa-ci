@@ -90,5 +90,22 @@ func (e Executor) unignoredGoFiles(module string) ([]string, error) {
 	if err != nil || len(ignoredGo) == 0 {
 		return nil, err
 	}
-	return gitscope.GoFiles(context.Background(), dir)
+	files, err := gitscope.GoFiles(context.Background(), dir)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(files, leftOutByGo), nil
+}
+
+// leftOutByGo reports whether Go leaves name out of ./...: a directory called testdata, or one whose
+// name starts with _ or ., anywhere on the path. A file list given to fmt must leave them out too,
+// or a run in a tree that holds ignored Go formats fixtures that are meant to be malformed.
+func leftOutByGo(name string) bool {
+	dirs := strings.Split(name, "/")
+	for _, dir := range dirs[:len(dirs)-1] {
+		if dir == "testdata" || strings.HasPrefix(dir, "_") || (strings.HasPrefix(dir, ".") && dir != ".") {
+			return true
+		}
+	}
+	return false
 }
