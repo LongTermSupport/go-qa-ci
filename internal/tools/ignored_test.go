@@ -46,6 +46,28 @@ func TestFmtIgnoresAGitIgnoredDirectory(t *testing.T) {
 	}
 }
 
+func TestFmtGivenAFileListLeavesTestdataAlone(t *testing.T) {
+	root := gitWorkTree(t, map[string]string{
+		".gitignore":           "untracked/\n",
+		"p/p.go":               "// Package p is a fixture.\npackage p\n",
+		"p/testdata/golden.go": unformattedCode,
+		"p/_old/x.go":          unformattedCode,
+		"untracked/dist/a.go":  "package main\n",
+	})
+	outcome, stderr := runStep(t, tools.Context{Root: root, Fix: true}, "fmt")
+	if outcome.Kind != pipeline.KindPassed {
+		t.Fatalf("got %+v\n%s", outcome, stderr)
+	}
+	for _, name := range []string{"p/testdata/golden.go", "p/_old/x.go"} {
+		if got := readFixture(t, root, name); got != unformattedCode {
+			t.Errorf("%s was rewritten: Go leaves such a directory out of ./..., so a file list must too: %q", name, got)
+		}
+	}
+	if strings.Contains(stderr, "note[fmt]") {
+		t.Errorf("a file the run leaves alone was reported as rewritten:\n%s", stderr)
+	}
+}
+
 func TestSuppressionIgnoresAGitIgnoredDirectory(t *testing.T) {
 	root := ignoredDirFixture(t)
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "suppression")

@@ -2,6 +2,24 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Changed
+
+- **A local `fmt` run says which files it rewrote.** The stage still rewrites the tracked Go files
+  and passes, but it now prints one `note[fmt]` line with the count and the paths when it changed
+  any, so the rewrite is not seen only in `git status` (issue 101). CI is unchanged: it fails on the
+  changed working tree. A run that changes nothing prints nothing, and `--no-fix` is unchanged. A
+  local run that left the tree changed does not fail; that stricter shape is not taken.
+
+### Fixed
+
+- **`fmt` leaves `testdata`, `_`- and `.`-prefixed directories alone when it is given a file list.**
+  In a tree that holds git-ignored Go, fmt is given the files git would publish instead of the
+  module directory, and that list included fixture directories that Go itself leaves out of `./...`.
+  A fixture written to be malformed was then rewritten by every local run, and a test that read it
+  failed. The list now leaves those directories out, as the directory form always did.
+
 ## v0.11.0 (2026-12-22)
 
 ### Changed

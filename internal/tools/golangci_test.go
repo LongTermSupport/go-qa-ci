@@ -247,6 +247,27 @@ func TestFmtInCIFailsBecauseTheWorkingTreeChanged(t *testing.T) {
 	}
 }
 
+func TestFmtLocalRunSaysWhichFilesItRewroteAndStillPasses(t *testing.T) {
+	root := fixture(t, map[string]string{"p/p.go": unformattedCode, "p/ok.go": "// Package p is a fixture.\npackage p\n"})
+	outcome, stderr := runStep(t, tools.Context{Root: root, Fix: true}, "fmt")
+	if outcome.Kind != pipeline.KindPassed {
+		t.Fatalf("a local fixing run must still pass: %+v\n%s", outcome, stderr)
+	}
+	if !strings.Contains(stderr, "note[fmt]") || !strings.Contains(stderr, "p/p.go") || !strings.Contains(stderr, "1 file") {
+		t.Errorf("the rewrite must be said, with the count and the path:\n%s", stderr)
+	}
+	if strings.Contains(stderr, "p/ok.go") {
+		t.Errorf("an untouched file is listed:\n%s", stderr)
+	}
+	if got := readFixture(t, root, "p/p.go"); strings.Contains(got, "( \"hi\"") {
+		t.Errorf("the local run must still rewrite the file: %q", got)
+	}
+	outcome, stderr = runStep(t, tools.Context{Root: root, Fix: true}, "fmt")
+	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "note[fmt]") {
+		t.Errorf("a clean tree says nothing: %+v\n%s", outcome, stderr)
+	}
+}
+
 func TestFmtRespectsTheScope(t *testing.T) {
 	root := fixture(t, map[string]string{"p/p.go": unformattedCode, "q/q.go": unformattedCode})
 	outcome, stderr := runStep(t, tools.Context{Root: root, Fix: true, Scope: []string{"q"}}, "fmt")
