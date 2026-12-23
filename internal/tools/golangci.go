@@ -101,7 +101,10 @@ func (e Executor) runFmt() pipeline.Outcome {
 	}
 	check := !e.Ctx.Fix && !e.Ctx.CI
 	var before map[string]string
-	if e.Ctx.CI {
+	// A run that rewrites files, in CI or locally, takes the working tree first so it can say what it
+	// changed: CI fails on it, a local run passes and says so (issue 101).
+	tracked := e.Ctx.CI || !check
+	if tracked {
 		if before, err = worktree.Snapshot(e.Ctx.Root); err != nil {
 			return e.fail("%v", err)
 		}
@@ -139,20 +142,38 @@ func (e Executor) runFmt() pipeline.Outcome {
 	if err != nil {
 		return e.fail("%v", err)
 	}
-	if e.Ctx.CI {
-		after, snapErr := worktree.Snapshot(e.Ctx.Root)
-		if snapErr != nil {
-			return e.fail("%v", snapErr)
-		}
-		if changed := worktree.Changed(before, after); len(changed) > 0 {
-			return e.fail("error[fmt]: working tree changed: formatting rewrote %s; commit the formatted code, which is this diff:\n%s",
-				strings.Join(changed, ", "), strings.Join(ciDiffs, "\n"))
+	if tracked {
+		if outcome, stop := e.judgeRewrite(before, ciDiffs); stop {
+			return outcome
 		}
 	}
 	if failed {
 		return pipeline.Failed()
 	}
 	return pipeline.Passed()
+}
+
+// judgeRewrite compares the working tree with the snapshot taken before the formatters ran. Files
+// they changed fail a CI run, with the diff taken beforehand; a local run says which files it
+// rewrote and goes on (issue 101). It reports an outcome and true only where the stage must stop.
+func (e Executor) judgeRewrite(before map[string]string, ciDiffs []string) (pipeline.Outcome, bool) {
+	after, err := worktree.Snapshot(e.Ctx.Root)
+	if err != nil {
+		return e.fail("%v", err), true
+	}
+	changed := worktree.Changed(before, after)
+	if len(changed) == 0 {
+		return pipeline.Outcome{}, false
+	}
+	if e.Ctx.CI {
+		return e.fail("error[fmt]: working tree changed: formatting rewrote %s; commit the formatted code, which is this diff:\n%s",
+			strings.Join(changed, ", "), strings.Join(ciDiffs, "\n")), true
+	}
+	if _, err := fmt.Fprintf(e.Stderr, "note[fmt]: formatting rewrote %d file(s), still passing; they are changed in your working tree, so stage them before you commit: %s\n",
+		len(changed), strings.Join(changed, ", ")); err != nil {
+		return e.fail("writing the note: %v", err), true
+	}
+	return pipeline.Outcome{}, false
 }
 
 // runGolangci runs the aggregated linters, keeps the findings inside the scope that the project
