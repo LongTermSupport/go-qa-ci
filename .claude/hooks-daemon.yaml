@@ -1071,7 +1071,7 @@ handlers:
       priority: 11
 
     context_sidecar:  # Observe-only: writes context state for the PTY supervisor (opt-in)
-      enabled: false
+      enabled: true
       priority: 12
 
     environment_indicator:  # Shows 💻 desktop / 🐳 docker / 📦 podman (cached at startup)
