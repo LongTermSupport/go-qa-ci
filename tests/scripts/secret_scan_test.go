@@ -111,6 +111,81 @@ func TestSecretScanModesInvokeGitleaksWithoutSuppression(t *testing.T) {
 	}
 }
 
+func TestSecretScanPassesItsOwnPlaceholderConfigByAbsolutePath(t *testing.T) {
+	own, err := filepath.Abs("../../placeholders/gitleaks.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"--history", "--staged", "--tree"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t)
+			// A consumer cannot shadow the config by putting one at the same relative path.
+			if err := os.MkdirAll(filepath.Join(f.repo, "placeholders"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(f.repo, "placeholders", "gitleaks.toml"), "[extend]\n")
+			run := runSecretScan(t, f.repo, true, "0", mode)
+			if run.code != 0 {
+				t.Fatalf("code = %d, output:\n%s", run.code, run.out)
+			}
+			if !strings.Contains(run.log, "--config "+own) && !strings.Contains(run.log, "--config="+own) {
+				t.Errorf("gitleaks was not given %s:\n%s", own, run.log)
+			}
+			if strings.Count(run.log, "--config") != 1 {
+				t.Errorf("gitleaks must get exactly one --config:\n%s", run.log)
+			}
+		})
+	}
+}
+
+func TestSecretScanFailsClosedWithoutItsPlaceholderConfig(t *testing.T) {
+	scripts, err := filepath.Abs("../../scripts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scriptsRoot, err := os.OpenRoot(scripts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := scriptsRoot.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	body, err := scriptsRoot.ReadFile("secret-scan.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A copy of the tree that holds the script and no placeholders directory.
+	tree := t.TempDir()
+	treeRoot, err := os.OpenRoot(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := treeRoot.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if err := treeRoot.Mkdir("scripts", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := treeRoot.WriteFile("scripts/secret-scan.sh", body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t)
+	bin := t.TempDir()
+	installStub(t, bin)
+	cmd := launchtest.Command(t, "bash", filepath.Join(tree, "scripts", "secret-scan.sh"), "--tree")
+	cmd.Dir = f.repo
+	cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin", "STUB_LOG="+filepath.Join(t.TempDir(), "log"), "STUB_EXIT=0")
+	out, runErr := cmd.CombinedOutput()
+	var exitErr *exec.ExitError
+	if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 2 || !strings.Contains(string(out), "go-qa-ci is not whole") {
+		t.Fatalf("want exit 2 naming the missing config, got %v:\n%s", runErr, out)
+	}
+}
+
 func TestSecretScanDefaultModeIsHistory(t *testing.T) {
 	f := newFixture(t)
 	run := runSecretScan(t, f.repo, true, "0")

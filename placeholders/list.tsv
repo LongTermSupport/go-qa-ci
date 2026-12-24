@@ -1,0 +1,12 @@
+# The one list of clearly fake values. Columns, separated by tabs:
+#   name, kind (token, email or host), scan rules it is proven to trip (ids, or - for none),
+#   whole-value pattern, one example, what it is for.
+# A pattern is anchored at both ends and narrow: see the package documentation. A row names a scan
+# rule only when a real scan flags the shape, with a test that runs the real gitleaks and shows the
+# fake allowed and the same shape with a real-looking body still flagged; a shape no rule flags
+# needs no allowlist and gets none. A change here is a reviewed change and a release of go-qa-ci, read as
+# a loosening of the secret scan when it names a rule.
+fake-token	token	-	^FAKE_[0-9a-f]{16}$	FAKE_0123456789abcdef	a credential-shaped value in a test fixture
+fake-secret-word	token	-	^FAKE_(TOKEN|SECRET|PASSWORD|KEY)$	FAKE_TOKEN	a word-shaped secret in a fixture or a document
+fake-email	email	-	^(fakename|fakeuser)@(fakedomain\.example|example\.com)$	fakename@fakedomain.example	an address in a fixture or a document
+fake-host	host	-	^(host-a|host-b|host-c)\.example$	host-a.example	a host name in a fixture or a document

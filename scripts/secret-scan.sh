@@ -10,7 +10,8 @@
 #
 # No suppression route: a tracked .gitleaks.toml or .gitleaksignore is refused and inline
 # `gitleaks:allow` comments are ignored. A false positive is fixed by changing the content (for
-# example a visibly fake value) or, if that is impossible, by changing this script in review.
+# example a value from placeholders/list.tsv, the one list of clearly fake values) or, if that is
+# impossible, by changing this script or that list in review.
 # The gitleaks version used in CI is pinned in tools.lock, with the sha256 of its archive.
 set -euo pipefail
 
@@ -28,8 +29,18 @@ done
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
+# The one configuration gitleaks gets: its default rules plus the allowlists generated from
+# placeholders/list.tsv (whole secrets, per rule, nothing else). It is read from go-qa-ci's own tree
+# by absolute path, never from the repository being scanned, so a consumer cannot shadow it.
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+placeholder_config="${script_dir}/../placeholders/gitleaks.toml"
+if [[ ! -f "${placeholder_config}" ]]; then
+    echo "secret-scan: ${placeholder_config} is missing; go-qa-ci is not whole" >&2
+    exit 2
+fi
+placeholder_config="$(cd -- "$(dirname -- "${placeholder_config}")" && pwd -P)/gitleaks.toml"
 # An empty ignore directory, so no ignore file from anywhere else applies.
-common=(--no-banner --redact --ignore-gitleaks-allow --gitleaks-ignore-path "${work}")
+common=(--no-banner --redact --ignore-gitleaks-allow --gitleaks-ignore-path "${work}" --config "${placeholder_config}")
 
 mode="${1:---history}"
 case "${mode}" in
