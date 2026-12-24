@@ -248,6 +248,24 @@ type Test struct {
 	// TestParallelism is go test's -parallel, how many tests of one package run at once. 0 leaves
 	// go's default, GOMAXPROCS.
 	TestParallelism int `toml:"test_parallelism"`
+	// SlowPackages is what the test step does with a package whose test time is over a third of
+	// the go test limit in effect: report prints it and passes, block fails the run.
+	SlowPackages SlowMode `toml:"slow_packages"`
+}
+
+// SlowMode is what the test step does with a package whose test time is over the share of the
+// go test limit.
+type SlowMode string
+
+// The slow-package modes.
+const (
+	SlowReport SlowMode = "report"
+	SlowBlock  SlowMode = "block"
+)
+
+// Valid reports whether m is one of the modes.
+func (m SlowMode) Valid() bool {
+	return false
 }
 
 // Mutants configures mutation testing.

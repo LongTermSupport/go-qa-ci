@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/config"
 	"github.com/LongTermSupport/go-qa-ci/internal/gotest"
 )
 
@@ -52,6 +53,8 @@ type TestPlan struct {
 	TestParallelism int
 	// Report, when set, receives the slowest packages and tests once every batch has run.
 	Report io.Writer
+	// SlowMode is what a package over a third of the time limit means: report (the default) or block.
+	SlowMode config.SlowMode
 	// ProfileOut, when set, is where a measured run keeps its merged coverage profile, for a later
 	// step that merges the profiles of several runs (a sharded run).
 	ProfileOut string
