@@ -2,7 +2,12 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.12.0 (2026-12-24)
+
+A consumer that runs `scripts/secret-scan.sh` must have go-qa-ci's whole tree beside it: the script now
+reads `placeholders/gitleaks.toml` from there and exits 2 if it is missing. The reusable workflow
+already checks out the whole tree. Nothing else here changes a gate's pass or fail for a project that
+holds no ignored Go.
 
 ### Added
 
