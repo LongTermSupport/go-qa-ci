@@ -37,6 +37,7 @@ func (e Executor) testPlanOf(module string) (plan runners.TestPlan, run bool, er
 	plan.Timeout = e.Ctx.Config.Test.Timeout
 	plan.PackageParallelism = e.Ctx.Config.Test.PackageParallelism
 	plan.TestParallelism = e.Ctx.Config.Test.TestParallelism
+	plan.SlowMode = e.Ctx.Config.Test.SlowPackages
 	plan.Report = e.Stderr
 	packages, run, err := e.packagesOf(module)
 	if err != nil || !run {

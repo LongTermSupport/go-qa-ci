@@ -120,6 +120,31 @@ func TestLoadOverridesOnlyWhatIsSet(t *testing.T) {
 	}
 }
 
+// A package over a third of the go test limit is reported by default; block is an opt-in, because a
+// check that refuses a normal run near its threshold trains authors to dodge it.
+func TestSlowPackagesReportsByDefaultAndBlockIsAnOptIn(t *testing.T) {
+	if got := config.Default().Test.SlowPackages; got != config.SlowReport {
+		t.Errorf("the default is %q, want %q", got, config.SlowReport)
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, config.DefaultPath, "[test]\nslow_packages = \"block\"\n")
+	got, err := config.Load(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Test.SlowPackages != config.SlowBlock {
+		t.Errorf("got %q, want %q", got.Test.SlowPackages, config.SlowBlock)
+	}
+}
+
+func TestOnlyReportAndBlockAreSlowModes(t *testing.T) {
+	for mode, want := range map[config.SlowMode]bool{config.SlowReport: true, config.SlowBlock: true, "": false, "warn": false, "Block": false} {
+		if got := mode.Valid(); got != want {
+			t.Errorf("%q: Valid() = %t, want %t", mode, got, want)
+		}
+	}
+}
+
 func TestRecordShorthandAndTable(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, config.DefaultPath, `record = "qa/other.toml"`)
@@ -161,6 +186,8 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		{"test timeout of zero", "[test]\ntimeout = \"0s\"\n", []string{"test.timeout"}},
 		{"negative package parallelism", "[test]\npackage_parallelism = -1\n", []string{"test.package_parallelism"}},
 		{"negative test parallelism", "[test]\ntest_parallelism = -2\n", []string{"test.test_parallelism"}},
+		{"unknown slow packages mode", "[test]\nslow_packages = \"warn\"\n", []string{"test.slow_packages", "warn", "report", "block"}},
+		{"empty slow packages mode", "[test]\nslow_packages = \"\"\n", []string{"test.slow_packages"}},
 		{"package parallelism that is no integer", "[test]\npackage_parallelism = \"four\"\n", []string{"PackageParallelism"}},
 		{"unknown tier", "[record.trust]\nmodels = { x = \"cosmic\" }\n", []string{"cosmic"}},
 		{"record of wrong type", "record = 5\n", []string{"record", "path or a table"}},

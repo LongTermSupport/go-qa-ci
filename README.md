@@ -274,6 +274,7 @@ cache = true                 # local runs: the test cache answers unchanged test
 timeout = ""                 # go test -timeout for the test and coverage steps, a Go duration ("30m"); empty keeps go's 10m
 package_parallelism = 0      # go test -p (packages at once) for the test and coverage steps; 0 keeps go's default (GOMAXPROCS)
 test_parallelism = 0         # go test -parallel (tests of one package at once); 0 keeps go's default
+slow_packages = "report"     # a package whose tests take over a third of the go test limit: report prints it, block fails the run
 
 [mutants]
 mode = "off"                 # off | diff | full

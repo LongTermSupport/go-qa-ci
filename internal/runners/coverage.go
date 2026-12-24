@@ -99,7 +99,8 @@ func testAndMeasure(ctx context.Context, dir, scratch string, measured []string,
 		passed = passed && tests.Code == 0
 		profiles = append(profiles, profile)
 	}
-	if err = plan.report(timings); err != nil {
+	passed, err = plan.finish(timings, &combined, passed)
+	if err != nil {
 		return "", false, Coverage{}, err
 	}
 	if !passed {
