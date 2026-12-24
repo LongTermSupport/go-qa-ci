@@ -139,20 +139,40 @@ func TestSecretScanPassesItsOwnPlaceholderConfigByAbsolutePath(t *testing.T) {
 }
 
 func TestSecretScanFailsClosedWithoutItsPlaceholderConfig(t *testing.T) {
-	script, err := filepath.Abs("../../scripts/secret-scan.sh")
+	scripts, err := filepath.Abs("../../scripts")
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := os.ReadFile(script)
+	scriptsRoot, err := os.OpenRoot(scripts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := scriptsRoot.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	body, err := scriptsRoot.ReadFile("secret-scan.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A copy of the tree that holds the script and no placeholders directory.
 	tree := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tree, "scripts"), 0o750); err != nil {
+	treeRoot, err := os.OpenRoot(tree)
+	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(tree, "scripts", "secret-scan.sh"), string(body))
+	defer func() {
+		if closeErr := treeRoot.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if err := treeRoot.Mkdir("scripts", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := treeRoot.WriteFile("scripts/secret-scan.sh", body, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	f := newFixture(t)
 	bin := t.TempDir()
 	installStub(t, bin)

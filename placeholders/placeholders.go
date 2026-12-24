@@ -57,9 +57,11 @@ const (
 	columns        = 6
 )
 
-var reservedDomains = []string{"example.com", "example.org", "example.net"}
-var reservedSuffixes = []string{".example", ".test", ".invalid", ".localhost"}
-var ruleID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+var (
+	reservedDomains  = []string{"example.com", "example.org", "example.net"}
+	reservedSuffixes = []string{".example", ".test", ".invalid", ".localhost"}
+	ruleID           = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+)
 
 // Row is one clearly fake shape.
 type Row struct {
@@ -217,28 +219,34 @@ func checkToken(body []*syntax.Regexp) error {
 	return nil
 }
 
+// structural are the constructs that only combine other parts of a pattern.
+var structural = map[syntax.Op]bool{syntax.OpConcat: true, syntax.OpAlternate: true, syntax.OpCapture: true}
+
 func checkBounded(node *syntax.Regexp) error {
-	switch node.Op {
-	case syntax.OpLiteral:
-		if node.Flags&syntax.FoldCase != 0 {
-			return errors.New("a case-insensitive literal is not a fixed value")
-		}
-	case syntax.OpCharClass:
-		if classSize(node) > maxClassRunes {
-			return fmt.Errorf("a character class is at most %d characters (a fixed body alphabet)", maxClassRunes)
-		}
-	case syntax.OpRepeat:
-		if node.Max < 0 || node.Max > maxRepeat {
-			return fmt.Errorf("a repeat is bounded and at most %d", maxRepeat)
-		}
-	case syntax.OpConcat, syntax.OpAlternate, syntax.OpCapture:
-	default:
-		return fmt.Errorf("the construct %s leaves the body free", node.Op)
+	if err := checkNode(node); err != nil {
+		return err
 	}
 	for _, sub := range node.Sub {
 		if err := checkBounded(sub); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// checkNode refuses one construct that leaves the body free.
+func checkNode(node *syntax.Regexp) error {
+	if node.Op == syntax.OpLiteral && node.Flags&syntax.FoldCase != 0 {
+		return errors.New("a case-insensitive literal is not a fixed value")
+	}
+	if node.Op == syntax.OpCharClass && classSize(node) > maxClassRunes {
+		return fmt.Errorf("a character class is at most %d characters (a fixed body alphabet)", maxClassRunes)
+	}
+	if node.Op == syntax.OpRepeat && (node.Max < 0 || node.Max > maxRepeat) {
+		return fmt.Errorf("a repeat is bounded and at most %d", maxRepeat)
+	}
+	if node.Op != syntax.OpLiteral && node.Op != syntax.OpCharClass && node.Op != syntax.OpRepeat && !structural[node.Op] {
+		return fmt.Errorf("the construct %s leaves the body free", node.Op)
 	}
 	return nil
 }
@@ -252,30 +260,24 @@ func classSize(node *syntax.Regexp) int {
 }
 
 func longestMatch(node *syntax.Regexp) int {
-	switch node.Op {
-	case syntax.OpLiteral:
+	if node.Op == syntax.OpLiteral {
 		return len(node.Rune)
-	case syntax.OpCharClass:
-		return 1
-	case syntax.OpRepeat:
-		return node.Max * longestMatch(node.Sub[0])
-	case syntax.OpCapture:
-		return longestMatch(node.Sub[0])
-	case syntax.OpAlternate:
-		longest := 0
-		for _, sub := range node.Sub {
-			longest = max(longest, longestMatch(sub))
-		}
-		return longest
-	case syntax.OpConcat:
-		total := 0
-		for _, sub := range node.Sub {
-			total += longestMatch(sub)
-		}
-		return total
-	default:
-		return 0
 	}
+	if node.Op == syntax.OpCharClass {
+		return 1
+	}
+	if node.Op == syntax.OpRepeat {
+		return node.Max * longestMatch(node.Sub[0])
+	}
+	longest, total := 0, 0
+	for _, sub := range node.Sub {
+		longest = max(longest, longestMatch(sub))
+		total += longestMatch(sub)
+	}
+	if node.Op == syntax.OpAlternate {
+		return longest
+	}
+	return total // a concatenation; a group has one part
 }
 
 func checkFixed(kind string, body []*syntax.Regexp) error {
@@ -315,57 +317,72 @@ func reservedDomain(domain string) bool {
 
 // fixedValues lists every string a pattern of literals, groups and alternatives can match.
 func fixedValues(node *syntax.Regexp) ([]string, error) {
-	switch node.Op {
-	case syntax.OpLiteral:
+	if node.Op == syntax.OpLiteral {
 		if node.Flags&syntax.FoldCase != 0 {
 			return nil, errors.New("a case-insensitive literal")
 		}
 		return []string{string(node.Rune)}, nil
-	case syntax.OpCharClass:
-		// The parser folds (a|b|c) into a class: a short class is still a short fixed set.
-		if classSize(node) > maxClassRunes {
-			return nil, errors.New("a character class wider than a short fixed set")
-		}
-		var values []string
-		for i := 0; i+1 < len(node.Rune); i += 2 {
-			for r := node.Rune[i]; r <= node.Rune[i+1]; r++ {
-				values = append(values, string(r))
-			}
-		}
-		return values, nil
-	case syntax.OpCapture:
-		return fixedValues(node.Sub[0])
-	case syntax.OpAlternate:
-		var all []string
-		for _, sub := range node.Sub {
-			values, err := fixedValues(sub)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, values...)
-		}
-		return capped(all)
-	case syntax.OpConcat:
-		all := []string{""}
-		for _, sub := range node.Sub {
-			values, err := fixedValues(sub)
-			if err != nil {
-				return nil, err
-			}
-			var next []string
-			for _, head := range all {
-				for _, tail := range values {
-					next = append(next, head+tail)
-				}
-			}
-			if all, err = capped(next); err != nil {
-				return nil, err
-			}
-		}
-		return all, nil
-	default:
-		return nil, fmt.Errorf("the construct %s is not a fixed string", node.Op)
 	}
+	if node.Op == syntax.OpCharClass {
+		return classValues(node)
+	}
+	if node.Op == syntax.OpCapture {
+		return fixedValues(node.Sub[0])
+	}
+	if node.Op == syntax.OpAlternate {
+		return alternativeValues(node.Sub)
+	}
+	if node.Op == syntax.OpConcat {
+		return concatenatedValues(node.Sub)
+	}
+	return nil, fmt.Errorf("the construct %s is not a fixed string", node.Op)
+}
+
+// classValues lists a short class: the parser folds (a|b|c) into one, and a short class is still a
+// short fixed set.
+func classValues(node *syntax.Regexp) ([]string, error) {
+	if classSize(node) > maxClassRunes {
+		return nil, errors.New("a character class wider than a short fixed set")
+	}
+	var values []string
+	for i := 0; i+1 < len(node.Rune); i += 2 {
+		for r := node.Rune[i]; r <= node.Rune[i+1]; r++ {
+			values = append(values, string(r))
+		}
+	}
+	return values, nil
+}
+
+func alternativeValues(subs []*syntax.Regexp) ([]string, error) {
+	var all []string
+	for _, sub := range subs {
+		values, err := fixedValues(sub)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, values...)
+	}
+	return capped(all)
+}
+
+func concatenatedValues(subs []*syntax.Regexp) ([]string, error) {
+	all := []string{""}
+	for _, sub := range subs {
+		values, err := fixedValues(sub)
+		if err != nil {
+			return nil, err
+		}
+		var next []string
+		for _, head := range all {
+			for _, tail := range values {
+				next = append(next, head+tail)
+			}
+		}
+		if all, err = capped(next); err != nil {
+			return nil, err
+		}
+	}
+	return all, nil
 }
 
 func capped(values []string) ([]string, error) {

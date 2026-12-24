@@ -77,14 +77,14 @@ func TestParseRefusesAFreeLocalPartOrFreeHost(t *testing.T) {
 
 func TestParseRefusesABadRow(t *testing.T) {
 	cases := map[string]string{
-		"example does not match": "r\ttoken\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_zzzzzzzz\ta fixture token\n",
-		"unknown kind":           "r\tsecret\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\n",
-		"missing purpose":        "r\ttoken\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\t\n",
-		"too few columns":        "r\ttoken\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\n",
-		"too many columns":       "r\ttoken\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\textra\n",
-		"empty name":             "\ttoken\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\n",
-		"duplicate name":         goodToken + goodToken,
-		"no rows at all":         "# only a comment\n",
+		"example does not match":   "r\ttoken\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_zzzzzzzz\ta fixture token\n",
+		"unknown kind":             "r\tsecret\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\n",
+		"missing purpose":          "r\ttoken\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\t\n",
+		"too few columns":          "r\ttoken\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\n",
+		"too many columns":         "r\ttoken\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\textra\n",
+		"empty name":               "\ttoken\t-\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\n",
+		"duplicate name":           goodToken + goodToken,
+		"no rows at all":           "# only a comment\n",
 		"a rule id that is a path": "r\ttoken\t../x\t^FAKE_[0-9a-f]{8}$\tFAKE_0123abcd\ta fixture token\n",
 	}
 	for name, data := range cases {
@@ -115,8 +115,8 @@ func TestParseAgainstChecksEveryValueARowCanMatch(t *testing.T) {
 	if _, err := placeholders.ParseAgainst([]byte(host), []string{"privatehost"}); err == nil {
 		t.Fatal("a second host holding a denylist term was accepted")
 	}
-	token := "r\ttoken\t-\t^FAKE_(TOKEN|realterm)$\tFAKE_TOKEN\ta token\n"
-	if _, err := placeholders.ParseAgainst([]byte(token), []string{"realterm"}); err == nil {
+	prefixed := "r\ttoken\t-\t^FAKE_(TOKEN|realterm)$\tFAKE_TOKEN\ta prefixed value\n"
+	if _, err := placeholders.ParseAgainst([]byte(prefixed), []string{"realterm"}); err == nil {
 		t.Fatal("a token pattern holding a denylist term was accepted")
 	}
 }
@@ -211,7 +211,8 @@ func TestGitleaksConfigIsDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(list.GitleaksConfig()) != string(list.GitleaksConfig()) {
+	first, second := list.GitleaksConfig(), list.GitleaksConfig()
+	if string(first) != string(second) {
 		t.Fatal("two renderings differ")
 	}
 }
