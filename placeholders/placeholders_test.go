@@ -106,6 +106,21 @@ func TestParseRefusesAnExampleThatHoldsADenylistTerm(t *testing.T) {
 	}
 }
 
+func TestParseAgainstChecksEveryValueARowCanMatch(t *testing.T) {
+	row := "r\temail\t-\t^(fakename|realterm)@fakedomain\\.example$\tfakename@fakedomain.example\tan address\n"
+	if _, err := placeholders.ParseAgainst([]byte(row), []string{"realterm"}); err == nil {
+		t.Fatal("a second value holding a denylist term was accepted")
+	}
+	host := "r\thost\t-\t^(host-a|privatehost)\\.example$\thost-a.example\ta host\n"
+	if _, err := placeholders.ParseAgainst([]byte(host), []string{"privatehost"}); err == nil {
+		t.Fatal("a second host holding a denylist term was accepted")
+	}
+	token := "r\ttoken\t-\t^FAKE_(TOKEN|realterm)$\tFAKE_TOKEN\ta token\n"
+	if _, err := placeholders.ParseAgainst([]byte(token), []string{"realterm"}); err == nil {
+		t.Fatal("a token pattern holding a denylist term was accepted")
+	}
+}
+
 func TestMatchIsWholeValueOnly(t *testing.T) {
 	list, err := placeholders.Parse([]byte(goodToken + goodEmail))
 	if err != nil {

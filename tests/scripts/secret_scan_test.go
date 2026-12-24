@@ -138,6 +138,34 @@ func TestSecretScanPassesItsOwnPlaceholderConfigByAbsolutePath(t *testing.T) {
 	}
 }
 
+func TestSecretScanFailsClosedWithoutItsPlaceholderConfig(t *testing.T) {
+	script, err := filepath.Abs("../../scripts/secret-scan.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A copy of the tree that holds the script and no placeholders directory.
+	tree := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tree, "scripts"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(tree, "scripts", "secret-scan.sh"), string(body))
+	f := newFixture(t)
+	bin := t.TempDir()
+	installStub(t, bin)
+	cmd := launchtest.Command(t, "bash", filepath.Join(tree, "scripts", "secret-scan.sh"), "--tree")
+	cmd.Dir = f.repo
+	cmd.Env = append(os.Environ(), "PATH="+bin+":/usr/bin:/bin", "STUB_LOG="+filepath.Join(t.TempDir(), "log"), "STUB_EXIT=0")
+	out, runErr := cmd.CombinedOutput()
+	var exitErr *exec.ExitError
+	if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 2 || !strings.Contains(string(out), "go-qa-ci is not whole") {
+		t.Fatalf("want exit 2 naming the missing config, got %v:\n%s", runErr, out)
+	}
+}
+
 func TestSecretScanDefaultModeIsHistory(t *testing.T) {
 	f := newFixture(t)
 	run := runSecretScan(t, f.repo, true, "0")

@@ -14,6 +14,15 @@
 // Secret scans are told about the list only through GitleaksConfig, which allows whole secrets
 // per rule and nothing else. A repository adds a fake by a reviewed change to list.tsv in this
 // module, which is a release of it.
+//
+// A row names a scan rule only when a real scan flags its shape. Such a row comes with a test that
+// runs the real gitleaks (loudly skipped where it is not installed, run in CI where tools.lock
+// installs it) showing the fake allowed and the same shape with a real-looking body, under the same
+// rule, still flagged. A row that names no rule adds nothing to the scan.
+//
+// The denylist's terms are kept outside every repository, so Load passes none: ParseAgainst
+// refuses a row, example, pattern or any value it expands to that holds a term, and runs only where
+// a caller hands it the terms. Nothing in this module does.
 package placeholders
 
 //go:generate go run gen.go
@@ -124,12 +133,35 @@ func parseRow(line string, terms []string) (Row, error) {
 	if !row.re.MatchString(row.Example) {
 		return Row{}, fmt.Errorf("%s: the example %q does not match its own pattern", row.Name, row.Example)
 	}
-	for _, term := range terms {
-		if term != "" && strings.Contains(strings.ToLower(row.Example), strings.ToLower(term)) {
-			return Row{}, fmt.Errorf("%s: the example holds a term the denylist protects", row.Name)
-		}
+	if err := refuseTerms(row, terms); err != nil {
+		return Row{}, err
 	}
 	return row, nil
+}
+
+// refuseTerms refuses a row that can match a value holding a denylist term: its pattern text, its
+// example, and, for an address or a host, every value the pattern expands to.
+func refuseTerms(row Row, terms []string) error {
+	texts := []string{row.Pattern, row.Example}
+	if row.Kind != KindToken {
+		parsed, err := syntax.Parse(row.Pattern, syntax.Perl)
+		if err != nil {
+			return err
+		}
+		values, err := fixedValues(&syntax.Regexp{Op: syntax.OpConcat, Sub: parsed.Sub[1 : len(parsed.Sub)-1]})
+		if err != nil {
+			return err
+		}
+		texts = append(texts, values...)
+	}
+	for _, term := range terms {
+		for _, text := range texts {
+			if term != "" && strings.Contains(strings.ToLower(text), strings.ToLower(term)) {
+				return fmt.Errorf("%s: a value the row matches holds a term the denylist protects", row.Name)
+			}
+		}
+	}
+	return nil
 }
 
 func parseRules(field string) ([]string, error) {

@@ -14,7 +14,10 @@ Changes that alter what a consuming project sees. The version is the release tag
   gitleaks one `--config`, read by absolute path from go-qa-ci's own tree and generated from the
   list: its default rules, plus a per-rule allowlist of whole secrets for a row that names a rule it
   is proven to trip, and nothing else. No committed row names a rule today, so the scan allows
-  nothing more than before. A consumer's own `.gitleaks.toml` is still refused.
+  nothing more than before. A consumer's own `.gitleaks.toml` is still refused. A row that names a
+  rule needs a test that runs the real gitleaks. The check that no listed value holds a denylist
+  term (`placeholders.ParseAgainst`) runs only where a caller hands it the terms, which are kept
+  outside the repository; nothing in this module does yet.
 
 ### Changed
 
