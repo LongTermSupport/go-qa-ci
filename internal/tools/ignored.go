@@ -94,7 +94,7 @@ func (e Executor) unignoredGoFiles(module string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(files, leftOutByGo), nil
+	return files, nil
 }
 
 // leftOutByGo reports whether Go leaves name out of ./...: a directory called testdata, or one whose
