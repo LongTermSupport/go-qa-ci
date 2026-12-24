@@ -79,7 +79,8 @@ alone and hit 600 s inside a loaded gate: the share leaves room for a load facto
 `test.slow_packages = "report"` (the default) only prints; `"block"` fails the run, naming the
 package, the number and the two ways out: split the package, or raise `test.timeout` with the
 reason beside it. Wall time moves with load, so read the number over several runs before blocking.
-Any other value is a configuration error.
+Any other value is a configuration error. A `-timeout` set only in `GOFLAGS` or the environment is
+not read, so set `test.timeout` for the share to follow the limit `go test` really uses.
 
 A cached run fails, naming the flag, when `GOFLAGS` (including what `go env -w` set) holds `-count`
 or `-shuffle`: the run would claim the cache and silently not use it.
