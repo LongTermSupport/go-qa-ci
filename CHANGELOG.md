@@ -4,6 +4,18 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Added
+
+- **One list of clearly fake placeholder values: `placeholders`.** A fixture or a document that needs
+  a token, an address or a host takes it from `placeholders/list.tsv` (read with
+  `placeholders.Load`, `Match` and `Example`). A row is whole-value anchored and narrow: a token
+  has the reserved `FAKE_` prefix, a bounded length and a fixed body alphabet; an address or a host
+  is a short fixed set under a reserved domain, never a free local part. `secret-scan.sh` now gives
+  gitleaks one `--config`, read by absolute path from go-qa-ci's own tree and generated from the
+  list: its default rules, plus a per-rule allowlist of whole secrets for a row that names a rule it
+  is proven to trip, and nothing else. No committed row names a rule today, so the scan allows
+  nothing more than before. A consumer's own `.gitleaks.toml` is still refused.
+
 ### Changed
 
 - **A local `fmt` run says which files it rewrote.** The stage still rewrites the tracked Go files

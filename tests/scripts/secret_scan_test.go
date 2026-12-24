@@ -111,6 +111,33 @@ func TestSecretScanModesInvokeGitleaksWithoutSuppression(t *testing.T) {
 	}
 }
 
+func TestSecretScanPassesItsOwnPlaceholderConfigByAbsolutePath(t *testing.T) {
+	own, err := filepath.Abs("../../placeholders/gitleaks.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"--history", "--staged", "--tree"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t)
+			// A consumer cannot shadow the config by putting one at the same relative path.
+			if err := os.MkdirAll(filepath.Join(f.repo, "placeholders"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(f.repo, "placeholders", "gitleaks.toml"), "[extend]\n")
+			run := runSecretScan(t, f.repo, true, "0", mode)
+			if run.code != 0 {
+				t.Fatalf("code = %d, output:\n%s", run.code, run.out)
+			}
+			if !strings.Contains(run.log, "--config "+own) && !strings.Contains(run.log, "--config="+own) {
+				t.Errorf("gitleaks was not given %s:\n%s", own, run.log)
+			}
+			if strings.Count(run.log, "--config") != 1 {
+				t.Errorf("gitleaks must get exactly one --config:\n%s", run.log)
+			}
+		})
+	}
+}
+
 func TestSecretScanDefaultModeIsHistory(t *testing.T) {
 	f := newFixture(t)
 	run := runSecretScan(t, f.repo, true, "0")
