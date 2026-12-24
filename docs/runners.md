@@ -69,6 +69,18 @@ over a `-p` in `GOFLAGS`. A negative value is a configuration error. Changing `p
 keeps cached results; changing `test_parallelism` reruns once, because go keys its cache on
 `-parallel`.
 
+**A package near the limit.** A package whose tests take a large share of the `go test` limit passes
+on a fast machine and panics on a slow or loaded one, and the panic names only the test that was
+running, not the package's total. The test and coverage steps compare each package's time, the one
+the slowest-packages report already prints, with a third of the limit in effect (`test.timeout`,
+else Go's 600 s) and name each package over it: `note[test]: <package> took 241.5s, 40% of the 600s
+limit (go's default): over a third of it`. A third, because the same package ran in 132 s and 241 s
+alone and hit 600 s inside a loaded gate: the share leaves room for a load factor of about 2.5.
+`test.slow_packages = "report"` (the default) only prints; `"block"` fails the run, naming the
+package, the number and the two ways out: split the package, or raise `test.timeout` with the
+reason beside it. Wall time moves with load, so read the number over several runs before blocking.
+Any other value is a configuration error.
+
 A cached run fails, naming the flag, when `GOFLAGS` (including what `go env -w` set) holds `-count`
 or `-shuffle`: the run would claim the cache and silently not use it.
 

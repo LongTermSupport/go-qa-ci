@@ -265,7 +265,7 @@ const (
 
 // Valid reports whether m is one of the modes.
 func (m SlowMode) Valid() bool {
-	return false
+	return m == SlowReport || m == SlowBlock
 }
 
 // Mutants configures mutation testing.
@@ -349,7 +349,7 @@ func Default() Config {
 		GoDeps:     GoDeps{Allowlist: "go-deps.allowlist"},
 		BashLimits: BashLimits{Allowlist: "qa/bash-limits.allowlist"},
 		Coverage:   Coverage{FailUnderStatements: 80},
-		Test:       Test{Cache: true},
+		Test:       Test{Cache: true, SlowPackages: SlowReport},
 		Mutants:    Mutants{Mode: MutantsOff, Base: "origin/main", ThresholdEfficacy: 100},
 	}
 }

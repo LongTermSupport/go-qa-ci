@@ -135,10 +135,28 @@ func Test(ctx context.Context, dir string, plan TestPlan) (output string, passed
 		timings.add(parsed.Timings)
 		passed = passed && out.Code == 0
 	}
-	if err = plan.report(timings); err != nil {
+	passed, err = plan.finish(timings, &combined, passed)
+	if err != nil {
 		return "", false, err
 	}
 	return combined.String(), passed, nil
+}
+
+// finish reports the run's timings and judges its slow packages: in block mode a package over a
+// third of the limit fails the run, and the reason is appended to the output.
+func (p TestPlan) finish(timings Timings, output *strings.Builder, passed bool) (bool, error) {
+	if err := p.report(timings); err != nil {
+		return false, err
+	}
+	blocked, err := p.judgeTime(timings)
+	if err != nil {
+		return false, err
+	}
+	if blocked != "" {
+		output.WriteString(blocked)
+		return false, nil
+	}
+	return passed, nil
 }
 
 // report writes the slowest packages and tests of the run to the plan's Report, if it has one.

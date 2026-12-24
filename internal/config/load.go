@@ -158,6 +158,9 @@ func (c Config) problems(root string) []string {
 			problems = append(problems, fmt.Sprintf("test.timeout %q must be a positive Go duration such as \"30m\"", c.Test.Timeout))
 		}
 	}
+	if !c.Test.SlowPackages.Valid() {
+		problems = append(problems, fmt.Sprintf("test.slow_packages %q is unknown (want report or block)", c.Test.SlowPackages))
+	}
 	if c.Test.PackageParallelism < 0 {
 		problems = append(problems, fmt.Sprintf("test.package_parallelism %d must be 0 (go's default) or a positive integer", c.Test.PackageParallelism))
 	}

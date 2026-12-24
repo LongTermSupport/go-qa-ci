@@ -2,6 +2,19 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Added
+
+- **`test.slow_packages` reports a package whose tests take over a third of the go test limit.** The
+  test and coverage steps name each such package with its seconds, its percent of the limit and
+  which limit it used (`test.timeout`, else Go's 600 s), as a `note[test]` line, and the default
+  `"report"` never fails a run. `"block"` fails it, naming the package and the two ways out (split
+  the package, or raise `test.timeout` with a reason). A value other than `report` or `block` is a
+  configuration error. The share is a third because the same package ran in 132 s and 241 s alone
+  and hit 600 s inside a loaded gate (issue 122). Nothing changes for a project that does not set
+  the key, except the new `note[test]` line where a package is over the share.
+
 ## v0.12.0 (2026-12-24)
 
 A consumer that runs `scripts/secret-scan.sh` must have go-qa-ci's whole tree beside it: the script now
