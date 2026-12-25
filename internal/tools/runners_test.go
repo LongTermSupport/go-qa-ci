@@ -36,6 +36,7 @@ func project(t *testing.T, exec tools.Executor, files map[string]string) {
 }
 
 func TestCoverageGapBelowTheThresholdFailsWithErrorCoverage(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": passingTest})
 	out := exec.Run(stepNamed(t, "coverage"))
@@ -46,6 +47,7 @@ func TestCoverageGapBelowTheThresholdFailsWithErrorCoverage(t *testing.T) {
 }
 
 func TestCoverageAtTheThresholdPasses(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	exec.Ctx.Config.Coverage.FailUnderStatements = 50
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": passingTest})
@@ -55,6 +57,7 @@ func TestCoverageAtTheThresholdPasses(t *testing.T) {
 }
 
 func TestCoverageNamesFailingTests(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": failingTest})
 	out := exec.Run(stepNamed(t, "coverage"))
@@ -74,6 +77,7 @@ const (
 // A scope with no coverable statement has nothing to fall short of the threshold: it passes, not
 // "0.0% is below".
 func TestCoverageOfAScopeWithNoStatementsHasNothingToJudge(t *testing.T) {
+	t.Parallel()
 	for _, shared := range []bool{false, true} {
 		exec, stderr := executorFor(t, "")
 		if shared {
@@ -95,6 +99,7 @@ func TestCoverageOfAScopeWithNoStatementsHasNothingToJudge(t *testing.T) {
 // The tests of a scope with no coverable statement still run, and a failing one still fails the
 // coverage step.
 func TestCoverageOfAScopeWithNoStatementsStillFailsAFailingTest(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "doc.go": docOnly, "f_test.go": testOnlyFailing})
 	out := exec.Run(stepNamed(t, "coverage"))
@@ -106,6 +111,7 @@ func TestCoverageOfAScopeWithNoStatementsStillFailsAFailingTest(t *testing.T) {
 // Only a scope with no statement at all is exempt: a package with none beside one with statements
 // below the threshold is still judged on those statements, and fails.
 func TestCoverageOfAScopeWithSomeStatementsBelowTheThresholdStillFails(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{
 		"go.mod": fixtureMod, "f.go": libSource, "f_test.go": passingTest,
@@ -142,6 +148,7 @@ func goTestRuns(t *testing.T, root string) int {
 }
 
 func TestTestAndCoverageStepsShareOneTestRun(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	exec.Ctx.Config.Coverage.FailUnderStatements = 50
 	exec.Shared = tools.NewMeasurements()
@@ -157,6 +164,7 @@ func TestTestAndCoverageStepsShareOneTestRun(t *testing.T) {
 }
 
 func TestTheSharedCoverageVerdictStillFailsBelowTheThreshold(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	exec.Shared = tools.NewMeasurements()
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": passingTest})
@@ -170,6 +178,7 @@ func TestTheSharedCoverageVerdictStillFailsBelowTheThreshold(t *testing.T) {
 }
 
 func TestCoverageAloneStillMeasuresItself(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	exec.Ctx.Config.Coverage.FailUnderStatements = 50
 	exec.Shared = tools.NewMeasurements()
@@ -188,6 +197,7 @@ const shuffleProbe = "package fixture\n\nimport (\n\t\"flag\"\n\t\"testing\"\n)\
 
 // The cache is on by default; test.cache = false is the opt-out, and reruns every test shuffled.
 func TestTestCacheOffRerunsEveryTestShuffled(t *testing.T) {
+	t.Parallel()
 	for _, cache := range []bool{true, false} {
 		exec, stderr := executorFor(t, "")
 		exec.Ctx.Config.Test.Cache = cache
@@ -200,6 +210,7 @@ func TestTestCacheOffRerunsEveryTestShuffled(t *testing.T) {
 }
 
 func TestUntidyGoModFailsMod(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{
 		"go.mod":     fixtureMod + "\nrequire example.com/dep v0.0.0\n\nreplace example.com/dep => ./dep\n",
@@ -213,6 +224,7 @@ func TestUntidyGoModFailsMod(t *testing.T) {
 }
 
 func TestTidyModulePassesMod(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "main.go": "package main\n\nfunc main() {}\n"})
 	if out := exec.Run(stepNamed(t, "mod")); out.Kind != pipeline.KindPassed || stderr.Len() != 0 {
@@ -221,6 +233,7 @@ func TestTidyModulePassesMod(t *testing.T) {
 }
 
 func TestTestFailureFailsTestWithItsOutput(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": failingTest})
 	out := exec.Run(stepNamed(t, "test"))
@@ -230,6 +243,7 @@ func TestTestFailureFailsTestWithItsOutput(t *testing.T) {
 }
 
 func TestPassingTestsPass(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": passingTest})
 	if out := exec.Run(stepNamed(t, "test")); out.Kind != pipeline.KindPassed || hasFinding(stderr.String()) {
@@ -238,6 +252,7 @@ func TestPassingTestsPass(t *testing.T) {
 }
 
 func TestATestFailureStopsLaterRunners(t *testing.T) {
+	t.Parallel()
 	exec, _ := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": failingTest})
 	exec.Ctx.Config.Tools.Record = false
@@ -252,6 +267,7 @@ func TestATestFailureStopsLaterRunners(t *testing.T) {
 }
 
 func TestMutantsOffIsSkippedAndSaysSo(t *testing.T) {
+	t.Parallel()
 	exec, _ := executorFor(t, "")
 	out := exec.Run(stepNamed(t, "mutants"))
 	if out.Kind != pipeline.KindSkipped || !strings.Contains(out.Reason, "off") {
@@ -340,6 +356,7 @@ const (
 )
 
 func TestBuildFailsAProductionFileThatCallsATestOnlyHelperAndNamesThePackage(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "lib/lib.go": helperCaller, "lib/lib_test.go": helperInTest})
 	out := exec.Run(stepNamed(t, "build"))
@@ -354,6 +371,7 @@ func TestBuildFailsAProductionFileThatCallsATestOnlyHelperAndNamesThePackage(t *
 }
 
 func TestBuildPassesACleanModule(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "lib/lib.go": "package lib\n\nfunc Value() int { return 1 }\n"})
 	if out := exec.Run(stepNamed(t, "build")); out.Kind != pipeline.KindPassed || stderr.Len() != 0 {
@@ -362,6 +380,7 @@ func TestBuildPassesACleanModule(t *testing.T) {
 }
 
 func TestBuildCoversANestedModule(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	exec.Ctx.Config.Modules = []string{"nested"}
 	project(t, exec, map[string]string{

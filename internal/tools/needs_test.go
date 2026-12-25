@@ -18,6 +18,7 @@ func stepsNamed(names ...string) []pipeline.Step {
 }
 
 func TestNeedsNamesTheExternalToolOfEachStep(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	got := tools.Needs(stepsNamed("fmt", "ast-grep", "golangci", "deadcode", "vuln", "mutants", "test", "record"), cfg)
 	want := []string{"ast-grep", "deadcode", "golangci-lint", "govulncheck", "gremlins"}
@@ -27,6 +28,7 @@ func TestNeedsNamesTheExternalToolOfEachStep(t *testing.T) {
 }
 
 func TestNeedsAsksForGolangciOnceWhateverUsesIt(t *testing.T) {
+	t.Parallel()
 	got := tools.Needs(stepsNamed("golangci", "fmt", "summary"), config.Default())
 	if !reflect.DeepEqual(got, []string{"golangci-lint"}) {
 		t.Errorf("got %v", got)
@@ -34,6 +36,7 @@ func TestNeedsAsksForGolangciOnceWhateverUsesIt(t *testing.T) {
 }
 
 func TestNeedsSummaryNeedsGolangciOnlyWhenTheLintersAreListed(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Tools.Golangci = false
 	if got := tools.Needs(stepsNamed("summary"), cfg); len(got) != 0 {
@@ -42,6 +45,7 @@ func TestNeedsSummaryNeedsGolangciOnlyWhenTheLintersAreListed(t *testing.T) {
 }
 
 func TestNeedsNothingForStepsWithoutAnExternalTool(t *testing.T) {
+	t.Parallel()
 	if got := tools.Needs(stepsNamed("record", "suppression", "docs", "analyzers", "mod", "test", "coverage"), config.Default()); len(got) != 0 {
 		t.Errorf("got %v", got)
 	}

@@ -34,6 +34,7 @@ func suppressionRoot(t *testing.T, files map[string]string) tools.Context {
 }
 
 func TestSuppressionFailsAnUnrecordedDirectiveAndPrintsTheFinding(t *testing.T) {
+	t.Parallel()
 	ctx := suppressionRoot(t, map[string]string{"p/p.go": suppressedSource})
 	outcome, stderr := runStep(t, ctx, "suppression")
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error[gqaci.suppression.unrecorded]") || !strings.Contains(stderr, "--> p/p.go:4") {
@@ -42,6 +43,7 @@ func TestSuppressionFailsAnUnrecordedDirectiveAndPrintsTheFinding(t *testing.T) 
 }
 
 func TestSuppressionPassesARecordedDirective(t *testing.T) {
+	t.Parallel()
 	ctx := suppressionRoot(t, map[string]string{"p/p.go": suppressedSource, "qa/record.toml": errcheckException})
 	outcome, stderr := runStep(t, ctx, "suppression")
 	if outcome.Kind != pipeline.KindPassed || stderr != "" {
@@ -50,6 +52,7 @@ func TestSuppressionPassesARecordedDirective(t *testing.T) {
 }
 
 func TestSuppressionFailsAnUnparseableFile(t *testing.T) {
+	t.Parallel()
 	ctx := suppressionRoot(t, map[string]string{"p/p.go": "package p\nfunc ("})
 	outcome, stderr := runStep(t, ctx, "suppression")
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "cannot parse") {
@@ -58,6 +61,7 @@ func TestSuppressionFailsAnUnparseableFile(t *testing.T) {
 }
 
 func TestSuppressionReportsAStaleExceptionOnAFullRunOnly(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"p/p.go": "package p\n", "qa/record.toml": errcheckException}
 	outcome, stderr := runStep(t, suppressionRoot(t, files), "suppression")
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error[gqaci.record.stale]") {
@@ -72,6 +76,7 @@ func TestSuppressionReportsAStaleExceptionOnAFullRunOnly(t *testing.T) {
 }
 
 func TestSuppressionHonoursScanExclude(t *testing.T) {
+	t.Parallel()
 	ctx := suppressionRoot(t, map[string]string{"p/p.go": suppressedSource})
 	ctx.Config = config.Default()
 	ctx.Config.ScanExclude = []string{"p"}

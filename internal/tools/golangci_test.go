@@ -52,6 +52,7 @@ func cfgOr(c config.Config) config.Config {
 }
 
 func TestGolangciFailsAnErrcheckViolationWithTheLinterNameAsIdentifier(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": errcheckSource})
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "golangci")
 	if outcome.Kind != pipeline.KindFailed {
@@ -63,6 +64,7 @@ func TestGolangciFailsAnErrcheckViolationWithTheLinterNameAsIdentifier(t *testin
 }
 
 func TestGolangciPrintsStaticcheckCodes(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"q/q.go": deprecatedUse})
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "golangci")
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error[staticcheck::SA1019]") {
@@ -71,6 +73,7 @@ func TestGolangciPrintsStaticcheckCodes(t *testing.T) {
 }
 
 func TestGolangciPassesACleanModule(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"c/c.go": "// Package c is a fixture.\npackage c\n"})
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "golangci")
 	if outcome.Kind != pipeline.KindPassed || stderr != "" {
@@ -79,6 +82,7 @@ func TestGolangciPassesACleanModule(t *testing.T) {
 }
 
 func TestGolangciDropsFindingsOutsideTheScope(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": errcheckSource, "q/q.go": deprecatedUse})
 	outcome, stderr := runStep(t, tools.Context{Root: root, Scope: []string{"q"}}, "golangci")
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "q/q.go") {
@@ -94,6 +98,7 @@ func TestGolangciDropsFindingsOutsideTheScope(t *testing.T) {
 }
 
 func TestGolangciPassesWhenEveryFindingIsOutsideTheScope(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": errcheckSource, "c/c.go": "// Package c is a fixture.\npackage c\n"})
 	outcome, stderr := runStep(t, tools.Context{Root: root, Scope: []string{"c"}}, "golangci")
 	if outcome.Kind != pipeline.KindPassed || stderr != "" {
@@ -113,6 +118,7 @@ func writeRecord(t *testing.T, root, text string) {
 }
 
 func TestGolangciAppliesTheRecordToFindingsOnly(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": errcheckSource})
 	writeRecord(t, root, "[[exception]]\nrule = \"errcheck\"\npath = \"p/p.go\"\ncovers = \"findings\"\njustification = \"fixture\"\n\n"+
 		"[[exception]]\nrule = \"gosec::G104\"\npath = \"p/p.go\"\ncovers = \"findings\"\njustification = \"fixture\"\n")
@@ -132,6 +138,7 @@ func TestGolangciAppliesTheRecordToFindingsOnly(t *testing.T) {
 }
 
 func TestGolangciChecksFurtherModulesAndPrefixesTheirPaths(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"c/c.go": "// Package c is a fixture.\npackage c\n"})
 	nested := filepath.Join(root, "tools", "x")
 	if err := os.MkdirAll(nested, 0o750); err != nil {
@@ -160,6 +167,7 @@ func TestGolangciFailsLoudlyWhenTheToolIsMissing(t *testing.T) {
 }
 
 func TestFmtFixRewritesAndPasses(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": unformattedCode})
 	outcome, stderr := runStep(t, tools.Context{Root: root, Fix: true}, "fmt")
 	if outcome.Kind != pipeline.KindPassed {
@@ -171,6 +179,7 @@ func TestFmtFixRewritesAndPasses(t *testing.T) {
 }
 
 func TestFmtCheckFailsWithTheDiffAndLeavesTheFile(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": unformattedCode})
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "fmt")
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "println(\"hi\")") {
@@ -185,6 +194,7 @@ func TestFmtCheckFailsWithTheDiffAndLeavesTheFile(t *testing.T) {
 }
 
 func TestFmtCheckReportsEveryModuleWithADiff(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": unformattedCode})
 	nested := filepath.Join(root, "tools", "x")
 	if err := os.MkdirAll(nested, 0o750); err != nil {
@@ -205,6 +215,7 @@ func TestFmtCheckReportsEveryModuleWithADiff(t *testing.T) {
 }
 
 func TestGolangciIgnoresTheConsumerConfigsIssueCaps(t *testing.T) {
+	t.Parallel()
 	const removal = "\tos.Remove(\"x\")\n"
 	source := func(name string, calls int) string {
 		return "// Package " + name + " is a fixture.\npackage " + name + "\n\nimport \"os\"\n\n// F removes.\nfunc F() {\n" + strings.Repeat(removal, calls) + "}\n"
@@ -227,6 +238,7 @@ func TestGolangciIgnoresTheConsumerConfigsIssueCaps(t *testing.T) {
 }
 
 func TestFmtInCIFailsBecauseTheWorkingTreeChanged(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": unformattedCode, "p/ok.go": "// Package p is a fixture.\npackage p\n"})
 	outcome, stderr := runStep(t, tools.Context{Root: root, Fix: true, CI: true}, "fmt")
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "working tree changed") || !strings.Contains(stderr, "p/p.go") {
@@ -248,6 +260,7 @@ func TestFmtInCIFailsBecauseTheWorkingTreeChanged(t *testing.T) {
 }
 
 func TestFmtLocalRunSaysWhichFilesItRewroteAndStillPasses(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": unformattedCode, "p/ok.go": "// Package p is a fixture.\npackage p\n"})
 	outcome, stderr := runStep(t, tools.Context{Root: root, Fix: true}, "fmt")
 	if outcome.Kind != pipeline.KindPassed {
@@ -269,6 +282,7 @@ func TestFmtLocalRunSaysWhichFilesItRewroteAndStillPasses(t *testing.T) {
 }
 
 func TestFmtRespectsTheScope(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": unformattedCode, "q/q.go": unformattedCode})
 	outcome, stderr := runStep(t, tools.Context{Root: root, Fix: true, Scope: []string{"q"}}, "fmt")
 	if outcome.Kind != pipeline.KindPassed {

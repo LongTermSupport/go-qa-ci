@@ -14,6 +14,7 @@ import (
 )
 
 func TestStepsAreInExecutionOrderWithProjectStagesAfterTheBuiltInsOfTheirPhase(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Tools.Mutants = false
 	cfg.Stages = []stage.Stage{
@@ -46,6 +47,7 @@ func summaryExecutor(root string, cfg config.Config, stderr *bytes.Buffer) tools
 }
 
 func TestSummaryToolIsOffWithoutAFileAndSaysSo(t *testing.T) {
+	t.Parallel()
 	var stderr bytes.Buffer
 	outcome := summaryExecutor(t.TempDir(), config.Default(), &stderr).Run(pipeline.Step{Name: "summary"})
 	if outcome.Kind != pipeline.KindPassed || !strings.Contains(stderr.String(), "summary.file") {
@@ -54,6 +56,7 @@ func TestSummaryToolIsOffWithoutAFileAndSaysSo(t *testing.T) {
 }
 
 func TestSummaryToolFailsOnAMissingRegion(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/m\n\ngo 1.26\n"), 0o600); err != nil {
 		t.Fatal(err)

@@ -92,6 +92,7 @@ func narrowed(t *testing.T, root string) (tools.Executor, *bytes.Buffer) {
 }
 
 func TestDiffTestRunsTheChangedPackageAndItsImportersNotAnUnrelatedOne(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, nil)
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
 	exec, stderr := narrowed(t, root)
@@ -101,6 +102,7 @@ func TestDiffTestRunsTheChangedPackageAndItsImportersNotAnUnrelatedOne(t *testin
 }
 
 func TestDiffTestRunsAnImporterOfTheChangedPackage(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, nil)
 	put(t, root, map[string]string{
 		"leaf/leaf.go":    leafChanged,
@@ -132,6 +134,7 @@ func raceProbe(pkg string, want bool) map[string]string {
 // Defence for the class "a QA runner makes Go redo work whose inputs did not change": a narrowed
 // run spends the race detector on the changed package only; its importer's tests run without it.
 func TestDiffTestRunsTheRaceDetectorOnTheChangedPackagesOnly(t *testing.T) {
+	t.Parallel()
 	probes := raceProbe("leaf", true)
 	for name, content := range raceProbe("mid", false) {
 		probes[name] = content
@@ -152,6 +155,7 @@ func TestDiffTestRunsTheRaceDetectorOnTheChangedPackagesOnly(t *testing.T) {
 // Guard, not a red-first defence (it passed before the change too): the full run keeps the race
 // detector on every package, so narrowing -race in diff mode never reaches it.
 func TestFullTestRunsTheRaceDetectorEverywhere(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, raceProbe("mid", false))
 	exec, stderr := narrowed(t, root)
 	exec.Ctx.Diff = nil
@@ -161,6 +165,7 @@ func TestFullTestRunsTheRaceDetectorEverywhere(t *testing.T) {
 }
 
 func TestDiffGolangciLintsTheChangedPackagesAndImportersOnly(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, map[string]string{"other/other.go": otherUnsafe})
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
 	exec, stderr := narrowed(t, root)
@@ -175,6 +180,7 @@ func TestDiffGolangciLintsTheChangedPackagesAndImportersOnly(t *testing.T) {
 }
 
 func TestDiffAnalyzersVetsTheChangedPackagesAndImportersOnly(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, map[string]string{"other/other.go": otherForbidden})
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
 	exec, stderr := narrowed(t, root)
@@ -189,6 +195,7 @@ func TestDiffAnalyzersVetsTheChangedPackagesAndImportersOnly(t *testing.T) {
 }
 
 func TestDiffCoverageMeasuresOnlyTheAffectedPackages(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, nil)
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
 	exec, stderr := narrowed(t, root)
@@ -202,6 +209,7 @@ func TestDiffCoverageMeasuresOnlyTheAffectedPackages(t *testing.T) {
 const midGap = "// Package mid is a fixture.\npackage mid\n\nimport \"" + diffMod + "/leaf\"\n\n// Mid is a fixture.\nfunc Mid() int { return leaf.Leaf() }\n\n// Gap is never called by a test.\nfunc Gap(n int) int {\n\tif n > 0 {\n\t\tn--\n\t}\n\treturn n\n}\n"
 
 func TestDiffCoverageJudgesTheChangedPackageNotTheGapsOfItsImporters(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, map[string]string{"mid/mid.go": midGap})
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
 	for _, shared := range []bool{false, true} {
@@ -219,6 +227,7 @@ func TestDiffCoverageJudgesTheChangedPackageNotTheGapsOfItsImporters(t *testing.
 }
 
 func TestDiffCoverageStillFailsAChangedPackageBelowTheThreshold(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, map[string]string{"mid/mid.go": midGap})
 	put(t, root, map[string]string{"mid/mid.go": midGap + "\n// Extra is a fixture.\nfunc Extra() {}\n"})
 	exec, stderr := narrowed(t, root)
@@ -228,6 +237,7 @@ func TestDiffCoverageStillFailsAChangedPackageBelowTheThreshold(t *testing.T) {
 }
 
 func TestDiffCoverageCountsTheImportersTestsOfTheChangedPackage(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, nil)
 	if err := os.Remove(filepath.Join(root, "leaf", "leaf_test.go")); err != nil {
 		t.Fatal(err)
@@ -240,6 +250,7 @@ func TestDiffCoverageCountsTheImportersTestsOfTheChangedPackage(t *testing.T) {
 }
 
 func TestDiffCoverageOfAChangedTestOnlyPackageCountsNothingAndPasses(t *testing.T) {
+	t.Parallel()
 	golden := "package golden\n\nimport (\n\t\"testing\"\n\n\t\"" + diffMod + "/leaf\"\n)\n\nfunc TestGolden(t *testing.T) {\n\tif leaf.Leaf() != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n"
 	root := diffProject(t, map[string]string{"golden/golden_test.go": golden, "mid/mid.go": midGap})
 	put(t, root, map[string]string{"golden/golden_test.go": golden + "\n// changed\n"})
@@ -250,6 +261,7 @@ func TestDiffCoverageOfAChangedTestOnlyPackageCountsNothingAndPasses(t *testing.
 }
 
 func TestDiffSuppressionScansOnlyTheChangedFiles(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, map[string]string{"other/other.go": nolintSource})
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
 	exec, stderr := narrowed(t, root)
@@ -264,6 +276,7 @@ func TestDiffSuppressionScansOnlyTheChangedFiles(t *testing.T) {
 }
 
 func TestDiffRunsVulnAndModWhenAGoPackageChangedBecauseCallsAndImportsCanChange(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, nil)
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
 	exec, stderr := narrowed(t, root)
@@ -275,6 +288,7 @@ func TestDiffRunsVulnAndModWhenAGoPackageChangedBecauseCallsAndImportsCanChange(
 }
 
 func TestDiffWidenedRunCoversEveryPackage(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, nil)
 	put(t, root, map[string]string{"go.mod": goModEdited})
 	exec, stderr := narrowed(t, root)
@@ -285,6 +299,7 @@ func TestDiffWidenedRunCoversEveryPackage(t *testing.T) {
 }
 
 func TestDiffWithNothingChangedSkipsWhatIsScopedAndStillRunsTheRepoWideDefences(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, nil)
 	exec, stderr := narrowed(t, root)
 	for _, name := range []string{"fmt", "suppression", "ast-grep", "golangci", "analyzers", "deadcode", "vuln", "mod", "build", "test", "coverage", "mutants"} {
@@ -303,6 +318,7 @@ func TestDiffWithNothingChangedSkipsWhatIsScopedAndStillRunsTheRepoWideDefences(
 }
 
 func TestDiffRecordStillJudgesTheWholeRecord(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, map[string]string{"qa/record.toml": "[[exception]]\nrule = \"errcheck\"\npath = \"a.go\"\njustification = \"legacy\"\n"})
 	put(t, root, map[string]string{"notes.md": "x\n"})
 	exec, stderr := narrowed(t, root)
@@ -312,6 +328,7 @@ func TestDiffRecordStillJudgesTheWholeRecord(t *testing.T) {
 }
 
 func TestDiffBuildCoversTheChangedPackageAndItsImportersNotAnUnrelatedOne(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, map[string]string{"other/broken.go": "package other\n\nfunc Broken() int { return testOnly() }\n"})
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
 	exec, stderr := narrowed(t, root)
@@ -326,6 +343,7 @@ func TestDiffBuildCoversTheChangedPackageAndItsImportersNotAnUnrelatedOne(t *tes
 }
 
 func TestDiffBuildFailsAnImporterThatNoLongerCompilesAgainstTheChangedPackage(t *testing.T) {
+	t.Parallel()
 	root := diffProject(t, nil)
 	put(t, root, map[string]string{"leaf/leaf.go": strings.Replace(leafSource, "Leaf()", "Renamed()", 1)})
 	exec, stderr := narrowed(t, root)
@@ -335,6 +353,7 @@ func TestDiffBuildFailsAnImporterThatNoLongerCompilesAgainstTheChangedPackage(t 
 }
 
 func TestDiffBuildPassesWhenATestOnlyImporterOfTheChangedPackageIsAffected(t *testing.T) {
+	t.Parallel()
 	golden := "package golden\n\nimport (\n\t\"testing\"\n\n\t\"" + diffMod + "/leaf\"\n)\n\nfunc TestGolden(t *testing.T) {\n\tif leaf.Leaf() != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n"
 	root := diffProject(t, map[string]string{"golden/golden_test.go": golden})
 	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})

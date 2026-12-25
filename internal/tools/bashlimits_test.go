@@ -42,6 +42,7 @@ func runBashLimits(t *testing.T, root string, cfg config.Config) (pipeline.Outco
 }
 
 func TestBashLimitsIsADetectorAndOffByDefault(t *testing.T) {
+	t.Parallel()
 	tool, found := tools.FromName("bash-limits")
 	if !found || tool.Phase != pipeline.PhaseDetectors {
 		t.Fatalf("bash-limits: found=%v phase=%v", found, tool.Phase)
@@ -52,6 +53,7 @@ func TestBashLimitsIsADetectorAndOffByDefault(t *testing.T) {
 }
 
 func TestBashLimitsPassesACleanTreeWithAnEmptyAllowlist(t *testing.T) {
+	t.Parallel()
 	root, cfg := bashRepo(t, map[string]string{"qa/bash-limits.allowlist": emptyBashAllowlist, "scripts/small.bash": tinyScript})
 	outcome, stderr := runBashLimits(t, root, cfg)
 	if outcome.Kind != pipeline.KindPassed || stderr != "" {
@@ -60,6 +62,7 @@ func TestBashLimitsPassesACleanTreeWithAnEmptyAllowlist(t *testing.T) {
 }
 
 func TestBashLimitsFailsABreachNamingTheRuleAndTheFile(t *testing.T) {
+	t.Parallel()
 	root, cfg := bashRepo(t, map[string]string{"qa/bash-limits.allowlist": emptyBashAllowlist, "scripts/big.bash": bigScript(61)})
 	outcome, stderr := runBashLimits(t, root, cfg)
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error["+builtin.BashLimitsBreach+"]") || !strings.Contains(stderr, "--> scripts/big.bash") {
@@ -68,6 +71,7 @@ func TestBashLimitsFailsABreachNamingTheRuleAndTheFile(t *testing.T) {
 }
 
 func TestBashLimitsHonoursTheConfiguredExemptions(t *testing.T) {
+	t.Parallel()
 	root, cfg := bashRepo(t, map[string]string{"qa/bash-limits.allowlist": emptyBashAllowlist, "tests/big.bash": bigScript(70)})
 	if outcome, stderr := runBashLimits(t, root, cfg); outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "tests/big.bash") {
 		t.Fatalf("without an exemption: outcome %+v, stderr %q", outcome, stderr)
@@ -79,6 +83,7 @@ func TestBashLimitsHonoursTheConfiguredExemptions(t *testing.T) {
 }
 
 func TestBashLimitsFailsAMissingAllowlistAsInvalid(t *testing.T) {
+	t.Parallel()
 	root, cfg := bashRepo(t, map[string]string{"scripts/small.bash": tinyScript})
 	outcome, stderr := runBashLimits(t, root, cfg)
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error["+builtin.BashLimitsInvalid+"]") || !strings.Contains(stderr, "--> qa/bash-limits.allowlist") {
@@ -87,6 +92,7 @@ func TestBashLimitsFailsAMissingAllowlistAsInvalid(t *testing.T) {
 }
 
 func TestBashLimitsFailsAnEntryAddedAgainstTheBaseAsRatchet(t *testing.T) {
+	t.Parallel()
 	root, cfg := bashRepo(t, map[string]string{"qa/bash-limits.allowlist": emptyBashAllowlist, "scripts/small.bash": tinyScript})
 	put(t, root, map[string]string{
 		"scripts/big.bash":         bigScript(70),
@@ -99,6 +105,7 @@ func TestBashLimitsFailsAnEntryAddedAgainstTheBaseAsRatchet(t *testing.T) {
 }
 
 func TestBashLimitsFailsADaemonOwnedFileNoUpgradeShippedAsUnshipped(t *testing.T) {
+	t.Parallel()
 	root, cfg := bashRepo(t, map[string]string{"qa/bash-limits.allowlist": emptyBashAllowlist, "tools/mk.bash": bigScript(70)})
 	cfg.BashLimits.DaemonOwned = []config.BashDaemonOwned{{Path: "tools/mk.bash", Reason: "deployed by the daemon"}}
 	outcome, stderr := runBashLimits(t, root, cfg)
@@ -108,6 +115,7 @@ func TestBashLimitsFailsADaemonOwnedFileNoUpgradeShippedAsUnshipped(t *testing.T
 }
 
 func TestBashLimitsAcceptsADaemonOwnedFileAnUpgradeCommitNames(t *testing.T) {
+	t.Parallel()
 	root, cfg := bashRepo(t, map[string]string{"qa/bash-limits.allowlist": emptyBashAllowlist, "tools/mk.bash": bigScript(70)})
 	put(t, root, map[string]string{"stamp": "x\n"})
 	runGit(t, root, "add", "-A")
@@ -120,6 +128,7 @@ func TestBashLimitsAcceptsADaemonOwnedFileAnUpgradeCommitNames(t *testing.T) {
 }
 
 func TestBashLimitsFailsAMaskedSubstitution(t *testing.T) {
+	t.Parallel()
 	root, cfg := bashRepo(t, map[string]string{
 		"qa/bash-limits.allowlist": emptyBashAllowlist,
 		"scripts/mask.bash":        "#!/usr/bin/env bash\nset -euo pipefail\nf() {\n\tlocal x=$(false)\n\techo \"$x\"\n}\nf\n",

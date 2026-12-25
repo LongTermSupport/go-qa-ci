@@ -12,6 +12,7 @@ import (
 )
 
 func TestCatalogueIsInPhaseOrder(t *testing.T) {
+	t.Parallel()
 	want := []string{
 		"fmt",
 		"record", "suppression", "summary", "docs", "ci", "ast-grep", "golangci", "analyzers", "deadcode", "go-deps", "bash-limits",
@@ -32,6 +33,7 @@ func TestCatalogueIsInPhaseOrder(t *testing.T) {
 }
 
 func TestFromName(t *testing.T) {
+	t.Parallel()
 	if tool, ok := tools.FromName("golangci"); !ok || tool.Phase != pipeline.PhaseDetectors {
 		t.Errorf("golangci = %+v, %v", tool, ok)
 	}
@@ -41,6 +43,7 @@ func TestFromName(t *testing.T) {
 }
 
 func TestEnabledFollowsConfig(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	enabled := map[string]bool{}
 	for _, tool := range tools.Catalogue() {
@@ -60,6 +63,7 @@ func TestEnabledFollowsConfig(t *testing.T) {
 }
 
 func TestEverySwitchControlsExactlyOneTool(t *testing.T) {
+	t.Parallel()
 	all := config.Tools{
 		Fmt: true, Record: true, Suppression: true, Summary: true, Docs: true, CI: true, AstGrep: true,
 		Golangci: true, Analyzers: true, Deadcode: true, GoDeps: true, BashLimits: true, Vuln: true, Mod: true, Build: true, Test: true,
@@ -73,6 +77,7 @@ func TestEverySwitchControlsExactlyOneTool(t *testing.T) {
 }
 
 func TestSelectWithoutNamesIsTheEnabledToolsInCatalogueOrder(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Tools.Mutants = false
 	cfg.Tools.Fmt = false
@@ -91,6 +96,7 @@ func TestSelectWithoutNamesIsTheEnabledToolsInCatalogueOrder(t *testing.T) {
 }
 
 func TestSelectNamedToolsIgnoresTheSwitchAndKeepsCatalogueRank(t *testing.T) {
+	t.Parallel()
 	steps, err := tools.Select([]string{"test", "fmt", "test"}, config.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +110,7 @@ func TestSelectNamedToolsIgnoresTheSwitchAndKeepsCatalogueRank(t *testing.T) {
 }
 
 func TestSelectUnknownNameListsTheKnownOnes(t *testing.T) {
+	t.Parallel()
 	_, err := tools.Select([]string{"clippy"}, config.Default())
 	if err == nil {
 		t.Fatal("no error")
@@ -124,6 +131,7 @@ func stepNames(steps []pipeline.Step) []string {
 }
 
 func TestSelectNamingADetectorStillRunsTheRecordCheckFirst(t *testing.T) {
+	t.Parallel()
 	steps, err := tools.Select([]string{"suppression"}, config.Default())
 	if err != nil {
 		t.Fatal(err)
@@ -139,6 +147,7 @@ func TestSelectNamingADetectorStillRunsTheRecordCheckFirst(t *testing.T) {
 }
 
 func TestSelectDoesNotDuplicateARecordCheckThatWasNamed(t *testing.T) {
+	t.Parallel()
 	steps, err := tools.Select([]string{"record", "suppression"}, config.Default())
 	if err != nil {
 		t.Fatal(err)
@@ -149,6 +158,7 @@ func TestSelectDoesNotDuplicateARecordCheckThatWasNamed(t *testing.T) {
 }
 
 func TestSelectLeavesFormatAloneAndHonoursTheRecordSwitch(t *testing.T) {
+	t.Parallel()
 	steps, err := tools.Select([]string{"fmt"}, config.Default())
 	if err != nil {
 		t.Fatal(err)

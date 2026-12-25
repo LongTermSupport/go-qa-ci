@@ -17,6 +17,7 @@ const (
 // the root. The module's own tests must run in the test step, and a failure there fails the gate
 // with the module named.
 func TestTestStepRunsTheTestsOfTheNestedAnalyzersModule(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	exec.Ctx.Config.Analyzers.Module = "qa"
 	project(t, exec, map[string]string{
@@ -34,6 +35,7 @@ func TestTestStepRunsTheTestsOfTheNestedAnalyzersModule(t *testing.T) {
 }
 
 func TestTestStepPassesWhenTheNestedAnalyzersModuleTestsPass(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	exec.Ctx.Config.Analyzers.Module = "qa"
 	project(t, exec, map[string]string{
@@ -50,6 +52,7 @@ func TestTestStepPassesWhenTheNestedAnalyzersModuleTestsPass(t *testing.T) {
 
 // Without analyzers.module the test step is what it was: a nested module nobody named is not run.
 func TestTestStepLeavesAnUnnamedNestedModuleAlone(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{
 		"go.mod":                 fixtureMod,
@@ -66,6 +69,7 @@ func TestTestStepLeavesAnUnnamedNestedModuleAlone(t *testing.T) {
 // The nested module's coverage is reported, not judged: it never fails the coverage step, however
 // low. The root module is still judged against the threshold.
 func TestCoverageStepReportsButDoesNotJudgeTheNestedAnalyzersModule(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	exec.Ctx.Config.Analyzers.Module = "qa"
 	exec.Ctx.Config.Coverage.FailUnderStatements = 90
