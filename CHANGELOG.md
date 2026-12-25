@@ -2,7 +2,7 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.14.0 (2026-12-25)
 
 The ast-grep step now scans hidden folders and ignores the ignore files of folders above the
 checkout, so it can report findings in places it never looked at before, and a run over the whole
