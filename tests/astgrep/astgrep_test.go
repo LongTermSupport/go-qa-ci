@@ -125,12 +125,12 @@ func scanIDs(t *testing.T, runner astgrep.Runner, ruleYAML, source string) []str
 			t.Fatal(err)
 		}
 	}
-	matches, err := runner.Scan(t.Context(), dir, astgrep.ScanOptions{Rule: rule, Paths: []string{"snippet.go"}})
+	result, err := runner.Scan(t.Context(), dir, astgrep.ScanOptions{Rule: rule, Paths: []string{"snippet.go"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := make([]string, len(matches))
-	for i, match := range matches {
+	ids := make([]string, len(result.Matches))
+	for i, match := range result.Matches {
 		ids[i] = match.Rule
 	}
 	sort.Strings(ids)
