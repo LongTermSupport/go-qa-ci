@@ -63,6 +63,7 @@ func TestAProjectUnderAParentThatIgnoresEverythingIsStillScanned(t *testing.T) {
 func TestAScanOfNoFileOfATreeWithSourceFilesIsRefusedNamingWhatItSaw(t *testing.T) {
 	requireAstGrep(t)
 	root := project(t, map[string]string{
+		".git/HEAD":  "ref: refs/heads/main\n",
 		".gitignore": "*\n!.gitignore\n",
 		"p/p.go":     printlnViolation,
 	})
@@ -74,5 +75,58 @@ func TestAScanOfNoFileOfATreeWithSourceFilesIsRefusedNamingWhatItSaw(t *testing.
 		if !strings.Contains(stderr, want) {
 			t.Errorf("missing %q in:\n%s", want, stderr)
 		}
+	}
+}
+
+// The checkout's own ignore file still applies to a hidden folder: reaching the files the step
+// used to skip must not turn every ignore rule off, or a normal run is full of findings in
+// folders the project excluded on purpose.
+func TestAHiddenDirectoryTheCheckoutIgnoresStaysUnscanned(t *testing.T) {
+	requireAstGrep(t)
+	root := project(t, map[string]string{
+		".git/HEAD":      "ref: refs/heads/main\n",
+		".gitignore":     ".skipped/\n",
+		"visible/v.go":   printlnViolation,
+		".skipped/s.go":  printlnViolation,
+		".included/i.go": printlnViolation,
+	})
+	outcome, stderr := detect(t, root, config.Default(), astgrep.Pack{})
+	if outcome.Kind != pipeline.KindFailed {
+		t.Fatalf("got %+v\n%s", outcome, stderr)
+	}
+	for _, want := range []string{"--> visible/v.go:", "--> .included/i.go:"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("missing %q in:\n%s", want, stderr)
+		}
+	}
+	if strings.Contains(stderr, ".skipped/") {
+		t.Errorf("the folder the checkout ignores was scanned:\n%s", stderr)
+	}
+}
+
+// Reaching hidden folders must not reach the repository's own metadata folder.
+func TestTheRepositoryMetadataDirectoryIsNeverScanned(t *testing.T) {
+	requireAstGrep(t)
+	root := project(t, map[string]string{
+		".git/hooks/h.go": printlnViolation,
+		"visible/v.go":    printlnViolation,
+	})
+	outcome, stderr := detect(t, root, config.Default(), astgrep.Pack{})
+	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "--> visible/v.go:") {
+		t.Fatalf("got %+v\n%s", outcome, stderr)
+	}
+	if strings.Contains(stderr, ".git/") {
+		t.Errorf("the metadata directory was scanned:\n%s", stderr)
+	}
+}
+
+// A tree with no file of a language the rules cover has nothing to judge: no file scanned is a
+// pass there, so the refusal above does not train authors to dodge the step.
+func TestATreeWithNoSourceFilePassesWithNoFileScanned(t *testing.T) {
+	requireAstGrep(t)
+	root := project(t, map[string]string{"docs/README.md": "# notes\n"})
+	outcome, stderr := detect(t, root, config.Default(), astgrep.Pack{})
+	if outcome.Kind != pipeline.KindPassed || stderr != "" {
+		t.Errorf("got %+v\n%s", outcome, stderr)
 	}
 }
