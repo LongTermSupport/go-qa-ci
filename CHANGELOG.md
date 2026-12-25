@@ -2,7 +2,12 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.13.0 (2026-12-25)
+
+The test and coverage steps may now print a `note[test]` line on stderr naming a package that took over
+a third of the go test limit. It never fails a run: `test.slow_packages` defaults to `"report"`, and
+`"block"` is opt-in and off everywhere. No gate's pass or fail changes for a project that leaves the key
+alone.
 
 ### Added
 
