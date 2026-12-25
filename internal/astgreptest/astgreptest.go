@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,6 +22,10 @@ const (
 	codeEnv = "GQACI_FAKE_AST_GREP_CODE"
 	// scanOnlyEnv, when set, makes the stand-in exit 0 for the test subcommand.
 	scanOnlyEnv = "GQACI_FAKE_AST_GREP_SCAN_ONLY"
+	// scannedEnv is the file count the stand-in reports for a scan; censusEnv the count for a scan
+	// that turns every ignore rule off (the one that names --no-ignore vcs).
+	scannedEnv = "GQACI_FAKE_AST_GREP_SCANNED"
+	censusEnv  = "GQACI_FAKE_AST_GREP_CENSUS"
 	// failure is the exit status of the stand-in when it cannot do what it was configured to.
 	failure = 70
 )
@@ -41,6 +46,15 @@ func standIn() int {
 	}
 	if os.Getenv(scanOnlyEnv) != "" && len(os.Args) > 1 && os.Args[1] == "test" {
 		return 0
+	}
+	if len(os.Args) > 1 && os.Args[1] == "scan" {
+		count := os.Getenv(scannedEnv)
+		if slices.Contains(os.Args, "vcs") {
+			count = os.Getenv(censusEnv)
+		}
+		if _, writeErr := fmt.Fprintf(os.Stderr, "sg: summary|file: scannedFileCount=%s,skippedFileCount=0\n", count); writeErr != nil {
+			return failure
+		}
 	}
 	if _, writeErr := os.Stdout.WriteString(os.Getenv(outEnv)); writeErr != nil {
 		return failure
@@ -78,6 +92,16 @@ func InstallScanOnly(t *testing.T, stdoutText string, code int) (argsFile string
 	return install(t, stdoutText, code, "1")
 }
 
+// InstallCounting is Install for a stand-in that reports scanned files for an ordinary scan and
+// census files for a scan with every ignore rule off.
+func InstallCounting(t *testing.T, stdoutText string, code, scanned, census int) (argsFile string) {
+	t.Helper()
+	argsFile = install(t, stdoutText, code, "")
+	t.Setenv(scannedEnv, strconv.Itoa(scanned))
+	t.Setenv(censusEnv, strconv.Itoa(census))
+	return argsFile
+}
+
 func install(t *testing.T, stdoutText string, code int, scanOnly string) (argsFile string) {
 	t.Helper()
 	self, err := os.Executable()
@@ -94,6 +118,8 @@ func install(t *testing.T, stdoutText string, code int, scanOnly string) (argsFi
 	t.Setenv(argsEnv, argsFile)
 	t.Setenv(codeEnv, strconv.Itoa(code))
 	t.Setenv(scanOnlyEnv, scanOnly)
+	t.Setenv(scannedEnv, "1")
+	t.Setenv(censusEnv, "1")
 	return argsFile
 }
 

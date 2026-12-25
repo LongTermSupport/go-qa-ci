@@ -175,7 +175,7 @@ func TestAstGrepDropsMatchesOutsideTheScopeAndPassesTheScopeOn(t *testing.T) {
 	if strings.Contains(stderr, "error[no-println]") {
 		t.Errorf("a match outside the scope was reported:\n%s", stderr)
 	}
-	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != "scan --json=compact q" {
+	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != "scan --json=compact --inspect summary --no-ignore parent --no-ignore hidden --no-ignore global --no-ignore exclude --globs !.git q" {
 		t.Errorf("args = %q", got)
 	}
 }
@@ -306,4 +306,39 @@ func listFiles(t *testing.T, root string) []string {
 		t.Fatal(err)
 	}
 	return files
+}
+
+func TestAstGrepRefusesAWholeProjectRunThatScannedNoFileOfATreeWithSourceFiles(t *testing.T) {
+	astgreptest.InstallCounting(t, "[]", 0, 0, 3)
+	root := fixture(t, map[string]string{"p/p.go": cleanSource})
+	outcome, stderr := runAstGrep(t, tools.Context{Root: root}, examplePack(t))
+	if outcome.Kind != pipeline.KindFailed {
+		t.Fatalf("a run that looked at no file passed: %+v\n%s", outcome, stderr)
+	}
+	for _, want := range []string{"scanned 0 files", root, "3 files"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("missing %q in:\n%s", want, stderr)
+		}
+	}
+}
+
+func TestAstGrepPassesAWholeProjectRunThatScannedNoFileOfATreeWithNone(t *testing.T) {
+	astgreptest.InstallCounting(t, "[]", 0, 0, 0)
+	root := fixture(t, map[string]string{"docs/README.md": "# notes\n"})
+	outcome, stderr := runAstGrep(t, tools.Context{Root: root}, examplePack(t))
+	if outcome.Kind != pipeline.KindPassed || stderr != "" {
+		t.Errorf("got %+v\n%s", outcome, stderr)
+	}
+}
+
+func TestAstGrepDoesNotCountFilesOfAScopedRun(t *testing.T) {
+	argsFile := astgreptest.InstallCounting(t, "[]", 0, 0, 3)
+	root := fixture(t, map[string]string{"p/p.go": cleanSource})
+	outcome, stderr := runAstGrep(t, tools.Context{Root: root, Scope: []string{"docs"}}, examplePack(t))
+	if outcome.Kind != pipeline.KindPassed || stderr != "" {
+		t.Errorf("got %+v\n%s", outcome, stderr)
+	}
+	if got := strings.Join(astgreptest.Args(t, argsFile), " "); strings.Contains(got, "vcs") {
+		t.Errorf("a scoped run counted the tree: %q", got)
+	}
 }

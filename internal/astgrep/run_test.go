@@ -27,17 +27,17 @@ func TestScanPassesRuleExcludesAndScopeAndParsesTheMatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	matches, err := runner.Scan(context.Background(), t.TempDir(), astgrep.ScanOptions{
+	result, err := runner.Scan(context.Background(), t.TempDir(), astgrep.ScanOptions{
 		Rule: "pack.yml", Excludes: []string{"vendor/**", "gen/**"}, Paths: []string{"a", "b"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(matches) != 2 {
-		t.Errorf("matches = %v", matches)
+	if len(result.Matches) != 2 || result.Scanned != 1 {
+		t.Errorf("result = %+v", result)
 	}
 	got := strings.Join(astgreptest.Args(t, argsFile), " ")
-	if want := "scan --json=compact --rule pack.yml --globs !vendor/** --globs !gen/** a b"; got != want {
+	if want := "scan --json=compact --rule pack.yml --globs !vendor/** --globs !gen/** --inspect summary --no-ignore parent --no-ignore hidden --no-ignore global --no-ignore exclude --globs !.git a b"; got != want {
 		t.Errorf("args = %q, want %q", got, want)
 	}
 }
@@ -51,8 +51,47 @@ func TestScanWithoutOptionsRunsTheProjectRules(t *testing.T) {
 	if _, err := runner.Scan(context.Background(), t.TempDir(), astgrep.ScanOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != "scan --json=compact" {
+	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != "scan --json=compact --inspect summary --no-ignore parent --no-ignore hidden --no-ignore global --no-ignore exclude --globs !.git" {
 		t.Errorf("args = %q", got)
+	}
+}
+
+func TestScanReportsHowManyFilesItScanned(t *testing.T) {
+	astgreptest.InstallCounting(t, "[]", 0, 7, 9)
+	runner, err := astgrep.Locate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := runner.Scan(context.Background(), t.TempDir(), astgrep.ScanOptions{})
+	if err != nil || result.Scanned != 7 {
+		t.Errorf("result=%+v err=%v", result, err)
+	}
+}
+
+func TestCensusCountsTheFilesWithEveryIgnoreRuleOff(t *testing.T) {
+	argsFile := astgreptest.InstallCounting(t, "[]", 0, 0, 5)
+	runner, err := astgrep.Locate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen, err := runner.Census(context.Background(), t.TempDir(), astgrep.ScanOptions{Rule: "pack.yml", Excludes: []string{"vendor/**"}})
+	if err != nil || seen != 5 {
+		t.Errorf("seen=%d err=%v", seen, err)
+	}
+	want := "scan --json=compact --rule pack.yml --globs !vendor/** --inspect summary --no-ignore hidden --no-ignore dot --no-ignore exclude --no-ignore global --no-ignore parent --no-ignore vcs --globs !.git"
+	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != want {
+		t.Errorf("args = %q, want %q", got, want)
+	}
+}
+
+func TestTheScannedCountIsReadFromTheSummaryAndItsAbsenceIsAnError(t *testing.T) {
+	if n, err := astgrep.ParseScanned("sg: summary|file: scannedFileCount=12,skippedFileCount=3\n"); err != nil || n != 12 {
+		t.Errorf("n=%d err=%v", n, err)
+	}
+	for _, text := range []string{"", "Error: no such path", "scannedFileCount=x"} {
+		if _, err := astgrep.ParseScanned(text); err == nil {
+			t.Errorf("%q: no error", text)
+		}
 	}
 }
 

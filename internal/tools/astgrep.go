@@ -169,7 +169,7 @@ func (e Executor) unlicensed(matches []astgrep.Match, matcher *record.Matcher) [
 // written to a private temporary directory, so the scan leaves the project tree untouched.
 func (e Executor) scan(ctx context.Context, runner astgrep.Runner, plan astGrepPlan) (matches []astgrep.Match, err error) {
 	if plan.hasProject {
-		projectMatches, scanErr := runner.Scan(ctx, e.Ctx.Root, astgrep.ScanOptions{Paths: e.Ctx.Scope})
+		projectMatches, scanErr := e.lookedAtSomething(ctx, runner, astgrep.ScanOptions{Paths: e.Ctx.Scope})
 		if scanErr != nil {
 			return nil, fmt.Errorf("project rules: %w", scanErr)
 		}
@@ -187,11 +187,34 @@ func (e Executor) scan(ctx context.Context, runner astgrep.Runner, plan astGrepP
 	if err != nil {
 		return nil, fmt.Errorf("writing the bundled pack: %w", err)
 	}
-	packMatches, err := runner.Scan(ctx, e.Ctx.Root, astgrep.ScanOptions{Rule: rule, Excludes: e.Ctx.Config.ScanExclude, Paths: e.Ctx.Scope})
+	packMatches, err := e.lookedAtSomething(ctx, runner, astgrep.ScanOptions{Rule: rule, Excludes: e.Ctx.Config.ScanExclude, Paths: e.Ctx.Scope})
 	if err != nil {
 		return nil, fmt.Errorf("bundled pack: %w", err)
 	}
 	return append(matches, packMatches...), nil
+}
+
+// lookedAtSomething runs one scan and refuses it when, over the whole project, it scanned no file
+// of a tree that holds files of the rules' languages: a pass that judged nothing is read as a
+// judgement. A tree with no such file passes with none scanned, and a run limited to paths is
+// not counted, as the paths may hold no source file.
+func (e Executor) lookedAtSomething(ctx context.Context, runner astgrep.Runner, options astgrep.ScanOptions) ([]astgrep.Match, error) {
+	result, err := runner.Scan(ctx, e.Ctx.Root, options)
+	if err != nil {
+		return nil, err
+	}
+	if result.Scanned > 0 || len(e.Ctx.Scope) > 0 {
+		return result.Matches, nil
+	}
+	seen, err := runner.Census(ctx, e.Ctx.Root, options)
+	if err != nil {
+		return nil, fmt.Errorf("counting the files the scan could have looked at: %w", err)
+	}
+	if seen > 0 {
+		return nil, fmt.Errorf("ast-grep scanned 0 files under %s, which holds %d files of the languages the rules cover: "+
+			"the ignore files inside the checkout were honoured, those above it were not, and nothing was judged", e.Ctx.Root, seen)
+	}
+	return result.Matches, nil
 }
 
 func matchMessage(match astgrep.Match) string {

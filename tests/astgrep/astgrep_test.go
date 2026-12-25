@@ -64,7 +64,12 @@ var (
 // project writes a Go module holding a tested ast-grep project rule and returns its root.
 func project(t *testing.T, extra map[string]string) string {
 	t.Helper()
-	root := t.TempDir()
+	return projectIn(t, t.TempDir(), extra)
+}
+
+// projectIn writes the same Go module into root and returns root.
+func projectIn(t *testing.T, root string, extra map[string]string) string {
+	t.Helper()
 	files := map[string]string{
 		"go.mod":                 "module example.com/fixture\n\ngo 1.26\n",
 		"sgconfig.yml":           "ruleDirs:\n  - rules\ntestConfigs:\n  - testDir: rule-tests\n",
@@ -120,12 +125,12 @@ func scanIDs(t *testing.T, runner astgrep.Runner, ruleYAML, source string) []str
 			t.Fatal(err)
 		}
 	}
-	matches, err := runner.Scan(t.Context(), dir, astgrep.ScanOptions{Rule: rule, Paths: []string{"snippet.go"}})
+	result, err := runner.Scan(t.Context(), dir, astgrep.ScanOptions{Rule: rule, Paths: []string{"snippet.go"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := make([]string, len(matches))
-	for i, match := range matches {
+	ids := make([]string, len(result.Matches))
+	for i, match := range result.Matches {
 		ids[i] = match.Rule
 	}
 	sort.Strings(ids)
