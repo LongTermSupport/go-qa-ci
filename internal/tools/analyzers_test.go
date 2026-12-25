@@ -33,6 +33,7 @@ const (
 )
 
 func TestAnalyzersFailsAFindingWithTheAnalyzerNameAsIdentifier(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": forbiddenSource})
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "analyzers")
 	if outcome.Kind != pipeline.KindFailed {
@@ -44,6 +45,7 @@ func TestAnalyzersFailsAFindingWithTheAnalyzerNameAsIdentifier(t *testing.T) {
 }
 
 func TestAnalyzersPassesACleanModule(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": cleanSource})
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "analyzers")
 	if outcome.Kind != pipeline.KindPassed || stderr != "" {
@@ -52,6 +54,7 @@ func TestAnalyzersPassesACleanModule(t *testing.T) {
 }
 
 func TestAnalyzersPassesAFindingTheRecordLicenses(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": forbiddenSource})
 	writeRecord(t, root, findingsRecord)
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "analyzers")
@@ -61,6 +64,7 @@ func TestAnalyzersPassesAFindingTheRecordLicenses(t *testing.T) {
 }
 
 func TestAnalyzersDoesNotLetASuppressionEntryLicenseAFinding(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": forbiddenSource})
 	writeRecord(t, root, strings.Replace(findingsRecord, "covers = \"findings\"\n", "", 1))
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "analyzers")
@@ -70,6 +74,7 @@ func TestAnalyzersDoesNotLetASuppressionEntryLicenseAFinding(t *testing.T) {
 }
 
 func TestAnalyzersFailsAnUnusedFindingsExceptionOnAFullRunOnly(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"p/p.go": cleanSource}
 	root := fixture(t, files)
 	writeRecord(t, root, findingsRecord)
@@ -84,6 +89,7 @@ func TestAnalyzersFailsAnUnusedFindingsExceptionOnAFullRunOnly(t *testing.T) {
 }
 
 func TestAnalyzersLeavesTheStalenessOfOtherDetectorsExceptionsToThem(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": cleanSource})
 	writeRecord(t, root, strings.ReplaceAll(findingsRecord, "gqaci_test", "errcheck"))
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "analyzers")
@@ -93,6 +99,7 @@ func TestAnalyzersLeavesTheStalenessOfOtherDetectorsExceptionsToThem(t *testing.
 }
 
 func TestAnalyzersDropsFindingsOutsideTheScope(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": forbiddenSource, "q/q.go": cleanSource})
 	outcome, stderr := runStep(t, tools.Context{Root: root, Scope: []string{"q"}}, "analyzers")
 	if outcome.Kind != pipeline.KindPassed || stderr != "" {
@@ -101,6 +108,7 @@ func TestAnalyzersDropsFindingsOutsideTheScope(t *testing.T) {
 }
 
 func TestAnalyzersCoversTheFurtherModules(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{
 		"p/p.go":        cleanSource,
 		"nested/go.mod": "module example.com/nested\n\ngo 1.26\n",
@@ -115,6 +123,7 @@ func TestAnalyzersCoversTheFurtherModules(t *testing.T) {
 }
 
 func TestAnalyzersFailsCodeThatDoesNotCompile(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": "package p\n\nfunc F() { undefined() }\n"})
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "analyzers")
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "undefined") {
@@ -123,6 +132,7 @@ func TestAnalyzersFailsCodeThatDoesNotCompile(t *testing.T) {
 }
 
 func TestAnalyzersFailsAProjectDriverThatDoesNotBuild(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"p/p.go": cleanSource})
 	cfg := config.Default()
 	cfg.Analyzers.Driver = "./internal/qa/missing"

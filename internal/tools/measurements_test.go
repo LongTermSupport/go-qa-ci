@@ -8,6 +8,7 @@ import (
 )
 
 func TestNewExecutorSharesATestRunOnlyWhenBothStepsAreSelected(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		selected []string
 		shared   bool

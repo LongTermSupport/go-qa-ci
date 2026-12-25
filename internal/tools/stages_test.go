@@ -144,6 +144,7 @@ func TestAStageRunsInItsDirectoryWithFilesRelativeToIt(t *testing.T) {
 }
 
 func TestAMissingProgramFailsTheStage(t *testing.T) {
+	t.Parallel()
 	root := fixture(t, map[string]string{"scripts/a.sh": "echo a\n"})
 	s := shellStage()
 	s.Command = []string{"no-such-program-example", stage.Files}
@@ -244,6 +245,7 @@ func TestAStageRulesExceptionThatLicensesNothingIsStaleOnAWholeRunOnly(t *testin
 }
 
 func TestSelectPutsStagesAfterTheBuiltinsOfTheirPhaseInDeclaredOrder(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	runner := stage.Stage{Name: "e2e", Phase: "runners", Says: "s", Fix: "f", Command: []string{"e2e"}}
 	format := stage.Stage{Name: "prettier", Phase: "format", Says: "s", Fix: "f", Command: []string{"prettier"}}
@@ -272,6 +274,7 @@ type recordingExecutor struct{}
 func (recordingExecutor) Run(pipeline.Step) pipeline.Outcome { return pipeline.Passed() }
 
 func TestAStageCanBeSelectedByNameAndAnUnknownNameListsStagesToo(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Stages = []stage.Stage{webStage()}
 	steps, err := tools.Select([]string{"weblint"}, cfg)
@@ -285,6 +288,7 @@ func TestAStageCanBeSelectedByNameAndAnUnknownNameListsStagesToo(t *testing.T) {
 }
 
 func TestAStageMayNotTakeTheNameOfABuiltInTool(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	clash := webStage()
 	clash.Name = "golangci"

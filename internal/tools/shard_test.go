@@ -21,6 +21,7 @@ func twoPackages() map[string]string {
 // The shards test disjoint packages, judge no coverage themselves, and the merge judges all of it:
 // two packages at 50% each are 50% together, below a threshold of 80, and above one of 50.
 func TestShardsTestTheirShareAndTheMergeJudgesTheCoverage(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, twoPackages())
 	profiles := t.TempDir()
@@ -53,6 +54,7 @@ func TestShardsTestTheirShareAndTheMergeJudgesTheCoverage(t *testing.T) {
 }
 
 func TestMergeFailsWhenAShardLeftNoProfile(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, twoPackages())
 	profiles := t.TempDir()
@@ -69,6 +71,7 @@ func TestMergeFailsWhenAShardLeftNoProfile(t *testing.T) {
 }
 
 func TestAShardWithNoPackageLeavesAnEmptyProfile(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": passingTest})
 	exec.Ctx.Shard = tools.Shard{Index: 2, Count: 2}

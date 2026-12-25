@@ -39,6 +39,7 @@ func stepNamed(t *testing.T, name string) pipeline.Step {
 }
 
 func TestExecutorRecordPassesWithoutARecord(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	if out := exec.Run(stepNamed(t, "record")); out.Kind != pipeline.KindPassed || stderr.Len() != 0 {
 		t.Errorf("got %+v, %q", out, stderr)
@@ -46,6 +47,7 @@ func TestExecutorRecordPassesWithoutARecord(t *testing.T) {
 }
 
 func TestExecutorRecordFailsOnAGenericJustificationAndPrintsTheFinding(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "[[exception]]\nrule = \"errcheck\"\npath = \"a.go\"\njustification = \"legacy\"\n")
 	out := exec.Run(stepNamed(t, "record"))
 	if out.Kind != pipeline.KindFailed || !strings.Contains(stderr.String(), "error[gqaci.record.invalid]") {
@@ -54,6 +56,7 @@ func TestExecutorRecordFailsOnAGenericJustificationAndPrintsTheFinding(t *testin
 }
 
 func TestExecutorRecordFailsOnAMalformedFileWithTheReason(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "[[exception]]\nreson = 1\n")
 	out := exec.Run(stepNamed(t, "record"))
 	if out.Kind != pipeline.KindFailed || !strings.Contains(stderr.String(), "reson") {
@@ -62,6 +65,7 @@ func TestExecutorRecordFailsOnAMalformedFileWithTheReason(t *testing.T) {
 }
 
 func TestExecutorFailsAStepItHasNoEngineForHonestly(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	out := exec.Run(pipeline.Step{Name: "no-such-tool", Phase: pipeline.PhaseDetectors})
 	if out.Kind != pipeline.KindFailed || out.Reason != "not implemented yet" || stderr.Len() != 0 {
@@ -79,6 +83,7 @@ func fixedToday(t *testing.T) date.Date {
 }
 
 func TestExecutorRecordReportsAnExpiredEntryAgainstTheContextClock(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "[[exception]]\nrule = \"errcheck\"\npath = \"a.go\"\n"+
 		"justification = \"Tests assert on panics deliberately; a panic is the failure signal.\"\n"+
 		"decided_by = \"alice\"\nadded_by_model = \"human\"\ndecided_on = 2026-06-01\nreview_by = 2026-07-01\n")
@@ -96,6 +101,7 @@ const shrunkRecord = "[ratchet]\nhigh_water = 3\ndecided_by = \"alice\"\ndecided
 	"decided_by = \"alice\"\nadded_by_model = \"human\"\ndecided_on = 2026-10-07\nreview_by = 2026-11-07\n"
 
 func TestExecutorRecordInCIFailsUntilTheLoweredCeilingIsCommitted(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, shrunkRecord)
 	exec.Ctx.Config.Record.Deciders = []string{"alice"}
 	exec.Ctx.CI = true
@@ -106,6 +112,7 @@ func TestExecutorRecordInCIFailsUntilTheLoweredCeilingIsCommitted(t *testing.T) 
 }
 
 func TestExecutorRecordLocallyLowersTheCeilingAndSaysSo(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, shrunkRecord)
 	exec.Ctx.Config.Record.Deciders = []string{"alice"}
 	out := exec.Run(stepNamed(t, "record"))
@@ -119,6 +126,7 @@ func TestExecutorRecordLocallyLowersTheCeilingAndSaysSo(t *testing.T) {
 }
 
 func TestExecutorDocsPassesOnACleanProject(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	if out := exec.Run(stepNamed(t, "docs")); out.Kind != pipeline.KindPassed || stderr.Len() != 0 {
 		t.Errorf("got %+v, %q", out, stderr)
@@ -126,6 +134,7 @@ func TestExecutorDocsPassesOnACleanProject(t *testing.T) {
 }
 
 func TestExecutorDocsFailsOnAnOrphanPageAndPrintsTheFinding(t *testing.T) {
+	t.Parallel()
 	exec, stderr := executorFor(t, "")
 	path := filepath.Join(exec.Ctx.Root, "docs", "defences", "orphaned.rule.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

@@ -76,6 +76,7 @@ func fmtRewrites(t *testing.T, ignoredGo bool) []string {
 // skip. So the rule is equality for what the formatters change; a list that differs only in a file
 // they leave alone is not a failure.
 func TestFmtRewritesTheSameFilesWhetherOrNotTheCheckoutHoldsIgnoredGo(t *testing.T) {
+	t.Parallel()
 	without := fmtRewrites(t, false)
 	with := fmtRewrites(t, true)
 	t.Logf("rewritten with no ignored Go: %v", without)

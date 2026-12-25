@@ -38,6 +38,7 @@ func runGoDeps(t *testing.T, root string, cfg config.Config) (pipeline.Outcome, 
 }
 
 func TestGoDepsIsAToolOfTheDetectorsPhaseAndOffByDefault(t *testing.T) {
+	t.Parallel()
 	tool, found := tools.FromName("go-deps")
 	if !found || tool.Phase != pipeline.PhaseDetectors {
 		t.Fatalf("go-deps: found=%v phase=%v", found, tool.Phase)
@@ -48,6 +49,7 @@ func TestGoDepsIsAToolOfTheDetectorsPhaseAndOffByDefault(t *testing.T) {
 }
 
 func TestGoDepsPassesWhenTheAllowlistMatches(t *testing.T) {
+	t.Parallel()
 	root := depsProject(t, map[string]string{"go.mod": depsGoMod, "go-deps.allowlist": "module\texample.com/lib\tParses things.\n"})
 	outcome, stderr := runGoDeps(t, root, config.Default())
 	if outcome.Kind != pipeline.KindPassed || stderr != "" {
@@ -56,6 +58,7 @@ func TestGoDepsPassesWhenTheAllowlistMatches(t *testing.T) {
 }
 
 func TestGoDepsFailsOnAnUnlistedModuleNamingTheRuleAndGoMod(t *testing.T) {
+	t.Parallel()
 	root := depsProject(t, map[string]string{"go.mod": depsGoMod, "go-deps.allowlist": "# nothing\n"})
 	outcome, stderr := runGoDeps(t, root, config.Default())
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error["+builtin.GoDepsUnlisted+"]") || !strings.Contains(stderr, "--> go.mod") {
@@ -64,6 +67,7 @@ func TestGoDepsFailsOnAnUnlistedModuleNamingTheRuleAndGoMod(t *testing.T) {
 }
 
 func TestGoDepsLocatesAStaleRowInTheAllowlist(t *testing.T) {
+	t.Parallel()
 	root := depsProject(t, map[string]string{"go.mod": depsGoMod, "go-deps.allowlist": "module\texample.com/lib\ta\nmodule\texample.com/gone\tb\n"})
 	outcome, stderr := runGoDeps(t, root, config.Default())
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error["+builtin.GoDepsStale+"]") || !strings.Contains(stderr, "--> go-deps.allowlist:2") {
@@ -72,6 +76,7 @@ func TestGoDepsLocatesAStaleRowInTheAllowlist(t *testing.T) {
 }
 
 func TestGoDepsFailsWhenTheAllowlistIsMissing(t *testing.T) {
+	t.Parallel()
 	root := depsProject(t, map[string]string{"go.mod": depsGoMod})
 	outcome, stderr := runGoDeps(t, root, config.Default())
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error["+builtin.GoDepsInvalid+"]") || !strings.Contains(stderr, "go-deps.allowlist") {
@@ -80,6 +85,7 @@ func TestGoDepsFailsWhenTheAllowlistIsMissing(t *testing.T) {
 }
 
 func TestGoDepsFailsOnAnAllowlistItCannotParse(t *testing.T) {
+	t.Parallel()
 	root := depsProject(t, map[string]string{"go.mod": depsGoMod, "go-deps.allowlist": "bogus\tx\ty\n"})
 	outcome, stderr := runGoDeps(t, root, config.Default())
 	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "error["+builtin.GoDepsInvalid+"]") || !strings.Contains(stderr, "line 1") {
@@ -88,6 +94,7 @@ func TestGoDepsFailsOnAnAllowlistItCannotParse(t *testing.T) {
 }
 
 func TestGoDepsReadsTheAllowlistNamedInTheConfigurationBesideEachModule(t *testing.T) {
+	t.Parallel()
 	root := depsProject(t, map[string]string{
 		"go.mod":                  depsGoMod,
 		"deps/allowed":            "module\texample.com/lib\ta\n",

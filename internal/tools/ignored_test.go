@@ -39,6 +39,7 @@ func gitWorkTree(t *testing.T, files map[string]string) string {
 }
 
 func TestFmtIgnoresAGitIgnoredDirectory(t *testing.T) {
+	t.Parallel()
 	root := ignoredDirFixture(t)
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "fmt")
 	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
@@ -47,6 +48,7 @@ func TestFmtIgnoresAGitIgnoredDirectory(t *testing.T) {
 }
 
 func TestFmtGivenAFileListLeavesTestdataAlone(t *testing.T) {
+	t.Parallel()
 	root := gitWorkTree(t, map[string]string{
 		".gitignore":           "untracked/\n",
 		"p/p.go":               "// Package p is a fixture.\npackage p\n",
@@ -69,6 +71,7 @@ func TestFmtGivenAFileListLeavesTestdataAlone(t *testing.T) {
 }
 
 func TestSuppressionIgnoresAGitIgnoredDirectory(t *testing.T) {
+	t.Parallel()
 	root := ignoredDirFixture(t)
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "suppression")
 	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
@@ -77,6 +80,7 @@ func TestSuppressionIgnoresAGitIgnoredDirectory(t *testing.T) {
 }
 
 func TestGolangciIgnoresAGitIgnoredDirectory(t *testing.T) {
+	t.Parallel()
 	root := ignoredDirFixture(t)
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "golangci")
 	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
@@ -85,6 +89,7 @@ func TestGolangciIgnoresAGitIgnoredDirectory(t *testing.T) {
 }
 
 func TestModIgnoresAGitIgnoredDirectory(t *testing.T) {
+	t.Parallel()
 	root := ignoredDirFixture(t)
 	outcome, stderr := runStep(t, tools.Context{Root: root}, "mod")
 	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "untracked") {
@@ -93,6 +98,7 @@ func TestModIgnoresAGitIgnoredDirectory(t *testing.T) {
 }
 
 func TestModIgnoresAnIgnoredDirectoryThatImportsAnotherModule(t *testing.T) {
+	t.Parallel()
 	root := gitWorkTree(t, map[string]string{
 		".gitignore":           "untracked/\n",
 		"p/p.go":               "// Package p is a fixture.\npackage p\n",
@@ -105,6 +111,7 @@ func TestModIgnoresAnIgnoredDirectoryThatImportsAnotherModule(t *testing.T) {
 }
 
 func TestAShardDealsOnlyThePackagesGitPublishes(t *testing.T) {
+	t.Parallel()
 	root := ignoredDirFixture(t)
 	_, stderr := runStep(t, tools.Context{Root: root, Shard: tools.Shard{Index: 1, Count: 1}, CoverageOut: t.TempDir()}, "test")
 	if !strings.Contains(stderr, "shard 1 of 1: 1 of 1 packages") || strings.Contains(stderr, "untracked") {
