@@ -2,6 +2,23 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+The ast-grep step now scans hidden folders and ignores the ignore files of folders above the
+checkout, so it can report findings in places it never looked at before, and a run over the whole
+project that scanned no file of a tree that holds source files now fails instead of passing. A
+project with no such files, or with nothing wrong in them, sees no change.
+
+### Changed
+
+- **The ast-grep step reads the checkout's own tree and refuses a run that looked at nothing.**
+  Hidden folders are scanned, the ignore files of folders above the checkout, the user's global
+  ignore file and the clone's own exclude file are not applied, and the `.git` folder is left out;
+  the ignore files inside the checkout still apply. A whole-project run that scanned no file of a
+  tree that holds files of the rules' languages fails, naming the root and how many such files the
+  tree holds with every ignore rule off; a tree with none passes, and a run limited to paths is not
+  counted. The recorded gap in `docs/astgrep.md` is gone.
+
 ## v0.13.0 (2026-12-25)
 
 The test and coverage steps may now print a `note[test]` line on stderr naming a package that took over

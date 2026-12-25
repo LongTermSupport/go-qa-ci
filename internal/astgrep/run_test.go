@@ -37,7 +37,7 @@ func TestScanPassesRuleExcludesAndScopeAndParsesTheMatches(t *testing.T) {
 		t.Errorf("result = %+v", result)
 	}
 	got := strings.Join(astgreptest.Args(t, argsFile), " ")
-	if want := "scan --json=compact --rule pack.yml --globs !vendor/** --globs !gen/** --inspect summary --no-ignore parent --no-ignore hidden --globs !.git a b"; got != want {
+	if want := "scan --json=compact --rule pack.yml --globs !vendor/** --globs !gen/** --inspect summary --no-ignore parent --no-ignore hidden --no-ignore global --no-ignore exclude --globs !.git a b"; got != want {
 		t.Errorf("args = %q, want %q", got, want)
 	}
 }
@@ -51,7 +51,7 @@ func TestScanWithoutOptionsRunsTheProjectRules(t *testing.T) {
 	if _, err := runner.Scan(context.Background(), t.TempDir(), astgrep.ScanOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != "scan --json=compact --inspect summary --no-ignore parent --no-ignore hidden --globs !.git" {
+	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != "scan --json=compact --inspect summary --no-ignore parent --no-ignore hidden --no-ignore global --no-ignore exclude --globs !.git" {
 		t.Errorf("args = %q", got)
 	}
 }

@@ -56,9 +56,15 @@ type ScanResult struct {
 
 // reachFlags make a scan read the checkout's own tree: the hidden folders ast-grep skips by
 // default are scanned, the ignore files of folders above the checkout are not applied (a project
-// copy under an untracked scratch folder is not that folder's ignore list), and the repository's
-// own metadata folder is left out. The ignore files inside the checkout still apply.
-var reachFlags = []string{"--inspect", "summary", "--no-ignore", "parent", "--no-ignore", "hidden", "--globs", "!.git"}
+// copy under an untracked scratch folder is not that folder's ignore list), neither are the user's
+// global ignore file and the clone's own exclude file (both are per machine and absent from CI, so
+// a local run would judge fewer files than CI's), and the repository's own metadata folder is left
+// out. The ignore files inside the checkout still apply.
+var reachFlags = []string{
+	"--inspect", "summary",
+	"--no-ignore", "parent", "--no-ignore", "hidden", "--no-ignore", "global", "--no-ignore", "exclude",
+	"--globs", "!.git",
+}
 
 // censusFlags turn every ignore rule off, to count the files of the rules' languages the tree
 // holds whatever the ignore files say.

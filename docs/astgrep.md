@@ -72,8 +72,9 @@ project record to license it, and a bare one (no rule) is `gqaci.suppression.bar
   is put first on `PATH`); a `go-qa` library caller that skips `go-qa run` gets whatever is on
   `PATH`.
 - The step reads the checkout's own tree: hidden folders are scanned, the ignore files of folders
-  above the checkout are not applied, the `.git` folder is left out, and the ignore files inside
-  the checkout still apply. A run over the whole project that scanned no file of a tree that holds
+  above the checkout, the user's global ignore file and the clone's own exclude file are not
+  applied (the last two exist on one machine and not in CI), the `.git` folder is left out, and
+  the ignore files inside the checkout still apply. A run over the whole project that scanned no file of a tree that holds
   files of the rules' languages fails, naming the root and how many such files the tree holds with
   every ignore rule off; a tree with none passes. A run limited to paths is not counted.
 - `scan_exclude` is applied as `--globs` to the bundled pack only. The project's rules are limited

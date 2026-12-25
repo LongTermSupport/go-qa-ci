@@ -175,7 +175,7 @@ func TestAstGrepDropsMatchesOutsideTheScopeAndPassesTheScopeOn(t *testing.T) {
 	if strings.Contains(stderr, "error[no-println]") {
 		t.Errorf("a match outside the scope was reported:\n%s", stderr)
 	}
-	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != "scan --json=compact --inspect summary --no-ignore parent --no-ignore hidden --globs !.git q" {
+	if got := strings.Join(astgreptest.Args(t, argsFile), " "); got != "scan --json=compact --inspect summary --no-ignore parent --no-ignore hidden --no-ignore global --no-ignore exclude --globs !.git q" {
 		t.Errorf("args = %q", got)
 	}
 }

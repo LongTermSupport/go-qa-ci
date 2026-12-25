@@ -130,3 +130,23 @@ func TestATreeWithNoSourceFilePassesWithNoFileScanned(t *testing.T) {
 		t.Errorf("got %+v\n%s", outcome, stderr)
 	}
 }
+
+// A clone's own exclude file is per machine and untracked, so a run that honoured it would judge
+// fewer files here than in CI. A file listed there is still scanned.
+func TestAFileTheClonesOwnExcludeFileListsIsStillScanned(t *testing.T) {
+	requireAstGrep(t)
+	root := project(t, map[string]string{
+		".git/info/exclude": "local/\n",
+		"visible/v.go":      printlnViolation,
+		"local/l.go":        printlnViolation,
+	})
+	outcome, stderr := detect(t, root, config.Default(), astgrep.Pack{})
+	if outcome.Kind != pipeline.KindFailed {
+		t.Fatalf("got %+v\n%s", outcome, stderr)
+	}
+	for _, want := range []string{"--> visible/v.go:", "--> local/l.go:"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("missing %q in:\n%s", want, stderr)
+		}
+	}
+}
