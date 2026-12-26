@@ -179,6 +179,11 @@ real v0.6.0 run it made every mutant read as killed, even with a test that asser
   `fail_under_statements` threshold judges the code that changed and not the gaps of importers it
   never touched. A test-only package has no statements and is not counted; a module that holds only
   importers is not judged. A narrowed result can still differ from the full run's.
+- `coverage.per_package = true` also runs the measured packages once more, each on its own tests and
+  its own statements, and fails every package below `fail_under_statements`, naming it with the
+  whole-suite figure beside it. A package with statements and no test is at 0.0 and fails; a package
+  with no statement has no figure and is not judged. It applies in full and `--changed` runs (the
+  changed packages); over merged shard profiles it is not judged and a note says so. Default off.
 - In any run, a scope whose counted packages hold no coverable statement at all (a package of
   tests and a doc file, say) has nothing to judge: `go tool cover` reports its total as 0.0%,
   which measures nothing, so `coverage` passes it. Only the zero count is exempt: a scope with

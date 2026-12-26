@@ -228,6 +228,12 @@ type AstGrep struct {
 type Coverage struct {
 	// FailUnderStatements is the minimum percentage of statements covered.
 	FailUnderStatements int `toml:"fail_under_statements"`
+	// PerPackage also judges each package on its own against FailUnderStatements: the package's
+	// own tests, its own statements. The whole-suite figure counts a test of one package that
+	// reaches the code of another, so a package no test of its own covers can pass behind the
+	// total. Off by default, so the gate judges the total only, as before. It takes one more go test
+	// run, without the race detector, over the packages the run measures.
+	PerPackage bool `toml:"per_package"`
 }
 
 // Test configures how the test and coverage steps run the tests.

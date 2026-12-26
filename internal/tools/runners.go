@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -312,45 +313,71 @@ func (e Executor) runCoverage() pipeline.Outcome {
 		if !run || !measure {
 			return nil
 		}
-		message, err := e.coverageProblem(module, dir, threshold, measured, plan)
+		suite, err := e.coverageProblem(module, dir, threshold, measured, plan)
 		if err != nil {
 			return fmt.Errorf("coverage in %s: %w", displayModule(module), err)
 		}
-		if message == "" {
-			return nil
+		var problems []string
+		if suite.message != "" {
+			problems = append(problems, suite.message)
 		}
-		if extra {
-			// The nested analyzers module's coverage is reported, not judged: its tests run in the
-			// test step, and a project's rule tests are not held to the threshold of its product.
-			if _, writeErr := fmt.Fprintf(e.Stderr, "note[coverage]: %s: %s (not judged: outside the threshold)\n", displayModule(module), message); writeErr != nil {
+		if e.Ctx.Config.Coverage.PerPackage && e.Ctx.MergeCoverage != "" {
+			if _, writeErr := fmt.Fprintf(e.Stderr, "note[coverage]: %s: coverage.per_package is not judged over merged shard profiles: the tests ran in the shards\n", displayModule(module)); writeErr != nil {
 				return fmt.Errorf("writing the note: %w", writeErr)
 			}
-			return nil
 		}
-		failed = true
-		if _, writeErr := fmt.Fprintf(e.Stderr, "error[coverage]: %s: %s\n", displayModule(module), message); writeErr != nil {
-			return fmt.Errorf("writing the problem: %w", writeErr)
+		if suite.measured && e.Ctx.Config.Coverage.PerPackage {
+			more, packageErr := e.packagesUnderTheFloor(module, dir, threshold, measured, plan, suite.total)
+			if packageErr != nil {
+				return fmt.Errorf("coverage in %s: %w", displayModule(module), packageErr)
+			}
+			problems = append(problems, more...)
+		}
+		for _, message := range problems {
+			if extra {
+				// The nested analyzers module's coverage is reported, not judged: its tests run in the
+				// test step, and a project's rule tests are not held to the threshold of its product.
+				if _, writeErr := fmt.Fprintf(e.Stderr, "note[coverage]: %s: %s (not judged: outside the threshold)\n", displayModule(module), message); writeErr != nil {
+					return fmt.Errorf("writing the note: %w", writeErr)
+				}
+				continue
+			}
+			failed = true
+			if _, writeErr := fmt.Fprintf(e.Stderr, "error[coverage]: %s: %s\n", displayModule(module), message); writeErr != nil {
+				return fmt.Errorf("writing the problem: %w", writeErr)
+			}
 		}
 		return nil
 	})
 	return e.verdict(err, failed)
 }
 
-// coverageProblem describes how the module misses the threshold; it is empty when the threshold is
-// met. The coverage is the test step's, from the shared run, when there is one; otherwise it is
-// measured here in a run of its own. Failing tests are a problem of the coverage gate too: nothing
-// was measured.
-func (e Executor) coverageProblem(module, dir string, threshold int, measured []string, plan runners.TestPlan) (string, error) {
+// suiteCoverage is how a module stands against the threshold over the whole suite.
+type suiteCoverage struct {
+	// message describes how the module misses the threshold; it is empty when the threshold is met.
+	message string
+	// total is the whole-suite percentage of statements covered.
+	total float64
+	// measured is whether the tests ran here and passed, so a per-package run can follow: false for
+	// failing tests, and for profiles merged from shards, whose tests ran elsewhere.
+	measured bool
+}
+
+// coverageProblem judges the module against the threshold over the whole suite. The coverage is the
+// test step's, from the shared run, when there is one; otherwise it is measured here in a run of
+// its own. Failing tests are a problem of the coverage gate too: nothing was measured.
+func (e Executor) coverageProblem(module, dir string, threshold int, measured []string, plan runners.TestPlan) (suiteCoverage, error) {
 	cov, shared := e.Shared.take(module)
-	if e.Ctx.MergeCoverage != "" {
+	merged := e.Ctx.MergeCoverage != ""
+	if merged {
 		var found bool
 		var err error
 		cov, found, err = runners.MergedCoverage(context.Background(), dir, e.Ctx.MergeCoverage, module)
 		if err != nil {
-			return "", fmt.Errorf("merging the shard profiles: %w", err)
+			return suiteCoverage{}, fmt.Errorf("merging the shard profiles: %w", err)
 		}
 		if !found {
-			return "", fmt.Errorf("%s holds no shard profile of %s", e.Ctx.MergeCoverage, displayModule(module))
+			return suiteCoverage{}, fmt.Errorf("%s holds no shard profile of %s", e.Ctx.MergeCoverage, displayModule(module))
 		}
 		shared = true
 	}
@@ -359,22 +386,45 @@ func (e Executor) coverageProblem(module, dir string, threshold int, measured []
 		cov, err = runners.MeasureCoverage(context.Background(), dir, measured, plan)
 		var testsFailed *runners.TestsFailedError
 		if errors.As(err, &testsFailed) {
-			return strings.TrimSpace(testsFailed.Error()), nil
+			return suiteCoverage{message: strings.TrimSpace(testsFailed.Error())}, nil
 		}
 		if err != nil {
-			return "", fmt.Errorf("measuring: %w", err)
+			return suiteCoverage{}, fmt.Errorf("measuring: %w", err)
 		}
 	}
+	judged := suiteCoverage{total: cov.Total, measured: !merged}
 	// A scope with no coverable statement has nothing to fall short: go reports its total as 0.0%,
 	// which measures nothing. Its tests have still run, and a failing one was reported above.
 	if cov.Statements == 0 || cov.Total >= float64(threshold) {
-		return "", nil
+		return judged, nil
 	}
-	message := fmt.Sprintf("statement coverage %.1f%% is below fail_under_statements = %d", cov.Total, threshold)
+	judged.message = fmt.Sprintf("statement coverage %.1f%% is below fail_under_statements = %d", cov.Total, threshold)
 	if len(cov.Uncovered) > 0 {
-		message += "\n  functions no test reaches:\n    " + strings.Join(cov.Uncovered, "\n    ")
+		judged.message += "\n  functions no test reaches:\n    " + strings.Join(cov.Uncovered, "\n    ")
 	}
-	return message, nil
+	return judged, nil
+}
+
+// packagesUnderTheFloor names every measured package whose own tests cover less than the threshold
+// of its own statements, each with the whole-suite figure beside it, which a test of one package
+// reaching the code of another lifts. A package with no statement has no figure and is not judged;
+// a package with statements and no test is at 0.0 and is. Failing tests are reported as such.
+func (e Executor) packagesUnderTheFloor(module, dir string, threshold int, measured []string, plan runners.TestPlan, suiteTotal float64) ([]string, error) {
+	figures, err := runners.MeasurePackages(context.Background(), dir, measured, plan)
+	var testsFailed *runners.TestsFailedError
+	if errors.As(err, &testsFailed) {
+		return []string{strings.TrimSpace(testsFailed.Error())}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("measuring each package on its own in %s: %w", displayModule(module), err)
+	}
+	var problems []string
+	for _, pkg := range slices.Sorted(maps.Keys(figures)) {
+		if figures[pkg] < float64(threshold) {
+			problems = append(problems, fmt.Sprintf("%s: statement coverage %.1f%% on its own is below fail_under_statements = %d (whole suite: %.1f%%)", pkg, figures[pkg], threshold, suiteTotal))
+		}
+	}
+	return problems, nil
 }
 
 // runMutants runs mutation testing in the configured mode and fails when the tests kill too few
