@@ -2,7 +2,7 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.15.0 (2026-12-26)
 
 ### Added
 

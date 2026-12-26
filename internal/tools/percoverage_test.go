@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -159,5 +160,57 @@ func TestPerPackageDoesNotCreditATestOfAnotherPackage(t *testing.T) {
 	got := stderr.String()
 	if out.Kind != pipeline.KindFailed || !strings.Contains(got, "example.com/fixture/low") || !strings.Contains(got, "whole suite: 100.0%") {
 		t.Errorf("got %+v, %q", out, got)
+	}
+}
+
+// changedBoth is a module whose leaf is covered and whose importer mid holds a gap, with both
+// changed since the commit: the two together stand at 40 percent, above a floor of 30, while mid
+// alone stands at 25. The unrelated package's own test fails if the run reaches it.
+func changedBoth(t *testing.T, perPackage bool) (tools.Executor, *bytes.Buffer) {
+	t.Helper()
+	root := diffProject(t, map[string]string{"mid/mid.go": midGap})
+	put(t, root, map[string]string{
+		"leaf/leaf.go": leafChanged,
+		"mid/mid.go":   midGap + "\n// Extra is a fixture.\nfunc Extra() {}\n",
+	})
+	exec, stderr := narrowed(t, root)
+	exec.Ctx.Config.Coverage.FailUnderStatements = 30
+	exec.Ctx.Config.Coverage.PerPackage = perPackage
+	return exec, stderr
+}
+
+func TestPerPackageInAChangedRunNamesTheChangedPackageUnderTheFloorOnly(t *testing.T) {
+	t.Parallel()
+	exec, stderr := changedBoth(t, true)
+	out := exec.Run(stepNamed(t, "coverage"))
+	got := stderr.String()
+	if out.Kind != pipeline.KindFailed || !strings.Contains(got, "error[coverage]: .: "+diffMod+"/mid: statement coverage 25.0% on its own") {
+		t.Fatalf("got %+v, %q", out, got)
+	}
+	for line := range strings.Lines(got) {
+		if strings.HasPrefix(line, "error[") && (strings.Contains(line, diffMod+"/leaf") || strings.Contains(line, diffMod+"/other")) {
+			t.Errorf("a package above the floor, or outside the change, was named: %q", line)
+		}
+	}
+}
+
+func TestPerPackageOffInAChangedRunPassesTheSameProject(t *testing.T) {
+	t.Parallel()
+	exec, stderr := changedBoth(t, false)
+	if out := exec.Run(stepNamed(t, "coverage")); out.Kind != pipeline.KindPassed || hasFinding(stderr.String()) {
+		t.Errorf("got %+v, %q", out, stderr)
+	}
+}
+
+// An importer is tested with the change but is not part of it: its own gap is not judged.
+func TestPerPackageInAChangedRunLeavesAnUntouchedImporterAlone(t *testing.T) {
+	t.Parallel()
+	root := diffProject(t, map[string]string{"mid/mid.go": midGap})
+	put(t, root, map[string]string{"leaf/leaf.go": leafChanged})
+	exec, stderr := narrowed(t, root)
+	exec.Ctx.Config.Coverage.FailUnderStatements = 30
+	exec.Ctx.Config.Coverage.PerPackage = true
+	if out := exec.Run(stepNamed(t, "coverage")); out.Kind != pipeline.KindPassed || hasFinding(stderr.String()) {
+		t.Errorf("got %+v, %q", out, stderr)
 	}
 }
