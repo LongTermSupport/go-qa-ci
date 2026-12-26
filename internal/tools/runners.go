@@ -313,25 +313,9 @@ func (e Executor) runCoverage() pipeline.Outcome {
 		if !run || !measure {
 			return nil
 		}
-		suite, err := e.coverageProblem(module, dir, threshold, measured, plan)
+		problems, err := e.coverageProblems(module, dir, threshold, measured, plan)
 		if err != nil {
 			return fmt.Errorf("coverage in %s: %w", displayModule(module), err)
-		}
-		var problems []string
-		if suite.message != "" {
-			problems = append(problems, suite.message)
-		}
-		if e.Ctx.Config.Coverage.PerPackage && e.Ctx.MergeCoverage != "" {
-			if _, writeErr := fmt.Fprintf(e.Stderr, "note[coverage]: %s: coverage.per_package is not judged over merged shard profiles: the tests ran in the shards\n", displayModule(module)); writeErr != nil {
-				return fmt.Errorf("writing the note: %w", writeErr)
-			}
-		}
-		if suite.measured && e.Ctx.Config.Coverage.PerPackage {
-			more, packageErr := e.packagesUnderTheFloor(module, dir, threshold, measured, plan, suite.total)
-			if packageErr != nil {
-				return fmt.Errorf("coverage in %s: %w", displayModule(module), packageErr)
-			}
-			problems = append(problems, more...)
 		}
 		for _, message := range problems {
 			if extra {
@@ -350,6 +334,37 @@ func (e Executor) runCoverage() pipeline.Outcome {
 		return nil
 	})
 	return e.verdict(err, failed)
+}
+
+// coverageProblems is every way the module misses the threshold: over the whole suite and, when
+// coverage.per_package is on, package by package. Over merged shard profiles the tests ran in the
+// shards, so the per-package run is not made and a note says so.
+func (e Executor) coverageProblems(module, dir string, threshold int, measured []string, plan runners.TestPlan) ([]string, error) {
+	suite, err := e.coverageProblem(module, dir, threshold, measured, plan)
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	if suite.message != "" {
+		problems = append(problems, suite.message)
+	}
+	if !e.Ctx.Config.Coverage.PerPackage {
+		return problems, nil
+	}
+	if e.Ctx.MergeCoverage != "" {
+		if _, writeErr := fmt.Fprintf(e.Stderr, "note[coverage]: %s: coverage.per_package is not judged over merged shard profiles: the tests ran in the shards\n", displayModule(module)); writeErr != nil {
+			return nil, fmt.Errorf("writing the note: %w", writeErr)
+		}
+		return problems, nil
+	}
+	if !suite.measured {
+		return problems, nil
+	}
+	more, err := e.packagesUnderTheFloor(module, dir, threshold, measured, plan, suite.total)
+	if err != nil {
+		return nil, err
+	}
+	return append(problems, more...), nil
 }
 
 // suiteCoverage is how a module stands against the threshold over the whole suite.
