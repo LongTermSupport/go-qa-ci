@@ -3,7 +3,9 @@ package runners
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -31,10 +33,15 @@ type Timings struct {
 	Tests    []Timing
 }
 
-// Parsed is a go test -json stream read back: the plain text and the timings.
+// Parsed is a go test -json stream read back: the plain text, the timings and the statement
+// coverage each package reported.
 type Parsed struct {
 	Text    string
 	Timings Timings
+	// Coverage is the percentage of statements covered, by package import path, for every package
+	// go test gave a figure. A package with statements and no test file is at 0; a package with no
+	// statement has no figure and is not in the map.
+	Coverage map[string]float64
 }
 
 // ParseTestJSON turns the stdout of `go test -json` into the plain text go test would have
@@ -43,6 +50,7 @@ type Parsed struct {
 func ParseTestJSON(stdout string) Parsed {
 	var timings Timings
 	var plain strings.Builder
+	coverage := map[string]float64{}
 	for line := range strings.Lines(stdout) {
 		var event testEvent
 		if err := json.Unmarshal([]byte(line), &event); err != nil || event.Action == "" {
@@ -52,6 +60,9 @@ func ParseTestJSON(stdout string) Parsed {
 		switch event.Action {
 		case "output":
 			plain.WriteString(event.Output)
+			if figure, found := coverageFigure(event); found {
+				coverage[event.Package] = figure
+			}
 		case "pass", "fail":
 			if event.Test == "" {
 				timings.Packages = append(timings.Packages, Timing{event.Package, event.Elapsed})
@@ -60,7 +71,24 @@ func ParseTestJSON(stdout string) Parsed {
 			}
 		}
 	}
-	return Parsed{Text: plain.String(), Timings: timings}
+	return Parsed{Text: plain.String(), Timings: timings, Coverage: coverage}
+}
+
+// coverageLine is the figure go test prints for a package it measured; a package with no
+// statement prints none.
+var coverageLine = regexp.MustCompile(`coverage: (\d+(?:\.\d+)?)% of statements`)
+
+// coverageFigure is the statement coverage a package-level output event states, if it states one.
+func coverageFigure(event testEvent) (float64, bool) {
+	if event.Test != "" {
+		return 0, false
+	}
+	match := coverageLine.FindStringSubmatch(event.Output)
+	if match == nil {
+		return 0, false
+	}
+	figure, err := strconv.ParseFloat(match[1], 64)
+	return figure, err == nil
 }
 
 // add appends the timings of another batch.

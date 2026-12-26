@@ -120,6 +120,23 @@ func TestLoadOverridesOnlyWhatIsSet(t *testing.T) {
 	}
 }
 
+// The per-package floor is an opt-in: it makes a full run stricter, so the default judges the
+// total only, as before.
+func TestPerPackageCoverageIsOffByDefaultAndAnOptIn(t *testing.T) {
+	if config.Default().Coverage.PerPackage {
+		t.Error("the default judges each package on its own")
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, config.DefaultPath, "[coverage]\nper_package = true\n")
+	got, err := config.Load(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Coverage.PerPackage || got.Coverage.FailUnderStatements != config.Default().Coverage.FailUnderStatements {
+		t.Errorf("got %+v", got.Coverage)
+	}
+}
+
 // A package over a third of the go test limit is reported by default; block is an opt-in, because a
 // check that refuses a normal run near its threshold trains authors to dodge it.
 func TestSlowPackagesReportsByDefaultAndBlockIsAnOptIn(t *testing.T) {

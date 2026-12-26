@@ -2,6 +2,15 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.15.0 (2026-12-26)
+
+### Added
+
+- **`coverage.per_package` judges each package on its own.** Off by default, so nothing changes
+  unless a project turns it on. When on, the coverage step also fails every package whose own tests
+  cover less than `fail_under_statements` of its own statements, naming it next to the whole-suite
+  figure; a package that only passes because another package's tests reach it is now named.
+
 ## v0.14.0 (2026-12-25)
 
 The ast-grep step now scans hidden folders and ignores the ignore files of folders above the

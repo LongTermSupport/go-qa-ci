@@ -268,6 +268,7 @@ base = ""                    # ref the allowlist is compared with; empty = merge
 
 [coverage]
 fail_under_statements = 80   # percent of statements covered, 0 to 100
+per_package = false          # true: also judge each package on its own tests against the same threshold (one more go test run)
 
 [test]
 cache = true                 # local runs: the test cache answers unchanged tests; false (or --no-cache, or --ci) reruns all, shuffled
