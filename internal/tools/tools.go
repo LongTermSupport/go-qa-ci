@@ -110,7 +110,7 @@ func DocsOnly() []string {
 func DocsOnlyNames(cfg config.Config) []string {
 	names := DocsOnly()
 	for _, s := range cfg.Stages {
-		if s.DocsOnly && s.Name == "" {
+		if s.DocsOnly {
 			names = append(names, s.Name)
 		}
 	}
