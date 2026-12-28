@@ -2,6 +2,17 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.16.0 (unreleased)
+
+### Added
+
+- **A stage can also run when only documentation changed.** A `[[stage]]` that says
+  `docs_only = true` runs, whole, in a run for a documentation-only change, and
+  `go-qa run --docs-only` runs those stages with the built-in documentation checks. A stage that
+  takes `{files}` cannot be marked, and the flag cannot be combined with `-t` or `--changed`. A
+  project that marks no stage sees no change. The reusable workflow calls the flag, so its
+  version and the go-qa binary move together: raise the pin of both in one step.
+
 ## v0.15.0 (2026-12-26)
 
 ### Added

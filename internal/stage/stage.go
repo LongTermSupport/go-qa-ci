@@ -18,6 +18,7 @@
 //	output = "findings"                       # status (the exit code) | findings (JSON on stdout)
 //	rules = ["node", "scan.js", "--rules"]    # prints the rules the stage reports, as JSON
 //	when = "full"                             # always (default) | full: never in a diff-mode run
+//	docs_only = true                          # also runs, whole, when only documentation changed
 package stage
 
 import (
@@ -88,6 +89,9 @@ type Stage struct {
 	// When is which runs include the stage: always (the default) or full, which leaves it out of
 	// every diff-mode run (`run --changed`).
 	When string `toml:"when"`
+	// DocsOnly makes the stage run, whole, in a run for a change that touched only documentation
+	// (`go-qa run --docs-only`) as well as in every run it is already part of.
+	DocsOnly bool `toml:"docs_only"`
 	// Cache is whether a `go test` command may use go's test cache; unset or true is yes. False
 	// makes go-qa add -count=1 itself, in every mode: for a test that reads the tree's shape, which
 	// the cache does not track (a directory listing).
@@ -224,6 +228,7 @@ func (s Stage) Problems() []string {
 		problems = append(problems, fmt.Sprintf("%s: dir %q must be a relative path inside the root", label, s.Dir))
 	}
 	problems = append(problems, s.commandProblems(label)...)
+	problems = append(problems, s.docsOnlyProblems(label)...)
 	for _, patterns := range [][]string{s.Files, s.Exclude} {
 		for _, pattern := range patterns {
 			if err := glob.Valid(pattern); err != nil {
@@ -281,6 +286,21 @@ func (s Stage) commandProblems(label string) []string {
 		problems = append(problems, fmt.Sprintf("%s: it selects no files; give `files` globs or `shebangs`", label))
 	}
 	return problems
+}
+
+// docsOnlyProblems refuses a stage that runs in a docs-only run yet takes {files}: that run has no
+// Go scope to choose files from, so such a stage always runs whole.
+func (s Stage) docsOnlyProblems(label string) []string {
+	if !s.DocsOnly {
+		return nil
+	}
+	for _, command := range [][]string{s.Command, s.FilesCommand} {
+		if slices.Contains(command, Files) {
+			return []string{fmt.Sprintf("%s: `docs_only` stages run whole, so no command may take %s; "+
+				"drop `docs_only` or the %s argument", label, Files, Files)}
+		}
+	}
+	return nil
 }
 
 // SelectsFiles reports whether the stage chooses files.

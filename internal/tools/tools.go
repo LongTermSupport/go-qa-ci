@@ -99,6 +99,24 @@ func Select(names []string, cfg config.Config) ([]pipeline.Step, error) {
 	return withRecordCheck(steps, catalogue, cfg), nil
 }
 
+// DocsOnly is the built-in defences a run for a change that touched only documentation executes:
+// the ones that judge the repository as a whole and read documentation. Nothing else names them.
+func DocsOnly() []string {
+	return []string{"record", "suppression", "summary", "docs", "ci"}
+}
+
+// DocsOnlyNames is what `go-qa run --docs-only` selects: the built-in documentation defences and
+// then every project stage marked docs_only, in declared order.
+func DocsOnlyNames(cfg config.Config) []string {
+	names := DocsOnly()
+	for _, s := range cfg.Stages {
+		if s.DocsOnly {
+			names = append(names, s.Name)
+		}
+	}
+	return names
+}
+
 // withRecordCheck adds the record tool to a named selection that applies the record, when the
 // configuration switches it on: every tool but fmt reads the record, and an invalid entry must fail
 // the run before it can license anything, whichever tools `-t` names.

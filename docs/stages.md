@@ -22,6 +22,7 @@ dir = "web"                               # working directory, relative to the r
 output = "findings"                       # status (the exit code) | findings (JSON on stdout)
 rules = ["node", "scan.js", "--rules"]    # prints the rules the stage reports, as JSON
 when = "full"                             # always (default) | full: never in a diff-mode run
+docs_only = true                          # also runs, whole, when only documentation changed
 
 [[resolver]]
 matches = "SC[0-9]*"                      # a glob over identifiers
@@ -51,6 +52,12 @@ widened), where it is skipped and the summary says why; a full run, in CI or on 
 as usual. It is for the expensive stages that do not belong in fast local iteration: a build for
 every target platform, a vet under each build tag, a forced test run. `-t <name>` with `--changed`
 still skips it. The default, `when = "always"`, runs the stage in every run.
+
+`docs_only = true` also runs the stage, whole, in a run for a change that touched only
+documentation (`go-qa run --docs-only`, which adds the built-in documentation checks). That run has
+no Go scope, so a `docs_only` stage takes no `{files}` and the configuration is refused naming the
+stage if it does. `--docs-only` picks the tools itself and cannot be combined with `-t` or
+`--changed`.
 
 A stage whose `command` or `files_command` is `go test` with a flag that makes go rerun tests the
 test cache already holds (`-count`, with any value, or `-shuffle`, also as `-test.count` or

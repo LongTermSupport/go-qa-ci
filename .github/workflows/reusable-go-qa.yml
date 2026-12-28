@@ -309,9 +309,10 @@ jobs:
               COMMAND="${COMMAND} --changed --base ${BASE}"
               ;;
             docs-only)
-              # Only documentation changed: the defences that judge the repository as a whole (and
-              # that read documentation) still run; the Go stages have nothing to prove.
-              COMMAND="${COMMAND} -t record -t suppression -t summary -t docs -t ci"
+              # Only documentation changed: go-qa runs the defences that judge the repository as a
+              # whole (and that read documentation) and every stage the project marks docs_only;
+              # the Go stages have nothing to prove.
+              COMMAND="${COMMAND} --docs-only"
               ;;
           esac
           echo "go-qa: ${COMMAND}"
