@@ -19,14 +19,41 @@ func namesADocsOnlyTool(line string) bool {
 	return list.MatchString(line)
 }
 
+// commandLine is a command as the shell reads it: lines continued with a backslash joined, and the
+// number of the line it starts on.
+type commandLine struct {
+	text string
+	at   int
+}
+
+func commandLines(text string) []commandLine {
+	var out []commandLine
+	var open *commandLine
+	for i, line := range strings.Split(text, "\n") {
+		if open == nil {
+			out = append(out, commandLine{text: line, at: i + 1})
+			open = &out[len(out)-1]
+		} else {
+			open.text += " " + strings.TrimSpace(line)
+		}
+		if !strings.HasSuffix(open.text, `\`) {
+			open = nil
+			continue
+		}
+		open.text = strings.TrimSuffix(open.text, `\`)
+	}
+	return out
+}
+
 // The tools of a docs-only run are chosen by go-qa itself: a workflow that listed them would leave
 // a project stage no way into that run.
 func TestNoWorkflowListsTheToolsOfADocsOnlyRunItself(t *testing.T) {
 	for _, name := range []string{"reusable-go-qa.yml", "ci.yml"} {
 		text := readRepoFile(t, ".github", "workflows", name)
-		for i, line := range strings.Split(text, "\n") {
-			if namesADocsOnlyTool(line) {
-				t.Errorf("%s:%d lists the tools of a docs-only run: %s", name, i+1, strings.TrimSpace(line))
+		for _, command := range commandLines(text) {
+			if namesADocsOnlyTool(command.text) {
+				t.Errorf("%s:%d lists the tools of a docs-only run: %s",
+					name, command.at, strings.TrimSpace(command.text))
 			}
 		}
 		if !strings.Contains(text, "--docs-only") {
@@ -51,6 +78,10 @@ func TestTheListCheckSeesEveryToolOfTheSetBehindDashT(t *testing.T) {
 		if !namesADocsOnlyTool(line) {
 			t.Errorf("the list check missed %q", line)
 		}
+	}
+	continued := commandLines("go-qa run --ci \\\n  -t record \\\n  -t docs\nnext line\n")
+	if len(continued) != 3 || continued[0].at != 1 || !namesADocsOnlyTool(continued[0].text) {
+		t.Errorf("a command continued with a backslash is not read as one: %+v", continued)
 	}
 	for _, line := range notNamed {
 		if namesADocsOnlyTool(line) {
