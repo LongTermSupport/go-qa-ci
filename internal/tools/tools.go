@@ -102,7 +102,7 @@ func Select(names []string, cfg config.Config) ([]pipeline.Step, error) {
 // DocsOnly is the built-in defences a run for a change that touched only documentation executes:
 // the ones that judge the repository as a whole and read documentation. Nothing else names them.
 func DocsOnly() []string {
-	return []string{"record", "suppression", "summary", "docs"}
+	return []string{"record", "suppression", "summary", "docs", "ci"}
 }
 
 // DocsOnlyNames is what `go-qa run --docs-only` selects: the built-in documentation defences and
