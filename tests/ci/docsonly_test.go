@@ -15,7 +15,8 @@ func namesADocsOnlyTool(line string) bool {
 	for _, name := range tools.DocsOnly() {
 		quoted = append(quoted, regexp.QuoteMeta(name))
 	}
-	return regexp.MustCompile(`-t\s+(` + strings.Join(quoted, "|") + `)\b`).MatchString(line)
+	list := regexp.MustCompile(`(go-qa|COMMAND)\b.*\s-t\s+(` + strings.Join(quoted, "|") + `)\b`)
+	return list.MatchString(line)
 }
 
 // The tools of a docs-only run are chosen by go-qa itself: a workflow that listed them would leave
@@ -44,6 +45,7 @@ func TestTheListCheckSeesEveryToolOfTheSetBehindDashT(t *testing.T) {
 		"go-qa run --ci --docs-only",
 		"go-qa run --ci -t build --changed --base main",
 		"go-qa run --ci",
+		`mapfile -t docs < <(printf '%s\n' "${docs_paths}")`,
 	}
 	for _, line := range named {
 		if !namesADocsOnlyTool(line) {
