@@ -168,7 +168,7 @@ jobs:
           # The full run is a line of its own: tests/selfgate holds the job to `go-qa run --ci`
           # (TOOLING-SPEC 8.2).
           if [ "$SCOPE" = docs ]; then
-            go-qa run --ci -t record -t suppression -t summary -t docs -t ci
+            go-qa run --ci --docs-only
           elif [ "$SCOPE" = changed ]; then
             go-qa run --ci --changed --base "$BASE"
           else

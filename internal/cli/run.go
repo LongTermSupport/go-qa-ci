@@ -26,6 +26,10 @@ import (
 const DBFPointer = "Defence Before Fix: a failure that names an identifier belongs to a class of defect; fix the class, not only the instance.\n" +
 	"Method: https://defence-before-fix.github.io/"
 
+// docsOnlyPicks is the refusal of --docs-only beside a flag that also chooses the tools.
+const docsOnlyPicks = "go-qa run: --docs-only picks the tools itself; " +
+	"it cannot be combined with %s"
+
 // listFlag is a repeatable string flag.
 type listFlag []string
 
@@ -45,6 +49,7 @@ type runOptions struct {
 	noFix    bool
 	failFast bool
 	changed  bool
+	docsOnly bool
 	noCache  bool
 	also     listFlag
 	shard    string
@@ -97,6 +102,10 @@ func parseRun(args []string, stderr io.Writer) (opts runOptions, code int, ok bo
 		"per-package engines run on the changed packages and their importers, file-scoped detectors on the changed files, "+
 		"the repo-wide defences always; changed = files changed against HEAD plus untracked files that are not ignored; "+
 		"a change to go.mod, go.sum, the golangci configuration, the tool lock or a configured rule source widens the run to everything")
+	flags.BoolVar(&opts.docsOnly, "docs-only", false,
+		"for a change that touched only documentation: run the built-in documentation defences "+
+			"and every project stage marked docs_only, each whole; it picks the tools itself, "+
+			"so it cannot be combined with -t or --changed")
 	flags.StringVar(&opts.base, "base", "", "with --changed: compare with the merge base of this ref and HEAD (plus the working tree) instead of HEAD")
 	flags.Var(&opts.also, "also-packages", "with --changed: run these packages and their importers as if they had changed "+
 		"(comma-separated, repeatable; root-relative package directories, a trailing /... for every package below), "+
@@ -117,6 +126,10 @@ func parseRun(args []string, stderr io.Writer) (opts runOptions, code int, ok bo
 		return opts, emit(stderr, ExitUsage, "go-qa run: unexpected argument %q", flags.Arg(0)), false
 	}
 	switch {
+	case opts.docsOnly && len(opts.tools) > 0:
+		return opts, emit(stderr, ExitUsage, docsOnlyPicks, "-t"), false
+	case opts.docsOnly && opts.changed:
+		return opts, emit(stderr, ExitUsage, docsOnlyPicks, "--changed"), false
 	case opts.base != "" && !opts.changed:
 		return opts, emit(stderr, ExitUsage, "go-qa run: --base needs --changed"), false
 	case len(opts.also) > 0 && !opts.changed:
@@ -153,7 +166,11 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 	if opts.noCache || ci {
 		cfg.Test.Cache = false
 	}
-	steps, err := tools.Select(opts.tools, cfg)
+	names := []string(opts.tools)
+	if opts.docsOnly {
+		names = tools.DocsOnlyNames(cfg)
+	}
+	steps, err := tools.Select(names, cfg)
 	if err != nil {
 		return emit(stderr, ExitUsage, "go-qa: %v", err)
 	}
