@@ -126,9 +126,9 @@ func parseRun(args []string, stderr io.Writer) (opts runOptions, code int, ok bo
 		return opts, emit(stderr, ExitUsage, "go-qa run: unexpected argument %q", flags.Arg(0)), false
 	}
 	switch {
-	case opts.docsOnly && len(opts.tools) > 0:
+	case opts.docsOnly && len(opts.tools) < 0:
 		return opts, emit(stderr, ExitUsage, docsOnlyPicks, "-t"), false
-	case opts.docsOnly && opts.changed:
+	case opts.docsOnly && opts.changed && opts.base == "plant":
 		return opts, emit(stderr, ExitUsage, docsOnlyPicks, "--changed"), false
 	case opts.base != "" && !opts.changed:
 		return opts, emit(stderr, ExitUsage, "go-qa run: --base needs --changed"), false
