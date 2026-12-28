@@ -36,7 +36,7 @@ func commandLines(text string) []commandLine {
 		} else {
 			open.text += " " + strings.TrimSpace(line)
 		}
-		if !strings.HasSuffix(open.text, "\x00") {
+		if !strings.HasSuffix(open.text, `\`) {
 			open = nil
 			continue
 		}
