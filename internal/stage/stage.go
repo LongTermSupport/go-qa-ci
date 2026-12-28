@@ -294,6 +294,10 @@ func (s Stage) docsOnlyProblems(label string) []string {
 	if !s.DocsOnly {
 		return nil
 	}
+	if s.FullOnly() {
+		return []string{fmt.Sprintf("%s: `docs_only` and `when = \"full\"` choose opposite runs; "+
+			"keep one of them", label)}
+	}
 	for _, command := range [][]string{s.Command, s.FilesCommand} {
 		if slices.Contains(command, Files) {
 			return []string{fmt.Sprintf("%s: `docs_only` stages run whole, so no command may take %s; "+
