@@ -1,0 +1,171 @@
+package ci_test
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/go-qa-ci/internal/ci"
+)
+
+const (
+	shaA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	shaB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+	goQaCI = "LongTermSupport/go-qa-ci/.github/workflows/"
+)
+
+// gate is a workflow calling the reusable Go gate at ref; its uses: is on line 3.
+func gate(ref string) string {
+	return "jobs:\n  gate:\n    uses: " + goQaCI + "reusable-go-qa.yml@" + ref + "\n"
+}
+
+// safety is a workflow calling the reusable public safety gate at ref with input as its
+// go-qa-ci-ref; the uses: is on line 3 and the input on line 5.
+func safety(ref, input string) string {
+	return "jobs:\n  safety:\n    uses: " + goQaCI + "reusable-public-safety.yml@" + ref + "\n" +
+		"    with:\n      go-qa-ci-ref: " + input + "\n"
+}
+
+func scanPins(t *testing.T, files map[string]string) (found []string, notChecked []string) {
+	t.Helper()
+	got, unchecked, err := ci.ScanPins(repo(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range got {
+		found = append(found, f.Path+":"+strconv.Itoa(f.Line)+": "+f.Message)
+	}
+	return found, unchecked
+}
+
+func TestPinSitesThatAgreePassAndPrintNothing(t *testing.T) {
+	found, unchecked := scanPins(t, map[string]string{
+		".github/workflows/ci.yml":     gate(shaA),
+		".github/workflows/safety.yml": safety(shaA, shaA),
+	})
+	if len(found) != 0 || len(unchecked) != 0 {
+		t.Fatalf("found %v, not checked %v", found, unchecked)
+	}
+}
+
+func TestUsesSiteOffByACommitIsRefusedNamingTheFileTheLineAndBothCommits(t *testing.T) {
+	found, _ := scanPins(t, map[string]string{
+		".github/workflows/ci.yml":     gate(shaA),
+		".github/workflows/safety.yml": safety(shaB, shaA),
+	})
+	if len(found) != 1 {
+		t.Fatalf("found %v", found)
+	}
+	for _, want := range []string{".github/workflows/safety.yml:3", shaB, shaA, ".github/workflows/ci.yml"} {
+		if !strings.Contains(found[0], want) {
+			t.Errorf("%q does not name %q", found[0], want)
+		}
+	}
+}
+
+func TestInputOffIsRefusedNamingTheInput(t *testing.T) {
+	found, _ := scanPins(t, map[string]string{
+		".github/workflows/safety.yml": safety(shaA, shaB),
+	})
+	if len(found) != 1 {
+		t.Fatalf("found %v", found)
+	}
+	for _, want := range []string{".github/workflows/safety.yml:5", "go-qa-ci-ref", shaA, shaB} {
+		if !strings.Contains(found[0], want) {
+			t.Errorf("%q does not name %q", found[0], want)
+		}
+	}
+}
+
+func TestTwoCommitsInOneWorkflowAreRefused(t *testing.T) {
+	twoJobs := "jobs:\n  one:\n    uses: " + goQaCI + "reusable-go-qa.yml@" + shaA + "\n" +
+		"  two:\n    uses: " + goQaCI + "reusable-cross-build.yml@" + shaB + "\n"
+	found, _ := scanPins(t, map[string]string{".github/workflows/ci.yml": twoJobs})
+	if len(found) != 1 || !strings.Contains(found[0], shaA) || !strings.Contains(found[0], shaB) {
+		t.Fatalf("found %v", found)
+	}
+}
+
+func TestAStepThatUsesGoQaCIIsASite(t *testing.T) {
+	step := "jobs:\n  go:\n    steps:\n      - uses: LongTermSupport/go-qa-ci/action@" + shaB + "\n"
+	found, _ := scanPins(t, map[string]string{
+		".github/workflows/ci.yml":   gate(shaA),
+		".github/workflows/step.yml": step,
+	})
+	if len(found) != 1 || !strings.Contains(found[0], ".github/workflows/step.yml:4") {
+		t.Fatalf("found %v", found)
+	}
+}
+
+func TestAnotherRepositoryIsNotASite(t *testing.T) {
+	other := "jobs:\n  go:\n    steps:\n      - uses: LongTermSupport/actions-qa-ci@" + shaB + "\n"
+	found, unchecked := scanPins(t, map[string]string{
+		".github/workflows/ci.yml":    gate(shaA),
+		".github/workflows/other.yml": other,
+	})
+	if len(found) != 0 || len(unchecked) != 0 {
+		t.Fatalf("found %v, not checked %v", found, unchecked)
+	}
+}
+
+func TestAnExpressionIsNotRefusedAndIsNamedAsNotChecked(t *testing.T) {
+	found, unchecked := scanPins(t, map[string]string{
+		".github/workflows/ci.yml":     gate(shaA),
+		".github/workflows/safety.yml": safety(shaA, "${{ github.sha }}"),
+	})
+	if len(found) != 0 {
+		t.Fatalf("found %v", found)
+	}
+	if len(unchecked) != 1 || !strings.Contains(unchecked[0], ".github/workflows/safety.yml") ||
+		!strings.Contains(unchecked[0], "go-qa-ci-ref") || !strings.HasPrefix(unchecked[0], "not checked") {
+		t.Fatalf("not checked %v", unchecked)
+	}
+}
+
+func TestALocalWorkflowIsNotRefusedAndIsNamedAsNotChecked(t *testing.T) {
+	local := "jobs:\n  gate:\n    uses: ./.github/workflows/reusable-go-qa.yml\n"
+	found, unchecked := scanPins(t, map[string]string{
+		".github/workflows/ci.yml":    gate(shaA),
+		".github/workflows/local.yml": local,
+	})
+	if len(found) != 0 {
+		t.Fatalf("found %v", found)
+	}
+	if len(unchecked) != 1 || !strings.Contains(unchecked[0], ".github/workflows/local.yml") ||
+		!strings.HasPrefix(unchecked[0], "not checked") {
+		t.Fatalf("not checked %v", unchecked)
+	}
+}
+
+func TestABranchOrATagInPlaceOfACommitIsRefused(t *testing.T) {
+	for _, ref := range []string{"main", "v0.16.0"} {
+		found, _ := scanPins(t, map[string]string{".github/workflows/ci.yml": gate(ref)})
+		if len(found) != 1 || !strings.Contains(found[0], "not a commit") || !strings.Contains(found[0], ref) {
+			t.Errorf("%s: found %v", ref, found)
+		}
+	}
+}
+
+func TestAShortCommitIsRefusedAndTheFullFormPasses(t *testing.T) {
+	found, _ := scanPins(t, map[string]string{".github/workflows/ci.yml": gate(shaA[:7])})
+	if len(found) != 1 || !strings.Contains(found[0], "not a commit") {
+		t.Fatalf("found %v", found)
+	}
+	found, unchecked := scanPins(t, map[string]string{".github/workflows/ci.yml": gate(shaA)})
+	if len(found) != 0 || len(unchecked) != 0 {
+		t.Fatalf("found %v, not checked %v", found, unchecked)
+	}
+}
+
+func TestAProjectWithoutWorkflowsOrWithoutGoQaCIIsNotJudged(t *testing.T) {
+	found, unchecked := scanPins(t, map[string]string{"README.md": "x"})
+	if len(found) != 0 || len(unchecked) != 0 {
+		t.Fatalf("found %v, not checked %v", found, unchecked)
+	}
+	plain := "jobs:\n  go:\n    steps:\n      - uses: actions/checkout@v4\n"
+	found, unchecked = scanPins(t, map[string]string{".github/workflows/ci.yml": plain})
+	if len(found) != 0 || len(unchecked) != 0 {
+		t.Fatalf("found %v, not checked %v", found, unchecked)
+	}
+}
