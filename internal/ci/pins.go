@@ -77,21 +77,32 @@ func workflowSites(file string, jobs *yaml.Node) (sites []pinSite, notChecked []
 			}
 		}
 		for _, candidate := range candidates {
-			if candidate != nil && strings.HasPrefix(candidate.Value, goQaCIPrefix) {
-				_, ref, _ := strings.Cut(candidate.Value, "@")
-				sites = append(sites, pinSite{file: file, line: candidate.Line, what: "uses", ref: ref})
+			if candidate == nil || !strings.HasPrefix(candidate.Value, goQaCIPrefix) {
+				continue
 			}
+			_, ref, _ := strings.Cut(candidate.Value, "@")
+			if strings.Contains(ref, "${{") {
+				notChecked = append(notChecked, expressionLine(file, candidate.Line, "uses"))
+				continue
+			}
+			sites = append(sites, pinSite{file: file, line: candidate.Line, what: "uses", ref: ref})
 		}
 		if input := mapValue(mapValue(job, "with"), refInput); input != nil {
 			if strings.Contains(input.Value, "${{") {
-				notChecked = append(notChecked, fmt.Sprintf("not checked: %s:%d: %s is an expression, "+
-					"which names no commit until the workflow runs", file, input.Line, refInput))
+				notChecked = append(notChecked, expressionLine(file, input.Line, refInput))
 				continue
 			}
 			sites = append(sites, pinSite{file: file, line: input.Line, what: refInput, ref: input.Value})
 		}
 	}
 	return sites, notChecked
+}
+
+// expressionLine names a place whose commit is an expression, which names no commit until the
+// workflow runs.
+func expressionLine(file string, line int, what string) string {
+	return fmt.Sprintf("not checked: %s:%d: %s is an expression, which names no commit until "+
+		"the workflow runs", file, line, what)
 }
 
 // judgeSites refuses each site whose reference is not a full commit and each commit that differs
@@ -103,8 +114,8 @@ func judgeSites(sites []pinSite) []finding.Finding {
 		if !isCommit(s.ref) {
 			findings = append(findings, finding.Finding{
 				Path: s.file, Line: s.line,
-				Message: fmt.Sprintf("%s names %q, which is not a commit; name the full %d-character commit",
-					s.what, s.ref, commitLength),
+				Message: fmt.Sprintf("%s names %q, which is not a commit; "+
+					"name the full %d-character commit", s.what, s.ref, commitLength),
 			})
 			continue
 		}
@@ -115,7 +126,8 @@ func judgeSites(sites []pinSite) []finding.Finding {
 		if s.ref != first.ref {
 			findings = append(findings, finding.Finding{
 				Path: s.file, Line: s.line,
-				Message: fmt.Sprintf("%s names %s, but %s:%d names %s; move every place that names the go-qa-ci commit to one commit",
+				Message: fmt.Sprintf("%s names %s, but %s:%d names %s; "+
+					"move every place that names the go-qa-ci commit to one commit",
 					s.what, s.ref, first.file, first.line, first.ref),
 			})
 		}
@@ -128,7 +140,9 @@ func isCommit(ref string) bool {
 	if len(ref) != commitLength {
 		return false
 	}
-	return !strings.ContainsFunc(ref, func(r rune) bool { return (r < '0' || r > '9') && (r < 'a' || r > 'f') })
+	return !strings.ContainsFunc(ref, func(r rune) bool {
+		return (r < '0' || r > '9') && (r < 'a' || r > 'f')
+	})
 }
 
 // mapValue is the value under key of a mapping node, or nil when the node is no mapping or has no
