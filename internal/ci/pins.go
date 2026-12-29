@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	goQaCIPrefix = ""
+	goQaCIPrefix = "LongTermSupport/go-qa-ci/"
 	localPrefix  = "./.github/workflows/"
 	refInput     = "go-qa-ci-ref"
 	commitLength = 40
