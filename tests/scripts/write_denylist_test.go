@@ -229,6 +229,30 @@ func gateStep(t *testing.T) string {
 	return ""
 }
 
+// In this repository's own workflow each scan is a step of its own, so each needs the condition.
+func TestEveryOwnWorkflowScanIsConditionalOnAWrittenList(t *testing.T) {
+	var workflow reusableWorkflow
+	data := readFile(t, repoFile(t, ".github/workflows/public-safety.yml"))
+	if err := yaml.Unmarshal([]byte(data), &workflow); err != nil {
+		t.Fatal(err)
+	}
+	scans := 0
+	for name, job := range workflow.Jobs {
+		for _, step := range job.Steps {
+			if !strings.Contains(step.Run, "public-safety-scan.sh") {
+				continue
+			}
+			scans++
+			if !strings.Contains(step.If, "env.GQACI_DENYLIST != ''") {
+				t.Errorf("job %q scans without the condition on the list: %q", name, step.Run)
+			}
+		}
+	}
+	if scans == 0 {
+		t.Fatal("no scan step found")
+	}
+}
+
 // gateRun is the gate step run as the workflow runs it, with the scan scripts replaced by stubs
 // that record their arguments, and the script that writes the list left real.
 type gateRun struct {
