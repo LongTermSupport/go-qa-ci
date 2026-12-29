@@ -2,7 +2,16 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.17.0 (2026-12-29)
+
+### Added
+
+- **The `ci` check refuses workflow places that do not name one go-qa-ci commit.** Every `uses:`
+  of a go-qa-ci workflow or action and every `go-qa-ci-ref` input must name the same full
+  40-character commit: a branch, a tag, a short commit or a differing commit is the finding
+  `gqaci.ci.pin-sites` ([its page](ruledocs/rules/gqaci.ci.pin-sites.md)), reported by the `ci`
+  tool beside its cache check, and it cannot be suppressed. An expression in a `uses:`, a
+  workflow of the project itself and the release named in `go.mod` are printed as not checked.
 
 ### Changed
 
