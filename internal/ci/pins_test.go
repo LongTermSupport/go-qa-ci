@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/ci"
+	"github.com/LongTermSupport/go-qa-ci/internal/finding"
 )
 
 const (
@@ -248,5 +249,51 @@ func TestAProjectWithoutWorkflowsOrWithoutGoQaCIIsNotJudged(t *testing.T) {
 	found, unchecked = scanPins(t, map[string]string{".github/workflows/ci.yml": plain})
 	if len(found) != 0 || len(unchecked) != 0 {
 		t.Fatalf("found %v, not checked %v", found, unchecked)
+	}
+}
+
+const pinSitesRule = "gqaci.ci.pin-sites"
+
+// findingsOf is the findings of the scan, with the rule each carries.
+func findingsOf(t *testing.T, files map[string]string) []finding.Finding {
+	t.Helper()
+	got, _, err := ci.ScanPins(repo(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestAnOffByACommitFindingCarriesThePinSitesRule(t *testing.T) {
+	got := findingsOf(t, map[string]string{
+		".github/workflows/ci.yml":     gate(shaA),
+		".github/workflows/safety.yml": safety(shaB, shaA),
+	})
+	if len(got) != 1 || got[0].Rule != pinSitesRule {
+		t.Fatalf("findings %+v, want one with rule %q", got, pinSitesRule)
+	}
+}
+
+func TestANotACommitFindingCarriesThePinSitesRule(t *testing.T) {
+	got := findingsOf(t, map[string]string{".github/workflows/ci.yml": gate("main")})
+	if len(got) != 1 || got[0].Rule != pinSitesRule {
+		t.Fatalf("findings %+v, want one with rule %q", got, pinSitesRule)
+	}
+}
+
+// One scan that holds both kinds of finding the scan builds: no finding of it leaves without the
+// rule, whatever kind it is.
+func TestEveryFindingOfAScanHoldingEveryKindCarriesThePinSitesRule(t *testing.T) {
+	got := findingsOf(t, map[string]string{
+		".github/workflows/ci.yml":     gate(shaA),
+		".github/workflows/safety.yml": safety(shaB, "main"),
+	})
+	if len(got) < 2 {
+		t.Fatalf("findings %+v, want one of each kind", got)
+	}
+	for _, f := range got {
+		if f.Rule != pinSitesRule {
+			t.Errorf("finding %s:%d carries rule %q, want %q", f.Path, f.Line, f.Rule, pinSitesRule)
+		}
 	}
 }
