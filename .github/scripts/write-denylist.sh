@@ -6,7 +6,14 @@
 # GQACI_DENYLIST).
 set -euo pipefail
 
+name="${DENYLIST_SECRET_NAME:-GQACI_DENYLIST}"
+
+if [[ -z "${DENYLIST:-}" ]]; then
+    echo "::warning::${name} is empty or not set; the denylist scan does not run," \
+        "so private names are not checked"
+    exit 0
+fi
 umask 077
 path="${RUNNER_TEMP:?}/public-safety-denylist"
-printf '%s\n' "${DENYLIST:-}" > "${path}"
+printf '%s\n' "${DENYLIST}" > "${path}"
 echo "GQACI_DENYLIST=${path}" >> "${GITHUB_ENV:?}"
