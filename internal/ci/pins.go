@@ -8,6 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
 )
 
@@ -121,7 +122,7 @@ func judgeSites(sites []pinSite) []finding.Finding {
 	for i, s := range sites {
 		if !isCommit(s.ref) {
 			findings = append(findings, finding.Finding{
-				Path: s.file, Line: s.line,
+				Rule: builtin.CIPinSites, Path: s.file, Line: s.line,
 				Message: fmt.Sprintf("%s names %q, which is not a commit; "+
 					"name the full %d-character commit", s.what, s.ref, commitLength),
 			})
@@ -133,7 +134,7 @@ func judgeSites(sites []pinSite) []finding.Finding {
 		}
 		if s.ref != first.ref {
 			findings = append(findings, finding.Finding{
-				Path: s.file, Line: s.line,
+				Rule: builtin.CIPinSites, Path: s.file, Line: s.line,
 				Message: fmt.Sprintf("%s names %s, but %s:%d names %s; "+
 					"move every place that names the go-qa-ci commit to one commit",
 					s.what, s.ref, first.file, first.line, first.ref),
