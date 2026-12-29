@@ -171,6 +171,30 @@ func TestAnEmptyDenylistOfAForkPullRequestWarnsAndPasses(t *testing.T) {
 	assertWarnsAndWritesNoList(t, dirs, out, code)
 }
 
+// pin: passes before and after. A secret that holds no term but is not empty is still written and
+// named, so the scan runs and refuses it.
+func TestADenylistWithoutTermsIsStillWrittenForTheScanToRefuse(t *testing.T) {
+	for name, content := range map[string]string{
+		"only a comment": "# only a comment",
+		"only spaces":    "   ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dirs := newRuntimeDirs(t)
+			out, code := writeDenylist(t, dirs, "DENYLIST="+content, "FORK_PR=false")
+			if code != 0 || strings.Contains(out, warningText) {
+				t.Fatalf("exit %d, want 0 and no %q in\n%s", code, warningText, out)
+			}
+			path := filepath.Join(dirs.temp, listName)
+			if got := readFile(t, path); got != content+"\n" {
+				t.Errorf("list holds %q, want %q", got, content+"\n")
+			}
+			if !strings.Contains(readFile(t, dirs.githubEnv), "GQACI_DENYLIST="+path) {
+				t.Errorf("GITHUB_ENV does not name the list")
+			}
+		})
+	}
+}
+
 // reusableWorkflow is the parts of the reusable public safety workflow the tests read.
 type reusableWorkflow struct {
 	Jobs map[string]struct {
