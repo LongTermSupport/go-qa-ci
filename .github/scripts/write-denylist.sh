@@ -6,8 +6,6 @@
 # GQACI_DENYLIST).
 set -euo pipefail
 
-name="${DENYLIST_SECRET_NAME:-GQACI_DENYLIST}"
-
 umask 077
 path="${RUNNER_TEMP:?}/public-safety-denylist"
 printf '%s\n' "${DENYLIST:-}" > "${path}"
