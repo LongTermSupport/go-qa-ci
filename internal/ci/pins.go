@@ -135,6 +135,7 @@ func judgeSites(sites []pinSite) []finding.Finding {
 			findings = append(findings, finding.Finding{
 				Path: s.file, Line: s.line,
 				Message: fmt.Sprintf("%s names %s, but %s:%d names %s; "+
+					"move every place that names the go-qa-ci commit to one commit; "+
 					"move every place that names the go-qa-ci commit to one commit",
 					s.what, s.ref, first.file, first.line, first.ref),
 			})
