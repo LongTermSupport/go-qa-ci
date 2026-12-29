@@ -23,5 +23,5 @@ func (e Executor) runCI() pipeline.Outcome {
 			return outcome
 		}
 	}
-	return e.reportAll(append(pinFindings[:0], findings...))
+	return e.reportAll(append(findings, pinFindings...))
 }
