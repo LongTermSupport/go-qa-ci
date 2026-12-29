@@ -221,6 +221,24 @@ func TestTheFirstCommitNamedIsTheFirstWorkflowInNameOrder(t *testing.T) {
 	}
 }
 
+// The two fix sentences are literals here as they are in the scan: a reworded refusal turns this
+// test red on purpose, so the wording of a fix is changed here and there together.
+func TestEachRefusalNamesItsFixOnce(t *testing.T) {
+	differs, _ := scanPins(t, map[string]string{
+		".github/workflows/ci.yml":     gate(shaA),
+		".github/workflows/safety.yml": safety(shaB, shaA),
+	})
+	notACommit, _ := scanPins(t, map[string]string{".github/workflows/ci.yml": gate("main")})
+	for message, fix := range map[string]string{
+		differs[0]:    "move every place that names the go-qa-ci commit to one commit",
+		notACommit[0]: "name the full 40-character commit",
+	} {
+		if n := strings.Count(message, fix); n != 1 {
+			t.Errorf("%q holds %q %d times", message, fix, n)
+		}
+	}
+}
+
 func TestAProjectWithoutWorkflowsOrWithoutGoQaCIIsNotJudged(t *testing.T) {
 	found, unchecked := scanPins(t, map[string]string{"README.md": "x"})
 	if len(found) != 0 || len(unchecked) != 0 {
