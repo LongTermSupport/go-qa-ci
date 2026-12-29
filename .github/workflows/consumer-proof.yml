@@ -6,8 +6,8 @@ name: Consumer proof
 #
 #   go-qa         tests/fixtures/consumer/clean, and planted-test (a failing test)
 #   cross build   clean, and planted-cgo (a command that needs cgo)
-#   public safety this repository against its own denylist, and a run with no denylist secret
-#                 warns and passes
+#   public safety this repository against its own denylist, planted-private-term (a list the tree
+#                 matches), and a run with no denylist secret, which warns and passes
 #   release       a signed dry run with a throwaway key, a tag that is not vX.Y.Z, and no key
 #
 # The planted cases are fixtures under tests/fixtures, which the repository's own gates skip (a
@@ -84,6 +84,17 @@ jobs:
       go-qa-ci-ref: ${{ github.event.pull_request.head.sha || github.sha }}
     secrets:
       PRIVATE_TERMS: ${{ secrets.GQACI_DENYLIST }}
+
+  public-safety-planted:
+    name: public safety, planted denylisted term
+    uses: ./.github/workflows/reusable-public-safety.yml
+    with:
+      go-qa-ci-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      expect-failure: true
+      expected-message: "denylist line 1 matched"
+    secrets:
+      # Not a secret: a one-term list that the tree matches, in this very line.
+      PRIVATE_TERMS: planted-private-term
 
   public-safety-no-secret:
     name: public safety, no denylist secret warns and passes
