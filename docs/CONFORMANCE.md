@@ -78,16 +78,15 @@ mistaken for conformance:
 - `shellcheck` is the runner image's and is not pinned in `tools.lock`; every other external tool CI
   uses (golangci-lint, ast-grep, gitleaks, actionlint, deadcode, govulncheck, gremlins) is pinned
   there, and each release archive by its sha256.
-- Tests that are missing, not failing: nothing exercises `.github/scripts/write-denylist.sh` (its
-  missing-secret failure and fork-PR warning are read, not tested); the real download and
+- Tests that are missing, not failing: the real download and
   `go install` paths of `go-qa install-tools` run only in the CI jobs that install the tools, not in
   `go test` (the checksum, extraction and placement logic is tested through fake download and
   `go install` seams in `internal/toolstore`).
 - `internal/declaration` reconciles which clauses are Gap or Partial against the declared gaps one
   to one, but does not compare a gap's summary with the evidence text here, so the two descriptions
   can drift apart without a test failing.
-- The `Public safety` workflow fails on every push until the owner sets the `GQACI_DENYLIST`
-  repository secret (docs/PUBLICATION-CHECKLIST.md): it is designed to fail loudly without it, and
-  until then the denylist scan has never run in CI.
+- Until the owner sets the `GQACI_DENYLIST` repository secret (docs/PUBLICATION-CHECKLIST.md), the
+  `Public safety` workflow warns and passes without the denylist scan, so no private name is checked
+  in CI.
 - No conformance verdict from an independent grader exists; this page is the project's own
   reading of the specifications and is not a verdict.

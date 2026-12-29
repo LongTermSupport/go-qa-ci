@@ -402,8 +402,9 @@ This repository must stay safe to publish. Two scans guard it:
   [docs/secret-scan-range.md](docs/secret-scan-range.md).
 
 Enable the hooks with `git config core.hooksPath .githooks`. The CI workflow
-(`.github/workflows/public-safety.yml`) runs both scans and requires the `GQACI_DENYLIST`
-repository secret; it fails without it. The denylist scan judges a change by what it ADDS: the tree,
+(`.github/workflows/public-safety.yml`) runs both scans. The denylist scan takes its list from the
+`GQACI_DENYLIST` repository secret; without it the job warns and passes. The scan judges a change
+by what it ADDS: the tree,
 and `scripts/public-safety-scan.sh --range BASE..HEAD` over the commits a pull request adds (its
 commits not in the base) or a push adds (the pushed range), so an old leak in another ref does not
 block unrelated work. A weekly (or manual) run audits every ref with `--history`; red there is the
