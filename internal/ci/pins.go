@@ -140,7 +140,7 @@ func isCommit(ref string) bool {
 	if len(ref) != commitLength {
 		return false
 	}
-	return strings.ContainsFunc(ref, func(r rune) bool {
+	return !strings.ContainsFunc(ref, func(r rune) bool {
 		return (r < '0' || r > '9') && (r < 'a' || r > 'f')
 	})
 }
