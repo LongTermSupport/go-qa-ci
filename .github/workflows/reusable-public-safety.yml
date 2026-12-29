@@ -190,10 +190,6 @@ jobs:
           set -euo pipefail
           {
           .go-qa-ci/.github/scripts/write-denylist.sh
-          # No list is written for an empty secret, and the script has warned: nothing to scan with.
-          if [[ ! -f "${RUNNER_TEMP}/public-safety-denylist" ]]; then
-            exit 0
-          fi
           export GQACI_DENYLIST="${RUNNER_TEMP}/public-safety-denylist"
           .go-qa-ci/scripts/public-safety-scan.sh --tree
           # A change is judged by the commits IT adds (a pull request: its commits not in the base; a
