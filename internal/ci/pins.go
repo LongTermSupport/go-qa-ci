@@ -37,9 +37,6 @@ func ScanPins(root string) (findings []finding.Finding, notChecked []string, err
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err = fs.ReadDir(repo, workflowsDir); err != nil {
-		return nil, nil, fmt.Errorf("reading %s: %w", workflowsDir, err)
-	}
 	var sites []pinSite
 	for _, file := range files {
 		data, readErr := fs.ReadFile(repo, file)
