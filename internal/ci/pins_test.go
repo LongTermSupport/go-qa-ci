@@ -158,6 +158,38 @@ func TestAShortCommitIsRefusedAndTheFullFormPasses(t *testing.T) {
 	}
 }
 
+func TestAnExpressionInAUsesIsNotRefusedAndIsNamedAsNotChecked(t *testing.T) {
+	found, unchecked := scanPins(t, map[string]string{
+		".github/workflows/ci.yml": gate("${{ github.sha }}"),
+	})
+	if len(found) != 0 {
+		t.Fatalf("found %v", found)
+	}
+	if len(unchecked) != 1 || !strings.Contains(unchecked[0], ".github/workflows/ci.yml:3") ||
+		!strings.HasPrefix(unchecked[0], "not checked") {
+		t.Fatalf("not checked %v", unchecked)
+	}
+}
+
+func TestAUsesWithoutAReferenceIsRefused(t *testing.T) {
+	bare := "jobs:\n  gate:\n    uses: " + goQaCI + "reusable-go-qa.yml\n"
+	found, _ := scanPins(t, map[string]string{".github/workflows/ci.yml": bare})
+	if len(found) != 1 || !strings.Contains(found[0], "not a commit") {
+		t.Fatalf("found %v", found)
+	}
+}
+
+func TestTheFirstCommitNamedIsTheFirstWorkflowInNameOrder(t *testing.T) {
+	found, _ := scanPins(t, map[string]string{
+		".github/workflows/z.yml": gate(shaA),
+		".github/workflows/a.yml": gate(shaB),
+	})
+	if len(found) != 1 || !strings.Contains(found[0], ".github/workflows/z.yml:3") ||
+		!strings.Contains(found[0], ".github/workflows/a.yml:3 names "+shaB) {
+		t.Fatalf("found %v", found)
+	}
+}
+
 func TestAProjectWithoutWorkflowsOrWithoutGoQaCIIsNotJudged(t *testing.T) {
 	found, unchecked := scanPins(t, map[string]string{"README.md": "x"})
 	if len(found) != 0 || len(unchecked) != 0 {
