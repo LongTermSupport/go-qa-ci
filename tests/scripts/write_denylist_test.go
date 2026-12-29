@@ -2,6 +2,7 @@ package scripts_test
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,9 +31,14 @@ func repoFile(t *testing.T, rel string) string {
 	return path
 }
 
+// readIn reads a file through a filesystem rooted at its own directory.
+func readIn(path string) ([]byte, error) {
+	return fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := readIn(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,8 +285,12 @@ func runGate(t *testing.T, env ...string) gateRun {
 	}, env...)...)
 	out, err := cmd.CombinedOutput()
 	run := gateRun{out: string(out), code: exitCode(t, err)}
-	if data, readErr := os.ReadFile(calls); readErr == nil {
+	// No calls file means no scan ran.
+	switch data, readErr := readIn(calls); {
+	case readErr == nil:
 		run.calls = strings.Split(strings.TrimSpace(string(data)), "\n")
+	case !errors.Is(readErr, fs.ErrNotExist):
+		t.Fatal(readErr)
 	}
 	return run
 }
