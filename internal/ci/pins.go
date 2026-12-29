@@ -59,7 +59,7 @@ func ScanPins(root string) (findings []finding.Finding, notChecked []string, err
 		sites = append(sites, fileSites...)
 		notChecked = append(notChecked, unchecked...)
 	}
-	if len(sites) > 0 {
+	if len(files) > 0 {
 		notChecked = append(notChecked, releaseNotChecked)
 	}
 	return judgeSites(sites), notChecked, nil
