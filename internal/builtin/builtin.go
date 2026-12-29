@@ -36,6 +36,9 @@ const (
 	DocsOrphan = "gqaci.docs.orphan"
 	// CISetupGoCache marks an actions/setup-go step that caches on a key matching no file.
 	CISetupGoCache = "gqaci.ci.setup-go-cache"
+	// CIPinSites marks a workflow place that names a go-qa-ci commit other than the one the other
+	// places name, or that names no full commit.
+	CIPinSites = "gqaci.ci.pin-sites"
 	// SensitiveFormat marks a value holding a sensitive-named type printed without redaction. It is
 	// the one built-in whose identifier is an analyzer name, which is why it uses an underscore.
 	SensitiveFormat = "gqaci_sensitive_format"
@@ -98,6 +101,7 @@ var descriptions = map[string]string{
 	DocsDangling:             "every listed identifier resolves to documentation",
 	DocsOrphan:               "every project documentation page belongs to an identifier the project can see",
 	CISetupGoCache:           "no setup-go cache is keyed on a file that does not exist",
+	CIPinSites:               "every place that names the go-qa-ci commit names the same commit",
 	SensitiveFormat:          "no sensitive value is printed without redaction",
 	DeferInLoop:              "no defer sits inside a loop body",
 	ExecContext:              "no exec.Command is used where a context is in scope",
