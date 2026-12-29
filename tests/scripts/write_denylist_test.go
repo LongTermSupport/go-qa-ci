@@ -111,7 +111,7 @@ func exitCode(t *testing.T, err error) int {
 // withRuntime is the environment of a run on a runner: its temp directory and GITHUB_ENV file,
 // then the entries the test decides.
 func withRuntime(dirs runtimeDirs, env ...string) []string {
-	drop := []string{"DENYLIST", "FORK_PR", "RUNNER_TEMP", "GITHUB_ENV"}
+	drop := []string{"DENYLIST", "RUNNER_TEMP", "GITHUB_ENV"}
 	return append(baseEnv(drop...),
 		append([]string{"RUNNER_TEMP=" + dirs.temp, "GITHUB_ENV=" + dirs.githubEnv}, env...)...)
 }
@@ -140,20 +140,20 @@ func assertWarnsAndWritesNoList(t *testing.T, dirs runtimeDirs, out string, code
 
 func TestAnEmptyDenylistWarnsAndPasses(t *testing.T) {
 	dirs := newRuntimeDirs(t)
-	out, code := writeDenylist(t, dirs, "DENYLIST=", "FORK_PR=false")
+	out, code := writeDenylist(t, dirs, "DENYLIST=")
 	assertWarnsAndWritesNoList(t, dirs, out, code)
 }
 
 func TestAnUnsetDenylistWarnsAndPasses(t *testing.T) {
 	dirs := newRuntimeDirs(t)
-	out, code := writeDenylist(t, dirs, "FORK_PR=false")
+	out, code := writeDenylist(t, dirs)
 	assertWarnsAndWritesNoList(t, dirs, out, code)
 }
 
 // pin: passes before and after. A list with terms is written privately and named for later steps.
 func TestANonEmptyDenylistIsWrittenAndNamed(t *testing.T) {
 	dirs := newRuntimeDirs(t)
-	out, code := writeDenylist(t, dirs, "DENYLIST="+listContent, "FORK_PR=false")
+	out, code := writeDenylist(t, dirs, "DENYLIST="+listContent)
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
@@ -170,13 +170,6 @@ func TestANonEmptyDenylistIsWrittenAndNamed(t *testing.T) {
 	}
 }
 
-// pin: passes before and after. A pull request from a fork has no secret and warns.
-func TestAnEmptyDenylistOfAForkPullRequestWarnsAndPasses(t *testing.T) {
-	dirs := newRuntimeDirs(t)
-	out, code := writeDenylist(t, dirs, "DENYLIST=", "FORK_PR=true")
-	assertWarnsAndWritesNoList(t, dirs, out, code)
-}
-
 // pin: passes before and after. A secret that holds no term but is not empty is still written and
 // named, so the scan runs and refuses it.
 func TestADenylistWithoutTermsIsStillWrittenForTheScanToRefuse(t *testing.T) {
@@ -186,7 +179,7 @@ func TestADenylistWithoutTermsIsStillWrittenForTheScanToRefuse(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dirs := newRuntimeDirs(t)
-			out, code := writeDenylist(t, dirs, "DENYLIST="+content, "FORK_PR=false")
+			out, code := writeDenylist(t, dirs, "DENYLIST="+content)
 			if code != 0 || strings.Contains(out, warningText) {
 				t.Fatalf("exit %d, want 0 and no %q in\n%s", code, warningText, out)
 			}
@@ -280,7 +273,7 @@ func runGate(t *testing.T, env ...string) gateRun {
 	cmd := launchtest.Command(t, "bash", "-c", gateStep(t))
 	cmd.Dir = work
 	cmd.Env = withRuntime(dirs, append([]string{
-		"STUB_LOG=" + calls, "FORK_PR=false", "EVENT_NAME=push", "SKIP_COMMITS=",
+		"STUB_LOG=" + calls, "EVENT_NAME=push", "SKIP_COMMITS=",
 		"SKIP_COMMITS_FILE=", "REF_NAME=main", "PR_TITLE=", "PR_BODY=",
 	}, env...)...)
 	out, err := cmd.CombinedOutput()
