@@ -160,7 +160,6 @@ jobs:
           FORK_PR: "false"
         run: .github/scripts/write-denylist.sh
       - name: Scan the text
-        if: env.GQACI_DENYLIST != ''
         env:
           TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
           BODY: ${{ github.event.comment.body || github.event.issue.body }}
