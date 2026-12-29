@@ -7,6 +7,7 @@ name: Consumer proof
 #   go-qa         tests/fixtures/consumer/clean, and planted-test (a failing test)
 #   cross build   clean, and planted-cgo (a command that needs cgo)
 #   public safety this repository against its own denylist, and a run with no denylist secret
+#                 warns and passes
 #   release       a signed dry run with a throwaway key, a tag that is not vX.Y.Z, and no key
 #
 # The planted cases are fixtures under tests/fixtures, which the repository's own gates skip (a
@@ -84,13 +85,11 @@ jobs:
     secrets:
       PRIVATE_TERMS: ${{ secrets.GQACI_DENYLIST }}
 
-  public-safety-planted:
-    name: public safety, no denylist secret
+  public-safety-no-secret:
+    name: public safety, no denylist secret warns and passes
     uses: ./.github/workflows/reusable-public-safety.yml
     with:
       go-qa-ci-ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      expect-failure: true
-      expected-message: "repository secret PRIVATE_TERMS is not set"
 
   release-key:
     name: a throwaway release key
