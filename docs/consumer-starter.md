@@ -273,16 +273,16 @@ sha256sum --check sha256sums.txt
 Two repository secrets, and nothing else in the settings:
 
 - `PRIVATE_TERMS`: the denylist, one extended regular expression per line (`docs/denylist.example`
-  shows the format). It never enters the repository or a log. A run with no such secret **fails**, a
-  pull request from a fork included: a scan that could not run does not read as one that passed.
+  shows the format). It never enters the repository or a log. A run with no such secret, or an empty
+  one, **warns and passes** without the denylist scan: no private name is checked. A secret that is
+  not empty but holds no pattern is refused.
 - `RELEASE_SIGNING_KEY`: an unencrypted OpenSSH private key. A release with no key fails: a release
   is signed or it is not made. A release also fails when its tag does not point at the commit being
   built, so it runs on the pushed tag, not on a branch with a `tag` input.
 
 Pull requests from forks, and Dependabot's, receive no repository secrets, so `PRIVATE_TERMS` is
-empty there and the public-safety job fails by design. Add the secret under Dependabot's secrets
-too if it should pass for those; a fork's pull request is read by a maintainer and re-run once its
-branch is pushed to the repository.
+empty there and they are not checked for private names until a run that has the list sees them. Add
+the secret under Dependabot's secrets too if those should be checked.
 
 ## What this does not include
 

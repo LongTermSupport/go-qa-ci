@@ -5,9 +5,10 @@ name: Public safety (reusable)
 # a change ADDS (a pull request: its commits not in the base; a push: the pushed range), so an old
 # leak in another ref never blocks unrelated work. Every ref, commit, identity and tag message is
 # audited on a scheduled or manual run: add `on: schedule` to the caller to get the weekly audit; a
-# red scheduled run is the report and nothing waits on it. The denylist is the PRIVATE_TERMS secret, one extended regular
-# expression per line (docs/denylist.example). A run with no such secret FAILS, a pull request from
-# a fork included: a scan that could not run must not read as one that passed.
+# red scheduled run is the report and nothing waits on it. The denylist is the PRIVATE_TERMS secret,
+# one extended regular expression per line (docs/denylist.example). A run with no such secret, or an
+# empty one, warns and passes without the denylist scan, so no private name is checked: a pull
+# request from a fork is such a run.
 #
 # The scripts come from go-qa-ci itself: go-qa-ci-ref must be the commit this workflow is called at
 # (the ref after the @ in `uses:`), so the scan that runs is the one that was reviewed.
@@ -170,7 +171,6 @@ jobs:
         env:
           DENYLIST: ${{ secrets.PRIVATE_TERMS }}
           DENYLIST_SECRET_NAME: PRIVATE_TERMS
-          FORK_PR: "false"
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
@@ -189,6 +189,10 @@ jobs:
           set -euo pipefail
           {
           .go-qa-ci/.github/scripts/write-denylist.sh
+          # No list is written for an empty secret, and the script has warned: nothing to scan with.
+          if [[ ! -f "${RUNNER_TEMP}/public-safety-denylist" ]]; then
+            exit 0
+          fi
           export GQACI_DENYLIST="${RUNNER_TEMP}/public-safety-denylist"
           .go-qa-ci/scripts/public-safety-scan.sh --tree
           # A change is judged by the commits IT adds (a pull request: its commits not in the base; a

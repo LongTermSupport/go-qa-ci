@@ -2,6 +2,15 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Changed
+
+- **An empty or unset private-terms secret warns and the scans do not run, instead of failing the
+  job.** A mistyped secret name is therefore a warning, not a failure, and no private name is
+  checked. A consumer run that expects a planted defect reports the plant as missed when the secret
+  is empty.
+
 ## v0.16.0 (2026-12-28)
 
 ### Added
