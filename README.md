@@ -404,10 +404,9 @@ This repository must stay safe to publish. Two scans guard it:
 Enable the hooks with `git config core.hooksPath .githooks`. The CI workflow
 (`.github/workflows/public-safety.yml`) runs both scans. The denylist scan takes its list from the
 `GQACI_DENYLIST` repository secret; without it the job warns and passes. The scan judges a change
-by what it ADDS: the tree,
-and `scripts/public-safety-scan.sh --range BASE..HEAD` over the commits a pull request adds (its
-commits not in the base) or a push adds (the pushed range), so an old leak in another ref does not
-block unrelated work. A weekly (or manual) run audits every ref with `--history`; red there is the
+by what it ADDS: the tree, and `scripts/public-safety-scan.sh --range BASE..HEAD` over the commits
+a pull request adds (its commits not in the base) or a push adds (the pushed range), so an old leak
+in another ref does not block unrelated work. A weekly (or manual) run audits every ref with `--history`; red there is the
 report (in this repository it also opens one issue that points at the run), and no change waits on
 it. The reusable workflow does the same for a consumer; add `on: schedule` to the caller to get the
 weekly audit; without it an old leak elsewhere is never reported, which is what choosing this
