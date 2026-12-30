@@ -157,23 +157,17 @@ func Scan(dir string, opts Options) (Result, error) {
 		if link && goIgnoresLink(dir, name) {
 			return nil
 		}
-		if link && leadsToIgnored(dir, name, opts.Ignored) {
-			// What is found there would be quoted in the log, and no commit holds the file.
-			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: "the symbolic link leads to a file git ignores, which is not read"})
-			return nil
-		}
-		data, err := fs.ReadFile(fsys, name)
-		if err != nil && link {
-			// go follows the link even where this scan cannot, out of the project for one.
-			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: "cannot read through the symbolic link: " + err.Error()})
-			return nil
+		var scanned fileScan
+		if link {
+			scanned = scanLink(fsys, dir, name, scanner, opts.Ignored)
+		} else {
+			scanned, err = scanFile(fsys, name, scanner)
 		}
 		if err != nil {
-			return fmt.Errorf("reading %s: %w", name, err)
+			return err
 		}
-		scanned := scanner(name, data)
 		if scanned.problem != "" {
-			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: shownProblem(scanned.problem, link)})
+			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: scanned.problem})
 			return nil
 		}
 		result.Suppressions = append(result.Suppressions, scanned.found...)
@@ -190,6 +184,34 @@ func Scan(dir string, opts Options) (Result, error) {
 	result.Suppressions = append(result.Suppressions, uncheckedImports(imports, modules)...)
 	sortResult(&result)
 	return result, nil
+}
+
+func scanFile(fsys fs.FS, name string, scanner fileScanner) (fileScan, error) {
+	data, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return fileScan{}, fmt.Errorf("reading %s: %w", name, err)
+	}
+	return scanner(name, data), nil
+}
+
+// scanLink is scanFile for a symbolic link, where what cannot or must not be read is a problem
+// of the file and not of the scan.
+func scanLink(fsys fs.FS, dir, name string, scanner fileScanner, ignored []string) fileScan {
+	if leadsToIgnored(dir, name, ignored) {
+		// What is found there would be quoted in the log, and no commit holds the file.
+		return fileScan{problem: "the symbolic link leads to a file git ignores, which is not read"}
+	}
+	data, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		// go follows the link even where this scan cannot, out of the project for one.
+		return fileScan{problem: "cannot read through the symbolic link: " + err.Error()}
+	}
+	scanned := scanner(name, data)
+	if scanned.problem != "" {
+		// The parser quotes what it read, and a link may lead to a file git ignores.
+		return fileScan{problem: "what the symbolic link leads to does not parse"}
+	}
+	return scanned
 }
 
 // goIgnoresLink reports whether go leaves out a link named as a Go file: one whose name starts
@@ -254,15 +276,6 @@ type fileScan struct {
 type goImport struct {
 	path string
 	as   Suppression
-}
-
-// shownProblem is what is printed for a file that does not parse.
-func shownProblem(problem string, link bool) string {
-	if link {
-		// The parser quotes what it read, and a link may lead to a file git ignores.
-		return "what the symbolic link leads to does not parse"
-	}
-	return problem
 }
 
 // uncheckedImports are the imports of a package of one of the modules that ./... leaves out: it is
