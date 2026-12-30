@@ -28,19 +28,9 @@ func (e Executor) unlistedModules() ([]finding.Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	project := os.DirFS(e.Ctx.Root)
-	modules, goDirs, err := goTree(project, ignored)
+	holding, err := holdingGo(os.DirFS(e.Ctx.Root), ignored)
 	if err != nil {
 		return nil, err
-	}
-	holding := map[string]bool{}
-	for dir := range goDirs {
-		for ; dir != "."; dir = path.Dir(dir) {
-			if modules[dir] {
-				holding[dir] = true
-				break
-			}
-		}
 	}
 	checked := e.checkedModules()
 	var findings []finding.Finding
@@ -56,6 +46,24 @@ func (e Executor) unlistedModules() ([]finding.Finding, error) {
 		})
 	}
 	return findings, nil
+}
+
+// holdingGo is the directories of the modules below the root that hold Go.
+func holdingGo(project fs.FS, ignored []string) (map[string]bool, error) {
+	modules, goDirs, err := goTree(project, ignored)
+	if err != nil {
+		return nil, err
+	}
+	holding := map[string]bool{}
+	for dir := range goDirs {
+		for ; dir != "."; dir = path.Dir(dir) {
+			if modules[dir] {
+				holding[dir] = true
+				break
+			}
+		}
+	}
+	return holding, nil
 }
 
 // goTree is the directories of the project that hold a go.mod, and those that hold a Go file.
@@ -104,22 +112,58 @@ func (e Executor) checkedModules() map[string]bool {
 	return checked
 }
 
-// workspaceSiblings is, for each listed module that a go.work of the run's modules uses, the module
-// paths of that workspace. The mod step lets such a module import them with no replace directive.
-func (e Executor) workspaceSiblings() map[string][]string {
+// workMembers reads each go.work of the listed modules. siblings is, by cleaned directory, the
+// module paths of the workspace of each member the mod step checks, which may import them with no
+// replace directive; the root is given none. unheld is the members of the project that hold no Go:
+// no listing is asked of one, and the mod step checks its go.mod all the same.
+func (e Executor) workMembers() (siblings map[string][]string, unheld []string, err error) {
+	ignored, err := gitscope.Ignored(context.Background(), e.Ctx.Root)
+	if err != nil {
+		return nil, nil, err
+	}
 	project := os.DirFS(e.Ctx.Root)
-	listed := e.modules()
-	siblings := map[string][]string{}
-	for _, module := range listed {
+	holding, err := holdingGo(project, ignored)
+	if err != nil {
+		return nil, nil, err
+	}
+	listed := e.checkedModules()
+	siblings = map[string][]string{}
+	for _, module := range e.testModules() {
 		members := usedByWork(project, e.Ctx.Root, path.Clean(module))
 		paths := modulePaths(project, members)
 		for _, dir := range members {
-			if dir != "." && slices.Contains(listed, dir) {
-				siblings[dir] = paths
+			if dir == "." {
+				continue
 			}
+			if !listed[dir] {
+				if holding[dir] || !ours(project, dir, ignored) || e.leftOutModule(dir) {
+					continue
+				}
+				if _, statErr := fs.Stat(project, path.Join(dir, "go.mod")); statErr != nil {
+					continue
+				}
+				if !slices.Contains(unheld, dir) {
+					unheld = append(unheld, dir)
+				}
+			}
+			siblings[dir] = paths
 		}
 	}
-	return siblings
+	return siblings, unheld, nil
+}
+
+// ours reports whether dir is part of the project: inside it, not left out by go or by git, and not
+// below another repository's checkout.
+func ours(project fs.FS, dir string, ignored []string) bool {
+	if !fs.ValidPath(dir) || gitscope.Under(dir, ignored) {
+		return false
+	}
+	for ; dir != "."; dir = path.Dir(dir) {
+		if goLeavesOut(path.Base(dir)) || ownRepository(project, dir) {
+			return false
+		}
+	}
+	return true
 }
 
 // goLeavesOut reports whether go's ./... leaves out a directory of this name.

@@ -165,8 +165,11 @@ func (e Executor) runMod() pipeline.Outcome {
 		}
 	}
 	failed := len(unlisted) > 0
-	siblings := e.workspaceSiblings()
-	err = e.eachModuleInScope(func(module, dir string) error {
+	siblings, unheld, err := e.workMembers()
+	if err != nil {
+		return e.fail("mod: %v", err)
+	}
+	err = e.eachInScope(append(slices.Clone(e.testModules()), unheld...), func(module, dir string) error {
 		problems, err := e.modProblems(module, dir, siblings)
 		if err != nil {
 			return fmt.Errorf("mod in %s: %w", displayModule(module), err)
@@ -184,7 +187,7 @@ func (e Executor) runMod() pipeline.Outcome {
 
 // modProblems checks one module's go.mod: a module a go.work uses has siblings.
 func (e Executor) modProblems(module, dir string, siblings map[string][]string) ([]string, error) {
-	paths, member := siblings[module]
+	paths, member := siblings[path.Clean(module)]
 	if !member {
 		published, err := e.publishedFiles(module)
 		if err != nil {
