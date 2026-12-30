@@ -98,7 +98,7 @@ func judgePseudoVersion(r release, site pinSite) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("reading the commit of %s:%d: %w", r.file, r.line, err)
 	}
-	if len(rev) != pseudoLength || !strings.HasPrefix(site.ref, rev) {
+	if len(rev) != pseudoLength {
 		return differs(r.version, rev, site), nil
 	}
 	return "", nil
