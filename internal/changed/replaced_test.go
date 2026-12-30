@@ -24,9 +24,11 @@ func revision(t *testing.T, dir, name string) string {
 func TestBaseCoversACommittedChangeThoughGitIsToldOfAnotherHistory(t *testing.T) {
 	rewrites := map[string]func(t *testing.T, dir string){
 		"replace ref": func(t *testing.T, dir string) {
+			t.Helper()
 			git(t, dir, "replace", "--graft", "main", "feature")
 		},
 		"graft": func(t *testing.T, dir string) {
+			t.Helper()
 			write(t, dir, ".git/info/grafts", revision(t, dir, "main")+" "+revision(t, dir, "feature")+"\n")
 		},
 	}

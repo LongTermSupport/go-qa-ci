@@ -37,9 +37,11 @@ func revision(t *testing.T, root, name string) string {
 func TestACommittedRaiseIsCaughtThoughGitIsToldOfAnotherHistory(t *testing.T) {
 	rewrites := map[string]func(t *testing.T, root string){
 		"replace ref": func(t *testing.T, root string) {
+			t.Helper()
 			git(t, root, "replace", "--graft", "main", "feature")
 		},
 		"graft": func(t *testing.T, root string) {
+			t.Helper()
 			line := revision(t, root, "main") + " " + revision(t, root, "feature") + "\n"
 			writeFile(t, root, ".git/info/grafts", line)
 		},
