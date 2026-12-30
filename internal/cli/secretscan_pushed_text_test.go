@@ -71,6 +71,31 @@ func TestSecretScanWithTheRealGitleaksReadsWhatAMergeOfThreeParentsAdds(t *testi
 	}
 }
 
+// The same added line starts a run of added lines against one parent and not against another, and
+// gitleaks counts its columns differently in the two.
+func TestSecretScanWithTheRealGitleaksReadsAMergesLineThatItsParentsDiffDiffer(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	root := scanRepo(t)
+	commit := func(file, content, message string) {
+		writeIn(t, root, file, content)
+		gitIn(t, root, "add", ".")
+		gitIn(t, root, "commit", "-q", "-m", message)
+	}
+	commit("f.txt", "a\n", "base of the file")
+	gitIn(t, root, "branch", "one")
+	gitIn(t, root, "branch", "two")
+	commit("c.txt", "c\n", "ours")
+	gitIn(t, root, "switch", "-q", "one")
+	commit("f.txt", "a\nx\n", "one")
+	gitIn(t, root, "switch", "-q", "two")
+	commit("two.txt", "two\n", "two")
+	gitIn(t, root, "switch", "-q", "change")
+	gitIn(t, root, "merge", "-q", "--no-ff", "--no-commit", "one", "two")
+	commit("f.txt", "a\nx\n"+madeUpToken()+"\n", "three parents")
+	wantFindings(t, root, nil, "github-pat at f.txt:3 in commit "+objectID(t, root, "HEAD"), "1 finding(s)")
+}
+
 // What one parent already held is not the merge's, though it is new against the others.
 func TestSecretScanWithTheRealGitleaksDoesNotGiveAMergeWhatAParentHeld(t *testing.T) {
 	_, err := osexec.LookPath("gitleaks")
