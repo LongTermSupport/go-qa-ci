@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 )
 
@@ -83,6 +84,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git: %w; it is needed to leave out what .gitignore ignores", err)
 	}
 	cmd.Dir = dir
+	cmd.Env = gitenv.Environ()
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git %s in %s: %w", args[0], dir, err)

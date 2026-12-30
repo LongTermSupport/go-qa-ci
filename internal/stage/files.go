@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
 	"github.com/LongTermSupport/go-qa-ci/internal/glob"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 	"github.com/LongTermSupport/go-qa-ci/internal/root"
@@ -187,6 +188,7 @@ func insideWorkTree(dir string) (bool, error) {
 		return false, fmt.Errorf("git: %w; it is needed to honour .gitignore when choosing files", err)
 	}
 	cmd.Dir = dir
+	cmd.Env = gitenv.Environ()
 	out, err := cmd.Output()
 	var exitErr *exec.ExitError
 	switch {
@@ -205,6 +207,7 @@ func git(dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	cmd.Dir = dir
+	cmd.Env = gitenv.Environ()
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)

@@ -5,14 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 )
 
-// Git runs git in a directory and returns its standard output. This module is the nested QA
-// module and cannot import the main module's execx and gitx (go.mod there must stay free of
-// dependencies, and a local replace here is refused by the linter), so git is run here, in one
-// place, behind this interface.
+// Git runs git in a directory and returns its standard output. This package imports nothing of the
+// module, so git is run here, in one place, behind this interface.
 type Git interface {
 	Run(ctx context.Context, dir string, args ...string) (string, error)
 }
@@ -36,6 +35,12 @@ type OSGit struct{}
 func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
+	// Each commit and its parents are read as a push sends them, not as git replace or a graft
+	// shows them, and a pathspec is read as it is written here. The graft file named cannot exist.
+	// internal/gitenv sets the same for the rest of go-qa; this package imports nothing of the
+	// module.
+	cmd.Env = append(os.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null/no-grafts",
+		"GIT_GLOB_PATHSPECS=0", "GIT_LITERAL_PATHSPECS=0", "GIT_NOGLOB_PATHSPECS=0", "GIT_ICASE_PATHSPECS=0")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
