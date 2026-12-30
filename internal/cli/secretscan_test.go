@@ -39,6 +39,38 @@ func scan(root string, args ...string) (code int, stdout, stderr string) {
 	return code, out.String(), errOut.String()
 }
 
+// gitLogStart and gitLogEnd are what git's event trace says of a log gitleaks read to its end.
+const (
+	gitLogStart = `{"event":"start","sid":"s1","argv":["git","-C",".","log","-p","-U0"]}` + "\n"
+	gitLogEnd   = `{"event":"exit","sid":"s1","code":0}` + "\n"
+)
+
+// fakeScanner stands in for a gitleaks whose git log ran to its end, unless spec says what it ran.
+func fakeScanner(t *testing.T, spec faketool.Spec) (logPath string) {
+	t.Helper()
+	if spec.GitTrace == "" {
+		spec.GitTrace = gitLogStart + gitLogEnd
+	}
+	return faketool.Install(t, "gitleaks", spec)
+}
+
+func TestSecretScanDoesNotPassUnlessGitRecordsThatTheLogEnded(t *testing.T) {
+	for name, trace := range map[string]string{
+		"no log at all":    `{"event":"start","sid":"s0","argv":["git","ls-remote"]}` + "\n",
+		"a log, no end":    gitLogStart,
+		"a failure status": gitLogStart + `{"event":"exit","sid":"s1","code":1}` + "\n",
+		"a broken record":  gitLogStart + "not json\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]", GitTrace: trace})
+			code, out, errOut := scan(scanRepo(t))
+			if code != 2 || !strings.Contains(errOut, "did not run") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
 // scanRepo is a module under git with one commit on main and one more on a branch; origin/main is
 // the first of them and origin's default branch.
 func scanRepo(t *testing.T) string {
@@ -75,7 +107,7 @@ func noCall(t *testing.T, log string) {
 }
 
 func TestSecretScanNamesRuleFileLineAndCommitAndNeverTheValue(t *testing.T) {
-	faketool.Install(t, "gitleaks", faketool.Spec{Code: foundCode, Stdout: reportOfOne})
+	fakeScanner(t, faketool.Spec{Code: foundCode, Stdout: reportOfOne})
 	code, out, errOut := scan(scanRepo(t))
 	if code != 1 || !strings.Contains(errOut, "some-rule at dir/a.txt:7 in commit 0123456789ab") {
 		t.Errorf("got %d\n%s%s", code, out, errOut)
@@ -86,7 +118,7 @@ func TestSecretScanNamesRuleFileLineAndCommitAndNeverTheValue(t *testing.T) {
 }
 
 func TestSecretScanScansWhatTheBranchAddsWithTheScriptsFlags(t *testing.T) {
-	log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+	log := fakeScanner(t, faketool.Spec{Stdout: "[]"})
 	root := scanRepo(t)
 	code, out, errOut := scan(root)
 	if code != 0 || !strings.Contains(out, "clean (refs/remotes/origin/main..HEAD)") {
@@ -118,7 +150,7 @@ func TestSecretScanTakesARangeOrEveryRef(t *testing.T) {
 		wantLogOpts + " main..change": {"--range", "main..change"},
 		wantLogOpts + " --all":        {"--all"},
 	} {
-		log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+		log := fakeScanner(t, faketool.Spec{Stdout: "[]"})
 		if code, out, errOut := scan(scanRepo(t), args...); code != 0 {
 			t.Fatalf("%q: got %d\n%s%s", args, code, out, errOut)
 		}
@@ -146,7 +178,7 @@ func TestSecretScanSaysItCouldNotRunAndNeverPasses(t *testing.T) {
 		"a finding, broken report": {Code: foundCode, Stdout: "not json"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			faketool.Install(t, "gitleaks", spec)
+			fakeScanner(t, spec)
 			code, out, errOut := scan(scanRepo(t))
 			if code != 2 || !strings.Contains(errOut, "did not run") {
 				t.Errorf("got %d\n%s%s", code, out, errOut)
@@ -299,10 +331,94 @@ func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogFails(t *testing.T) {
 	}
 }
 
+// writeExecutable writes a new file only its owner can use: created at 0600, then made executable
+// on the open file, so no directive silences a permission finding.
+func writeExecutable(t *testing.T, path, content string) {
+	t.Helper()
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := root.OpenFile(filepath.Base(path), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatal(errors.Join(err, root.Close()))
+	}
+	_, writeErr := f.WriteString(content)
+	if err := errors.Join(writeErr, f.Chmod(0o700), f.Close(), root.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A git log that is killed, or ends in failure, without a word leaves gitleaks an output that
+// merely stops, which it reads as the end.
+func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogDiesSilently(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	realGit, err := osexec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, ending := range map[string]string{
+		"killed before it writes": `kill -9 $$`,
+		// The reader takes the start and goes, so git dies while writing, and the stand-in ends
+		// as if all were well.
+		"killed part-way through the log": `"` + realGit + `" "$@" | head -c 100; exit 0`,
+		"a failure status":                `exit 1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			// Far more than a pipe holds.
+			writeIn(t, root, "big.txt", strings.Repeat("a line of no interest\n", 200_000))
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "big")
+			bin := t.TempDir()
+			script := "#!/bin/sh\ncase \" $* \" in *\" log -p \"*) " + ending + " ;; esac\nexec \"" + realGit + "\" \"$@\"\n"
+			writeExecutable(t, filepath.Join(bin, "git"), script)
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			code, out, errOut := scan(root)
+			if code != 2 || !strings.Contains(errOut, "did not run") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
+// percentEncoded is text with every byte written as %XX, which gitleaks decodes as it scans.
+func percentEncoded(text string) string {
+	var out strings.Builder
+	for i := range len(text) {
+		fmt.Fprintf(&out, "%%%02X", text[i])
+	}
+	return out.String()
+}
+
+// What a committed file says must not decide whether the scan ran, nor reach the output, however
+// gitleaks decodes it.
+func TestSecretScanWithTheRealGitleaksDoesNotTakeAFilesWordsForGitleaksOwn(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	const word = "zzplaceholderword"
+	for name, marker := range map[string]string{
+		"git's complaint": "ERR [git] ",
+		"an aborted git":  "DBG command aborted ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			writeIn(t, root, "note.txt", percentEncoded(marker+word)+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "note")
+			code, out, errOut := scan(root)
+			if code != 0 || strings.Contains(out+errOut, word) {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
 func TestSecretScanSaysWhichMergesItCannotRead(t *testing.T) {
 	const note = "1 merge(s) of more than two parents"
 	for _, args := range [][]string{nil, {"--all"}} {
-		faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+		fakeScanner(t, faketool.Spec{Stdout: "[]"})
 		root := scanRepo(t)
 		for _, side := range []string{"one", "two"} {
 			gitIn(t, root, "switch", "-q", "-c", side, "main")

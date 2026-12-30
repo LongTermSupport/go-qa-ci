@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -250,7 +251,11 @@ func runGitleaks(ctx context.Context, top, commits string) (findings []scanFindi
 	if err = os.WriteFile(configPath, list.GitleaksConfig(), scanConfigMode); err != nil {
 		return nil, fmt.Errorf("writing the scan configuration: %w", err)
 	}
-	out, err := runners.CaptureEnv(ctx, top, gitleaksSettingsCleared(os.Environ()), scanner,
+	// git's own record of each process it ran: gitleaks does not tell a log that ended from one
+	// that was killed or failed without a word.
+	tracePath := filepath.Join(work, "git-trace")
+	env := append(gitleaksSettingsCleared(os.Environ()), "GIT_TRACE2_EVENT="+tracePath)
+	out, err := runners.CaptureEnv(ctx, top, env, scanner,
 		"git", "--no-banner", "--redact", "--ignore-gitleaks-allow",
 		"--gitleaks-ignore-path", ignorePath, "--config", configPath,
 		"--exit-code", fmt.Sprint(scanFoundCode), "--report-format", "json", "--report-path", "-",
@@ -264,14 +269,61 @@ func runGitleaks(ctx context.Context, top, commits string) (findings []scanFindi
 			return nil, fmt.Errorf("git failed while gitleaks was reading it: %s", strings.TrimSpace(line))
 		}
 	}
-	switch out.Code {
-	case 0:
-		return nil, nil
-	case scanFoundCode:
-		return parseScanReport(out.Stdout)
-	default:
+	if out.Code != 0 && out.Code != scanFoundCode {
 		return nil, fmt.Errorf("gitleaks exited with status %d: %s", out.Code, strings.TrimSpace(out.Stderr))
 	}
+	if err = logFinished(tracePath); err != nil {
+		return nil, err
+	}
+	if out.Code == 0 {
+		return nil, nil
+	}
+	return parseScanReport(out.Stdout)
+}
+
+// traceEvent is what this reads of a line of git's event trace.
+type traceEvent struct {
+	Event string
+	SID   string
+	Argv  []string
+	Code  int
+}
+
+// logFinished fails unless the trace records the log gitleaks read, and records each such log as
+// ending in success. A process that was killed records no exit.
+func logFinished(tracePath string) (err error) {
+	trace, err := os.Open(filepath.Clean(tracePath))
+	if errors.Is(err, fs.ErrNotExist) {
+		return errors.New("git recorded no log for gitleaks to read")
+	}
+	if err != nil {
+		return fmt.Errorf("reading git's trace: %w", err)
+	}
+	defer func() { err = errors.Join(err, trace.Close()) }()
+	finished := map[string]bool{}
+	for decoder := json.NewDecoder(trace); ; {
+		var event traceEvent
+		if decodeErr := decoder.Decode(&event); errors.Is(decodeErr, io.EOF) {
+			break
+		} else if decodeErr != nil {
+			return fmt.Errorf("reading git's trace: %w", decodeErr)
+		}
+		switch _, isLog := finished[event.SID]; {
+		case event.Event == "start" && slices.Contains(event.Argv, "log") && slices.Contains(event.Argv, "-p"):
+			finished[event.SID] = false
+		case event.Event == "exit" && isLog && event.Code == 0:
+			finished[event.SID] = true
+		}
+	}
+	if len(finished) == 0 {
+		return errors.New("git recorded no log for gitleaks to read")
+	}
+	for _, ended := range finished {
+		if !ended {
+			return errors.New("git log was killed or failed while gitleaks was reading it")
+		}
+	}
+	return nil
 }
 
 // parseScanReport reads the report of a scan that found something, so an empty one is a failure.
