@@ -171,14 +171,14 @@ func ours(project fs.FS, dir string, ignored []string) bool {
 func (e Executor) workspacesAboveModules() []string {
 	project := os.DirFS(e.Ctx.Root)
 	listed := map[string]bool{}
-	for _, module := range e.modules() {
+	for _, module := range e.testModules() {
 		dir := path.Clean(module)
 		if _, err := fs.Stat(project, path.Join(dir, "go.mod")); err == nil {
 			listed[dir] = true
 		}
 	}
 	found := map[string]bool{}
-	for _, module := range e.modules() {
+	for _, module := range e.testModules() {
 		for dir := path.Clean(module); ; dir = path.Dir(dir) {
 			if _, err := fs.Stat(project, path.Join(dir, "go.work")); err == nil {
 				if !listed[dir] {
