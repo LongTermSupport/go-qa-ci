@@ -152,6 +152,11 @@ func (p TestPlan) finish(timings Timings, output *strings.Builder, passed bool) 
 	if err := p.report(timings); err != nil {
 		return false, err
 	}
+	explained, err := p.explainTimeouts(timings)
+	if err != nil {
+		return false, err
+	}
+	output.WriteString(explained)
 	blocked, err := p.judgeTime(timings)
 	if err != nil {
 		return false, err

@@ -81,6 +81,8 @@ package, the number and the two ways out: split the package, or raise `test.time
 reason beside it. Wall time moves with load, so read the number over several runs before blocking.
 Any other value is a configuration error. A `-timeout` set only in `GOFLAGS` or the environment is
 not read, so set `test.timeout` for the share to follow the limit `go test` really uses.
+When the limit does run out, the failure names the package and says that the limit covers all its
+tests together, not only the one `go test` names.
 
 A cached run fails, naming the flag, when `GOFLAGS` (including what `go env -w` set) holds `-count`
 or `-shuffle`: the run would claim the cache and silently not use it.

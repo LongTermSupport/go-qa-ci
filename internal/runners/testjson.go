@@ -31,7 +31,12 @@ type Timing struct {
 type Timings struct {
 	Packages []Timing
 	Tests    []Timing
+	// TimedOut is the packages whose test binary ran into go test's -timeout.
+	TimedOut []string
 }
+
+// timeoutPanic is how the test binary's output starts when -timeout runs out.
+const timeoutPanic = "panic: test timed out after"
 
 // Parsed is a go test -json stream read back: the plain text, the timings and the statement
 // coverage each package reported.
@@ -62,6 +67,9 @@ func ParseTestJSON(stdout string) Parsed {
 			plain.WriteString(event.Output)
 			if figure, found := coverageFigure(event); found {
 				coverage[event.Package] = figure
+			}
+			if strings.HasPrefix(event.Output, timeoutPanic) {
+				timings.TimedOut = append(timings.TimedOut, event.Package)
 			}
 		case "pass", "fail":
 			if event.Test == "" {
@@ -95,6 +103,7 @@ func coverageFigure(event testEvent) (float64, bool) {
 func (t *Timings) add(other Timings) {
 	t.Packages = append(t.Packages, other.Packages...)
 	t.Tests = append(t.Tests, other.Tests...)
+	t.TimedOut = append(t.TimedOut, other.TimedOut...)
 }
 
 // Slowest renders the limit slowest packages and tests, longest first; it is empty when nothing
