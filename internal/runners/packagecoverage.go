@@ -14,10 +14,8 @@ import (
 // statement has none. The race detector is left off, since coverage does not depend on it. Tests
 // that did not pass are a TestsFailedError, since nothing was measured.
 func MeasurePackages(ctx context.Context, dir string, measured []string, plan TestPlan) (map[string]float64, error) {
-	if !plan.Forced {
-		if err := cacheDefeated(ctx, dir); err != nil {
-			return nil, err
-		}
+	if err := refuseGOFLAGS(ctx, dir, plan.Forced); err != nil {
+		return nil, err
 	}
 	batches := plan.batches()
 	if len(measured) > 0 {
