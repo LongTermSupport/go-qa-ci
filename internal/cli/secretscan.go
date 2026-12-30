@@ -74,6 +74,16 @@ func runSecretScan(root string, args []string, newToolchain ToolchainFactory, st
 	}
 	ctx := context.Background()
 	findings, scanned, commits, err := scanCommits(ctx, root, *revisions, *all, newToolchain, stderr)
+	// What was found before a scan failed is still reported.
+	inMessage := false
+	for _, f := range findings {
+		code := emit(stderr, ExitFailure, "go-qa secret-scan: %s at %s:%d in commit %.*s",
+			f.RuleID, f.File, f.StartLine, shortCommit, f.Commit)
+		if code != ExitFailure {
+			return code
+		}
+		inMessage = inMessage || f.File == messageFile
+	}
 	if err != nil {
 		return emit(stderr, ExitUsage, "go-qa secret-scan: the scan did not run: %v", err)
 	}
@@ -83,15 +93,11 @@ func runSecretScan(root string, args []string, newToolchain ToolchainFactory, st
 	if len(findings) == 0 {
 		return emit(stdout, ExitOK, "go-qa secret-scan: clean (%s)", commits)
 	}
-	for _, f := range findings {
-		code := emit(stderr, ExitFailure, "go-qa secret-scan: %s at %s:%d in commit %.*s",
-			f.RuleID, f.File, f.StartLine, shortCommit, f.Commit)
-		if code != ExitFailure {
-			return code
-		}
+	advice := "take each value out of the commit that added it before it is pushed"
+	if inMessage {
+		advice += "; for a commit message, reword the message before the push, and where it is pushed already rotate the value (--all goes on reporting it)"
 	}
-	return emit(stderr, ExitFailure, "go-qa secret-scan: %d finding(s) in %s; take each value out of the commit that added it before it is pushed",
-		len(findings), commits)
+	return emit(stderr, ExitFailure, "go-qa secret-scan: %d finding(s) in %s; %s", len(findings), commits, advice)
 }
 
 // scanCommits resolves what to scan and scans it. scanned is false when the range holds no commit.

@@ -32,6 +32,8 @@ merge of its two parents (git 2.36 or later). Files git takes for binary are rea
 where gitleaks' own default rules skip the path by its name (images, `.bin`, `.pdf` and the like).
 It reads each commit's message too, and names a finding there `(commit message)` with its line; CI
 does not. The messages of annotated tags and git notes are not read on their own.
+For a finding in a message not yet pushed, reword the message. A pushed one is published: rotate the
+value. `--all` goes on reporting it.
 What a merge of more than two parents adds itself is not scanned (the verb warns of those), text in
 a two-byte encoding is not matched, and compressed content is not unpacked.
 Some rules want a space, quote or `;` after a value, so a NUL-terminated value in a binary file is
