@@ -35,9 +35,8 @@ type messageStart struct {
 // repository does not give them to its rules. They are written to one file outside the repository,
 // and each finding is given back its commit and the line of that message.
 func scanMessages(ctx context.Context, top, commits string, all bool) (findings []scanFinding, err error) {
-	// The user's settings must not add to a message or re-encode it, and a push sends the commit
-	// itself, not what git replace shows in its place.
-	args := []string{"--no-replace-objects", "log", "--no-color", "--no-show-signature", "--encoding=UTF-8", "-z", "--format=%H%n%B"}
+	// The user's settings must not add to a message or re-encode it.
+	args := []string{"log", "--no-color", "--no-show-signature", "--encoding=UTF-8", "-z", "--format=%H%n%B"}
 	if !all {
 		args = append(args, "--end-of-options")
 	}

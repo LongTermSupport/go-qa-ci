@@ -11,6 +11,11 @@ Changes that alter what a consuming project sees. The version is the release tag
   read messages, so this can report where CI is clean; with `--all` that includes messages already
   pushed.
 
+### Fixed
+
+- **`go-qa secret-scan` reads each commit as a push sends it.** It followed `git replace`, so a
+  replaced commit was read as its replacement, or left out of the range.
+
 ## v0.18.0 (2026-12-30)
 
 ### Added

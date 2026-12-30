@@ -187,15 +187,16 @@ func mendMergeFindings(ctx context.Context, top, commits string, all bool, findi
 	if !all {
 		args = append(args, "--end-of-options")
 	}
+	// Where that fails, what the scan of the range found is still returned, with the error.
 	merges, err := gitOutput(ctx, top, append(args, commits, "--")...)
 	if err != nil {
-		return nil, err
+		return append(named, unnamed...), err
 	}
 	var attributed []scanFinding
 	for _, merge := range strings.Fields(merges) {
 		alone, err := runGitleaks(ctx, top, "--no-walk "+merge)
 		if err != nil {
-			return nil, err
+			return append(named, unnamed...), err
 		}
 		for _, f := range alone {
 			if f.Commit != "" {
@@ -287,7 +288,7 @@ func scanDiffs(ctx context.Context, top, commits, work string, flags []string) (
 	// git's own record of each process it ran: gitleaks does not tell a log that ended from one
 	// that was killed or failed without a word.
 	tracePath := filepath.Join(work, "git-trace")
-	env := append(gitleaksSettingsCleared(os.Environ()), "GIT_TRACE2_EVENT="+tracePath)
+	env := append(gitleaksSettingsCleared(os.Environ()), "GIT_TRACE2_EVENT="+tracePath, asPushed)
 	out, err := runners.CaptureEnv(ctx, top, env, scanner,
 		append(append([]string{"git"}, flags...), scanLogOpts+commits, top)...)
 	if err != nil {
@@ -379,9 +380,13 @@ func gitleaksSettingsCleared(env []string) []string {
 	return cleared
 }
 
+// asPushed has git read each commit itself, which is what a push sends, not what git replace shows
+// in its place.
+const asPushed = "GIT_NO_REPLACE_OBJECTS=1"
+
 // gitOutput is what a git command run in dir prints, trimmed; a failing command is an error.
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := runners.Capture(ctx, dir, "git", args...)
+	out, err := runners.CaptureEnv(ctx, dir, []string{asPushed}, "git", args...)
 	if err != nil {
 		return "", err
 	}
