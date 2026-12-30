@@ -52,7 +52,7 @@ func judgeReleases(root string, site pinSite) (findings []finding.Finding, notCh
 		if judgeErr != nil {
 			return nil, nil, judgeErr
 		}
-		if why != "" {
+		if why != "" && len(releases) == 0 {
 			notChecked = append(notChecked, fmt.Sprintf("not checked: %s:%d: the release named in go.mod "+
 				"is not compared with the commit: %s", r.file, r.line, why))
 		}
