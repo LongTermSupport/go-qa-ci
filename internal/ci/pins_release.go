@@ -173,7 +173,10 @@ func requiredReleases(repo fs.FS) ([]release, error) {
 		}
 		found, err := releasesOf(repo, p)
 		releases = append(releases, found...)
-		return err
+		if err != nil {
+			return err
+		}
+		return fs.SkipAll
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading the project's go.mod files: %w", err)
