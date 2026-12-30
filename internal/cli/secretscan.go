@@ -165,7 +165,6 @@ func mendMergeFindings(ctx context.Context, top, commits string, all bool, findi
 		if f.Commit == "" {
 			unnamed = append(unnamed, f)
 		} else {
-			f.Commit = "000000000000"
 			named = append(named, f)
 		}
 	}
