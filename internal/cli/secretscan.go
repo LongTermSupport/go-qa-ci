@@ -20,8 +20,9 @@ import (
 const (
 	scanner = "gitleaks"
 	// scanLogOpts is put before the range in what gitleaks passes to git log. gitleaks reads what git
-	// log prints, and a forced colour or a textconv driver in the user's settings would change it.
-	scanLogOpts = "--log-opts=--no-color --no-textconv "
+	// log prints, so the user's settings must not change it (colour, a textconv driver, the path
+	// prefixes), and a merge must show the lines it adds itself, which git log leaves out unasked.
+	scanLogOpts = "--log-opts=--no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ --diff-merges=remerge "
 	// scanFoundCode is the status gitleaks is told to exit with on a finding. It gives 1 to its own
 	// failures, which must not read as a finding.
 	scanFoundCode  = 3

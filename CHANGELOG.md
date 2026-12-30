@@ -11,7 +11,8 @@ Changes that alter what a consuming project sees. The version is the release tag
   `gitleaks:allow` ignored, the placeholder allowlist), and names each finding by rule, file, line
   and commit, never by value. The default is what `HEAD` adds to origin's default branch;
   `--range <revisions>` names other commits and `--all` every ref. It exits 1 on a finding and 2
-  when the scan did not run.
+  when the scan did not run. Unlike the script it also reads the lines a merge commit itself adds,
+  which needs git 2.36 or later.
 
 ## v0.17.0 (2026-12-29)
 
