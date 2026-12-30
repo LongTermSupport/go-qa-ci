@@ -12,6 +12,10 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Fixed
 
+- **A module nothing checks fails the `mod` step** (`gqaci.mod.unlisted`), so a project can fail
+  where it passed before: a `go.mod` below the root, with Go in it, that is neither under
+  `modules` nor used by a `go.work`. List it, or name it under the new `modules_left_out` setting
+  with its reason.
 - **`go::unchecked-import` reports more code that nothing checks,** so the suppression step can
   fail where it passed before: a `replace` or link into a dot-directory or below a `vendor`
   directory, and the `replace` directives of a `go.work` module outside the project or named by an

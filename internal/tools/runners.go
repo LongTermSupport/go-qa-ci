@@ -149,8 +149,17 @@ func (e Executor) runDeadcode() pipeline.Outcome {
 
 // runMod fails a module whose go.mod or go.sum is not tidy, or whose dependencies do not verify.
 func (e Executor) runMod() pipeline.Outcome {
-	failed := false
-	err := e.eachModuleInScope(func(module, dir string) error {
+	unlisted, err := e.unlistedModules()
+	if err != nil {
+		return e.fail("mod: %v", err)
+	}
+	for _, f := range unlisted {
+		if outcome, bad := e.report("%s", f); bad {
+			return outcome
+		}
+	}
+	failed := len(unlisted) > 0
+	err = e.eachModuleInScope(func(module, dir string) error {
 		published, err := e.publishedFiles(module)
 		if err != nil {
 			return fmt.Errorf("mod in %s: %w", displayModule(module), err)

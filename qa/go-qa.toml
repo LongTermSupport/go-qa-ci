@@ -1,5 +1,9 @@
 # The self-gate (go-qa run --ci) runs every tool; a tool is switched off below only with the
 # reason stated beside it.
+[[modules_left_out]]
+path = "tests/fixtures/consumer/*"
+reason = "projects with planted defects that the consumer-proof workflow runs the gate on"
+
 [record]
 # A role, not a person: whoever owns this repository signs as "repository-owner". It is the name
 # decided_by must carry for the ratchet and for any entry marked human (docs/record.md,
