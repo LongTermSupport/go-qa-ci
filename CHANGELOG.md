@@ -25,6 +25,9 @@ Changes that alter what a consuming project sees. The version is the release tag
   fail where it passed before: a `replace` or link into a dot-directory or below a `vendor`
   directory, and the `replace` directives of a `go.work` module outside the project or named by an
   absolute path.
+- **An edit under `vendor/` fails the `mod` step,** so a project can fail where it passed before:
+  where a module has `vendor/modules.txt`, `vendor/` must hold exactly what `go mod vendor` (or
+  `go work vendor`) writes.
 
 ## v0.22.0 (2026-12-30)
 
