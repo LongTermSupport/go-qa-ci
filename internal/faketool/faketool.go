@@ -31,6 +31,8 @@ type Spec struct {
 	Stderr string
 	// Log is the file every invocation appends one "dir<TAB>arguments" line to.
 	Log string
+	// GitTrace is appended to the file GIT_TRACE2_EVENT names, as a git the program had run would.
+	GitTrace string
 	// Code is the exit code.
 	Code int
 }
@@ -101,6 +103,23 @@ func Main() (code int, served bool) {
 	return code, true
 }
 
+func appendGitTrace(trace string) error {
+	path := os.Getenv("GIT_TRACE2_EVENT")
+	if trace == "" || path == "" {
+		return nil
+	}
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	file, err := root.OpenFile(filepath.Base(path), os.O_APPEND|os.O_CREATE|os.O_WRONLY, logMode)
+	if err != nil {
+		return errors.Join(err, root.Close())
+	}
+	_, writeErr := file.WriteString(trace)
+	return errors.Join(writeErr, file.Close(), root.Close())
+}
+
 // act records the invocation, prints the canned output and returns the canned exit code.
 func act(encoded string) (code int, err error) {
 	var spec Spec
@@ -118,6 +137,9 @@ func act(encoded string) (code int, err error) {
 	_, writeErr := fmt.Fprintf(file, "%s\t%s\n", dir, strings.Join(os.Args[1:], " "))
 	if err = errors.Join(writeErr, file.Close()); err != nil {
 		return 0, fmt.Errorf("writing the log: %w", err)
+	}
+	if err = appendGitTrace(spec.GitTrace); err != nil {
+		return 0, fmt.Errorf("writing the git trace: %w", err)
 	}
 	if _, err = os.Stdout.WriteString(spec.Stdout); err != nil {
 		return 0, fmt.Errorf("writing stdout: %w", err)
