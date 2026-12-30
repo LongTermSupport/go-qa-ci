@@ -1,0 +1,92 @@
+package cli_test
+
+import (
+	"os"
+	osexec "os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/go-qa-ci/internal/faketool"
+	"github.com/LongTermSupport/go-qa-ci/internal/launch/launchtest"
+	"github.com/LongTermSupport/go-qa-ci/internal/tooltest"
+)
+
+// reportWithoutCommit is gitleaks' report of a finding whose commit it lost.
+const reportWithoutCommit = `[{"RuleID":"some-rule","File":"dir/a.txt","StartLine":7,"Commit":""}]`
+
+// resolvedMerge merges a branch that changed file into the current branch, which changed it too,
+// writes a made-up token into it as the resolution, and returns the merge's short name.
+func resolvedMerge(t *testing.T, root, side, file string) string {
+	t.Helper()
+	writeIn(t, root, file, "base\n")
+	gitIn(t, root, "add", "-A")
+	gitIn(t, root, "commit", "-q", "-m", "add it")
+	gitIn(t, root, "switch", "-q", "-c", side)
+	writeIn(t, root, file, "theirs\n")
+	gitIn(t, root, "commit", "-q", "-a", "-m", "theirs")
+	gitIn(t, root, "switch", "-q", "change")
+	writeIn(t, root, file, "ours\n")
+	gitIn(t, root, "commit", "-q", "-a", "-m", "ours")
+	gitIn(t, root, "merge", "-q", "-s", "ours", "--no-ff", "--no-commit", side)
+	writeIn(t, root, file, "one\n"+madeUpToken()+"\n")
+	gitIn(t, root, "add", "-A")
+	gitIn(t, root, "commit", "-q", "-m", "merge")
+	out, err := launchtest.Command(t, "git", "-C", root, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out[:12])
+}
+
+// A finding no merge of the range accounts for is still reported.
+func TestSecretScanKeepsAFindingWhoseCommitNoMergeAccountsFor(t *testing.T) {
+	fakeScanner(t, faketool.Spec{Code: foundCode, Stdout: reportWithoutCommit})
+	code, out, errOut := scan(scanRepo(t))
+	if code != 1 || !strings.Contains(errOut, "some-rule at dir/a.txt:7 in commit ") ||
+		!strings.Contains(errOut, "1 finding(s)") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+}
+
+func TestSecretScanDoesNotRunWhereAMergeCannotBeScannedAlone(t *testing.T) {
+	root := scanRepo(t)
+	resolvedMerge(t, root, "side", "c.txt")
+	bin := t.TempDir()
+	// A gitleaks that fails only when asked for one merge alone.
+	writeExecutable(t, filepath.Join(bin, "gitleaks"), "#!/bin/sh\n"+
+		"case \" $* \" in *--no-walk*) echo boom >&2; exit 1 ;; esac\n"+
+		"printf '%s' '"+gitLogStart+gitLogEnd+"' >>\"$GIT_TRACE2_EVENT\"\n"+
+		"printf '%s' '"+reportWithoutCommit+"'\n"+
+		"exit 3\n")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	code, out, errOut := scan(root)
+	if code != 2 || !strings.Contains(errOut, "did not run") || !strings.Contains(errOut, "boom") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+}
+
+// Each finding whose commit gitleaks loses is given the merge it is in, over a range and over
+// every ref.
+func TestSecretScanWithTheRealGitleaksNamesEachOfSeveralMerges(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	for name, args := range map[string][]string{"a range": nil, "every ref": {"--all"}} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			// git's note names the file, and these names hold the word that begins a commit.
+			first := resolvedMerge(t, root, "one", "commit-one.txt")
+			second := resolvedMerge(t, root, "two", "commit-two.txt")
+			code, out, errOut := scan(root, args...)
+			for _, want := range []string{
+				"github-pat at commit-one.txt:2 in commit " + first,
+				"github-pat at commit-two.txt:2 in commit " + second,
+				"2 finding(s)",
+			} {
+				if code != 1 || !strings.Contains(errOut, want) {
+					t.Errorf("no %q: got %d\n%s%s", want, code, out, errOut)
+				}
+			}
+		})
+	}
+}

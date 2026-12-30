@@ -17,11 +17,6 @@ const (
 	localPrefix  = "./.github/workflows/"
 	refInput     = "go-qa-ci-ref"
 	commitLength = 40
-
-	// releaseNotChecked is said whenever a place names the commit: go.mod names the release by
-	// tag, which no file of the project resolves to a commit without the network.
-	releaseNotChecked = "not checked: the release named in go.mod is not compared with the commit, " +
-		"which go.mod names only by tag"
 )
 
 // pinSite is one place that names the go-qa-ci commit.
@@ -60,10 +55,19 @@ func ScanPins(root string) (findings []finding.Finding, notChecked []string, err
 		sites = append(sites, fileSites...)
 		notChecked = append(notChecked, unchecked...)
 	}
-	if len(sites) > 0 {
-		notChecked = append(notChecked, releaseNotChecked)
+	findings = judgeSites(sites)
+	// The first full commit is the one every other place and every release is compared with.
+	for _, site := range sites {
+		if !isCommit(site.ref) {
+			continue
+		}
+		released, unchecked, releaseErr := judgeReleases(root, site)
+		if releaseErr != nil {
+			return nil, nil, releaseErr
+		}
+		return append(findings, released...), append(notChecked, unchecked...), nil
 	}
-	return judgeSites(sites), notChecked, nil
+	return findings, notChecked, nil
 }
 
 // workflowSites is the places of one workflow's jobs that name the go-qa-ci commit, and the lines

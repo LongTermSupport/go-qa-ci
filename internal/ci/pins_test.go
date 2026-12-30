@@ -28,8 +28,8 @@ func safety(ref, input string) string {
 		"    with:\n      go-qa-ci-ref: " + input + "\n"
 }
 
-// releaseNotChecked starts the line that says the release named in go.mod was not compared.
-const releaseNotChecked = "not checked: the release named in go.mod"
+// noRelease is the line that says there is no go.mod whose release could be compared.
+const noRelease = "not checked: no go.mod requires go-qa-ci, so no release is compared"
 
 // scanPinsRaw is every finding and every not-checked line of the scan.
 func scanPinsRaw(t *testing.T, files map[string]string) (found []string, notChecked []string) {
@@ -44,25 +44,27 @@ func scanPinsRaw(t *testing.T, files map[string]string) (found []string, notChec
 	return found, unchecked
 }
 
-// scanPins is the scan without the release line, which the tests of the sites do not concern.
+// scanPins is the scan without the line for a project that requires no release, which the tests
+// of the sites do not concern.
 func scanPins(t *testing.T, files map[string]string) (found []string, notChecked []string) {
 	t.Helper()
 	found, unchecked := scanPinsRaw(t, files)
 	for _, line := range unchecked {
-		if !strings.HasPrefix(line, releaseNotChecked) {
+		if line != noRelease {
 			notChecked = append(notChecked, line)
 		}
 	}
 	return found, notChecked
 }
 
-func TestTheReleaseNamedInGoModIsNamedAsNotCheckedWhenASiteExists(t *testing.T) {
+func TestASiteWithoutAGoModSaysNoReleaseIsCompared(t *testing.T) {
 	_, unchecked := scanPinsRaw(t, map[string]string{".github/workflows/ci.yml": gate(shaA)})
-	if len(unchecked) != 1 || !strings.HasPrefix(unchecked[0], releaseNotChecked) {
+	if len(unchecked) != 1 || unchecked[0] != noRelease {
 		t.Fatalf("not checked %v", unchecked)
 	}
 }
 
+// A pin: it passes before and after the release is compared.
 func TestNoReleaseLineWithoutASite(t *testing.T) {
 	plain := "jobs:\n  go:\n    steps:\n      - uses: actions/checkout@v4\n"
 	_, unchecked := scanPinsRaw(t, map[string]string{".github/workflows/ci.yml": plain})
