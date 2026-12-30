@@ -5,42 +5,29 @@ pushed branch makes every later run red, and a finding cannot be suppressed (no 
 no `.gitleaksignore`, `gitleaks:allow` ignored). The only exit is to make the commit unreachable,
 which for a pushed branch is a force-push. So scan before the first push.
 
-## Install the pinned gitleaks
+## Scan
 
-The version and archive checksum are pinned in `tools.lock`. go-qa installs it, checksum-verified,
-into a version-keyed directory:
-
-```bash
-GOQA_TOOLS_DIR=<dir> scripts/install-tools.sh --print-path gitleaks
-```
-
-The last line printed is the directory that holds `gitleaks`. In a repository that carries go-qa in
-its own tool module, `go tool go-qa --root .. install-tools gitleaks` does the same, and honours
-`GOQA_TOOLS_DIR` too (default: the user cache directory, `go-qa/tools`). Never install gitleaks any
-other way: the pin and the checksum are the point.
-
-## Scan a range
-
-The flags are the ones `scripts/secret-scan.sh` uses: redacted output, inline allow comments
-ignored, and an empty ignore directory so no ignore file from anywhere applies.
+In a repository that carries go-qa in its own tool module:
 
 ```bash
-mkdir -p <scratch>/gl-empty
-<gitleaks-dir>/gitleaks git --no-banner --redact --ignore-gitleaks-allow \
-    --gitleaks-ignore-path <scratch>/gl-empty \
-    --log-opts="origin/main..HEAD" \
-    --report-format json --report-path <scratch>/gl.json .
+go -C qa tool go-qa --root .. secret-scan
 ```
 
-"no leaks found" and exit 0 is clean. The log of a finding names no rule or file, so list them from
-the report, without the value:
+It installs the pinned gitleaks, checksum-verified, when it is missing, and scans what `HEAD` adds
+to origin's default branch with the flags and the placeholder allowlist of the script. Each finding
+is named by rule, file, line and commit, never by value.
 
-```bash
-python3 -I -c "import json; [print(f['RuleID'], f['File'], f['StartLine'], f['Commit'][:9]) for f in json.load(open('<scratch>/gl.json'))]"
-```
+| Arguments             | Commits scanned                                |
+| --------------------- | ---------------------------------------------- |
+| none                  | origin's default branch `..HEAD`               |
+| `--range <revisions>` | those, as git reads them: one word, no options |
+| `--all`               | every commit reachable from any ref, as CI     |
 
-Also scan once with `--log-opts="--all"` before a first push when other local branches exist: that
-is the range CI walks. Commit messages are scanned too, so keep them free of the shapes below.
+Exit 0 is clean, 1 is a finding, 2 means the scan did not run. Where the clone has no
+`origin/HEAD`, give `--range`.
+
+Also scan once with `--all` before a first push when other local branches exist: that is the range
+CI walks. Commit messages are scanned too, so keep them free of the shapes below.
 
 ## What trips the default rules
 
