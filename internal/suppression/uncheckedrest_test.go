@@ -102,6 +102,73 @@ func TestScanFollowsALinkedPackageIntoALeftOutDirectory(t *testing.T) {
 	}
 }
 
+// A replace directive holds for its own module's imports alone, unless go.work states it.
+func TestScanAppliesAReplaceToItsOwnModule(t *testing.T) {
+	toolsMod := "module example.com/tools\n\ngo 1.26\n\nrequire example.com/dep v0.0.0\n\n"
+	for name, row := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"another module's": {
+			files: map[string]string{
+				"go.mod":              fixtureMod,
+				"main.go":             importing("example.com/fixture/lib"),
+				"lib/lib.go":          heldSource,
+				"tools/go.mod":        "module example.com/tools\n\ngo 1.26\n\nreplace example.com/fixture/lib => ../testdata/other\n",
+				"testdata/other/o.go": heldSource,
+			},
+		},
+		"its own": {
+			files: map[string]string{
+				"go.mod":                    fixtureMod,
+				"tools/go.mod":              toolsMod + "replace example.com/dep => ./testdata/dep\n",
+				"tools/main.go":             importing("example.com/dep"),
+				"tools/testdata/dep/go.mod": "module example.com/dep\n\ngo 1.26\n",
+				"tools/testdata/dep/dep.go": heldSource,
+			},
+			want: []string{"go::unchecked-import@tools/main.go:3"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := reported(t, goProject(t, row.files)); !slices.Equal(got, row.want) {
+				t.Errorf("got %v, want %v", got, row.want)
+			}
+		})
+	}
+}
+
+// A module file below the root that does not parse is a template or a scaffold: go never loads
+// it, and it fails no run. go itself fails on one it does load.
+func TestScanPassesOverAModuleFileThatDoesNotParse(t *testing.T) {
+	dir := goProject(t, map[string]string{
+		"go.mod":            fixtureMod,
+		"templates/go.mod":  "module {{.Name}}\n",
+		"_scaffold/go.work": "use ( {{.Dirs}}\n",
+	})
+	result, err := suppression.Scan(dir, suppression.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Unparseable) != 0 {
+		t.Errorf("got %v, want nothing", result.Unparseable)
+	}
+}
+
+// The name an import uses counts as well as where a link leads.
+func TestScanJudgesTheImportedNameOfALink(t *testing.T) {
+	outside := goProject(t, map[string]string{"held.go": heldSource})
+	dir := goProject(t, map[string]string{
+		"go.mod":  fixtureMod,
+		"main.go": importing("example.com/fixture/_held"),
+	})
+	symlink(t, dir, outside, "_held")
+	build(t, dir)
+	want := []string{"go::unchecked-import@main.go:3"}
+	if got := reported(t, dir); !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 // go compiles no file whose name starts with "_" or ".", so its imports take nothing in.
 func TestScanPassesOverTheImportsOfAFileGoIgnores(t *testing.T) {
 	dir := goProject(t, map[string]string{
