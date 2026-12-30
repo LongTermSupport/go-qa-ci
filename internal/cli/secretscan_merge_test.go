@@ -44,7 +44,9 @@ func TestSecretScanWithTheRealGitleaksNamesAMergeOnlyAnotherRefHolds(t *testing.
 	_, err := osexec.LookPath("gitleaks")
 	tooltest.Require(t, "gitleaks", err)
 	root := scanRepo(t)
-	merged := resolvedMerge(t, root, "side", "c.txt")
+	// Only a file whose name holds the word that begins a commit costs gitleaks the merge's
+	// commit, so only its finding needs the list of merges.
+	merged := resolvedMerge(t, root, "side", "commit.txt")
 	gitIn(t, root, "tag", "kept")
 	gitIn(t, root, "switch", "-q", "-c", "elsewhere", "HEAD^1")
 	gitIn(t, root, "branch", "-q", "-f", "change", "HEAD")
@@ -53,7 +55,7 @@ func TestSecretScanWithTheRealGitleaksNamesAMergeOnlyAnotherRefHolds(t *testing.
 		t.Fatalf("the current branch holds the merge: got %d\n%s%s", code, out, errOut)
 	}
 	code, out, errOut := scan(root, "--all")
-	for _, want := range []string{"github-pat at c.txt:2 in commit " + merged, "1 finding(s)"} {
+	for _, want := range []string{"github-pat at commit.txt:2 in commit " + merged, "1 finding(s)"} {
 		if code != 1 || !strings.Contains(errOut, want) {
 			t.Errorf("no %q: got %d\n%s%s", want, code, out, errOut)
 		}
