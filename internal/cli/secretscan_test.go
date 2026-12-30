@@ -297,6 +297,20 @@ func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogFails(t *testing.T) {
 	}
 }
 
+// writeExecutable writes a new file only its owner can use: created at 0600, then made executable
+// on the open file, so no directive silences a permission finding.
+func writeExecutable(t *testing.T, path, content string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, writeErr := f.WriteString(content)
+	if err := errors.Join(writeErr, f.Chmod(0o700), f.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A git log that is killed, or ends in failure, without a word leaves gitleaks an output that
 // merely stops, which it reads as the end.
 func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogDiesSilently(t *testing.T) {
@@ -315,9 +329,7 @@ func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogDiesSilently(t *testi
 			root := scanRepo(t)
 			bin := t.TempDir()
 			script := "#!/bin/sh\ncase \" $* \" in *\" log -p \"*) " + ending + " ;; esac\nexec \"" + realGit + "\" \"$@\"\n"
-			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			writeExecutable(t, filepath.Join(bin, "git"), script)
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			code, out, errOut := scan(root)
 			if code != 2 || !strings.Contains(errOut, "did not run") {
