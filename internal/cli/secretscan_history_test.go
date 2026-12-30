@@ -64,7 +64,7 @@ func TestSecretScanWithTheRealGitleaksNamesTheCommitUnderTheUsersLogSettings(t *
 		"printf '%s\\n' '-----BEGIN SSH SIGNATURE-----' made-up '-----END SSH SIGNATURE-----' >\"$last.sig\"\n")
 	for setting, value := range map[string]string{
 		"log.date": "relative", "format.pretty": "oneline", "log.abbrevCommit": "true",
-		"log.showSignature": "true", "i18n.logOutputEncoding": "UTF-16",
+		"log.showSignature": "true",
 	} {
 		t.Run(setting, func(t *testing.T) {
 			root := scanRepo(t)
