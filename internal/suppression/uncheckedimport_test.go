@@ -20,7 +20,7 @@ func TestScanReportsAnImportOfAPackageNoGateReads(t *testing.T) {
 			"\t\"example.com/fixture/internal/testdata/hidden\"\n\t\"example.com/fixture/internal/shown\"\n)\n\nfunc main() {}\n",
 		"main_test.go":        "package main\n\nimport _ \"example.com/fixture/testdata/helper\"\n",
 		"sub/go.mod":          "module example.com/other\n\ngo 1.26\n",
-		"sub/a.go":            "package a\n\nimport _ \"example.com/other/_held\"\n",
+		"sub/a.go":            "package a\n\nimport _ \"example.com/other/_held\"\nimport _ \"example.com/other/testd\\x61ta\"\n",
 		"testdata/in/in.go":   "package in\n\nimport _ \"example.com/fixture/testdata/more\"\n",
 		"internal/shown/s.go": "package shown\n",
 	} {
@@ -41,7 +41,7 @@ func TestScanReportsAnImportOfAPackageNoGateReads(t *testing.T) {
 		for _, s := range result.Suppressions {
 			got = append(got, s.String())
 		}
-		want := []string{"go::unchecked-import@main.go:5", "go::unchecked-import@main.go:6", "go::unchecked-import@sub/a.go:3"}
+		want := []string{"go::unchecked-import@main.go:5", "go::unchecked-import@main.go:6", "go::unchecked-import@sub/a.go:3", "go::unchecked-import@sub/a.go:4"}
 		if !slices.Equal(got, want) {
 			t.Errorf("scope %v: got %v, want %v", scope, got, want)
 		}
