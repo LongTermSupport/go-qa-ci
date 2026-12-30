@@ -23,15 +23,14 @@ jobs:
         run: |
           set -euo pipefail
           module=github.com/LongTermSupport/go-qa-ci
-          cache="$(go env GOMODCACHE)/cache/download/github.com/\!long\!term\!support/go-qa-ci/@v"
           go env GOPROXY
           mkdir "${RUNNER_TEMP}/probe"
           cd "${RUNNER_TEMP}/probe"
           go mod init probe
           go get "${module}@v0.17.0"
-          ls "${cache}"
-          cat "${cache}/v0.17.0.info"
+          find "$(go env GOMODCACHE)/cache/download" -name 'v0.17.0.info' -print -exec cat {} +
       - name: Print what go list says of the release
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
