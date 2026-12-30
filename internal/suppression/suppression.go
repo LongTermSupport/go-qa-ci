@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -153,6 +154,14 @@ func Scan(dir string, opts Options) (Result, error) {
 		if !link && !entry.Type().IsRegular() {
 			return nil
 		}
+		if link && goIgnoresLink(dir, name) {
+			return nil
+		}
+		if link && leadsToIgnored(dir, name, opts.Ignored) {
+			// What is found there would be quoted in the log, and no commit holds the file.
+			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: "the symbolic link leads to a file git ignores, which is not read"})
+			return nil
+		}
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil && link {
 			// go follows the link even where this scan cannot, out of the project for one.
@@ -181,6 +190,31 @@ func Scan(dir string, opts Options) (Result, error) {
 	result.Suppressions = append(result.Suppressions, uncheckedImports(imports, modules)...)
 	sortResult(&result)
 	return result, nil
+}
+
+// goIgnoresLink reports whether go leaves out a link named as a Go file: one whose name starts
+// with "." or "_", or one that leads to a directory.
+func goIgnoresLink(dir, name string) bool {
+	if !strings.HasSuffix(name, ".go") {
+		return false
+	}
+	if base := path.Base(name); strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
+		return true
+	}
+	info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name)))
+	return err == nil && info.IsDir()
+}
+
+// leadsToIgnored reports whether the link resolves to an entry under dir that git ignores. A link
+// that does not resolve leads to nothing that could be read.
+func leadsToIgnored(dir, name string, ignored []string) bool {
+	top, topErr := filepath.EvalSymlinks(dir)
+	target, targetErr := filepath.EvalSymlinks(filepath.Join(dir, filepath.FromSlash(name)))
+	if topErr != nil || targetErr != nil {
+		return false
+	}
+	inside, err := filepath.Rel(top, target)
+	return err == nil && gitscope.Under(filepath.ToSlash(inside), ignored)
 }
 
 func skipDir(entry fs.DirEntry) error {
