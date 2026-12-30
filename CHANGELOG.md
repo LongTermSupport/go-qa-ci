@@ -9,6 +9,12 @@ Changes that alter what a consuming project sees. The version is the release tag
 - **The `ci` check refuses a go-qa-ci release in `go.mod` that is not the commit the workflows
   name.** The finding is `gqaci.ci.pin-sites`, at the `require` line. A release whose commit the
   module cache does not give is printed as not compared, with the reason.
+- **`go-qa secret-scan` scans commits for credentials before they are pushed.** It installs the
+  pinned gitleaks, runs it as `scripts/secret-scan.sh` does (redacted, no ignore file,
+  `gitleaks:allow` ignored, the placeholder allowlist), and names each finding by rule, file, line
+  and commit, never by value. The default is what `HEAD` adds to origin's default branch;
+  `--range <revisions>` names other commits and `--all` every ref. It exits 1 on a finding and 2
+  when the scan did not run.
 
 ## v0.17.0 (2026-12-29)
 

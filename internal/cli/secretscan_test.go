@@ -1,0 +1,255 @@
+package cli_test
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"os"
+	osexec "os/exec"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/go-qa-ci/internal/cli"
+	"github.com/LongTermSupport/go-qa-ci/internal/faketool"
+	"github.com/LongTermSupport/go-qa-ci/internal/tooltest"
+)
+
+const (
+	// matched stands for the text a scanner matched: no output of the verb may hold it.
+	matched = "value-that-must-never-be-printed"
+
+	// reportOfOne is gitleaks' report of one finding.
+	reportOfOne = `[{"RuleID":"some-rule","File":"dir/a.txt","StartLine":7,` +
+		`"Commit":"0123456789abcdef0123456789abcdef01234567","Match":"` + matched + `","Secret":"` + matched + `"}]`
+
+	foundCode = 3
+)
+
+// scan runs `go-qa secret-scan` on root with the tools on PATH, installing none.
+func scan(root string, args ...string) (code int, stdout, stderr string) {
+	var out, errOut bytes.Buffer
+	code = cli.RunWith(append([]string{"--root", root, "secret-scan"}, args...), &out, &errOut, nil)
+	return code, out.String(), errOut.String()
+}
+
+// scanRepo is a module under git with one commit on main and one more on a branch; origin/main is
+// the first of them and origin's default branch.
+func scanRepo(t *testing.T) string {
+	t.Helper()
+	root := module(t, "")
+	gitIn(t, root, "init", "-q")
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "base")
+	gitIn(t, root, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gitIn(t, root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	gitIn(t, root, "switch", "-q", "-c", "change")
+	writeIn(t, root, "a.txt", "a\n")
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "change")
+	return root
+}
+
+// oneCall is the arguments of the only run of the stand-in gitleaks.
+func oneCall(t *testing.T, log string) []string {
+	t.Helper()
+	calls := faketool.Calls(t, log)
+	if len(calls) != 1 {
+		t.Fatalf("gitleaks calls = %q, want one", calls)
+	}
+	_, args, _ := strings.Cut(calls[0], "\t")
+	return strings.Fields(args)
+}
+
+func noCall(t *testing.T, log string) {
+	t.Helper()
+	if calls := faketool.Calls(t, log); len(calls) != 0 {
+		t.Errorf("gitleaks ran: %q", calls)
+	}
+}
+
+func TestSecretScanNamesRuleFileLineAndCommitAndNeverTheValue(t *testing.T) {
+	faketool.Install(t, "gitleaks", faketool.Spec{Code: foundCode, Stdout: reportOfOne})
+	code, out, errOut := scan(scanRepo(t))
+	if code != 1 || !strings.Contains(errOut, "some-rule at dir/a.txt:7 in commit 0123456789ab") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+	if strings.Contains(out+errOut, matched) {
+		t.Errorf("the value was printed:\n%s%s", out, errOut)
+	}
+}
+
+func TestSecretScanScansWhatTheBranchAddsWithTheScriptsFlags(t *testing.T) {
+	log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+	root := scanRepo(t)
+	code, out, errOut := scan(root)
+	if code != 0 || !strings.Contains(out, "clean (refs/remotes/origin/main..HEAD)") {
+		t.Fatalf("got %d\n%s%s", code, out, errOut)
+	}
+	args := oneCall(t, log)
+	for _, want := range []string{
+		"git", "--no-banner", "--redact", "--ignore-gitleaks-allow", "--gitleaks-ignore-path", "--config",
+	} {
+		if !slices.Contains(args, want) {
+			t.Errorf("no %q in the gitleaks arguments: %q", want, args)
+		}
+	}
+	const logOpts = "--log-opts=--no-color --no-textconv refs/remotes/origin/main..HEAD"
+	if !strings.Contains(strings.Join(args, " "), logOpts) {
+		t.Errorf("no %q in the gitleaks arguments: %q", logOpts, args)
+	}
+	config := args[slices.Index(args, "--config")+1]
+	if strings.HasPrefix(config, root) {
+		t.Errorf("the configuration %s is read from the scanned repository", config)
+	}
+	if _, err := os.Stat(config); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the configuration %s is left behind: %v", config, err)
+	}
+}
+
+func TestSecretScanTakesARangeOrEveryRef(t *testing.T) {
+	for want, args := range map[string][]string{
+		"--log-opts=--no-color --no-textconv main..change": {"--range", "main..change"},
+		"--log-opts=--no-color --no-textconv --all":        {"--all"},
+	} {
+		log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+		if code, out, errOut := scan(scanRepo(t), args...); code != 0 {
+			t.Fatalf("%q: got %d\n%s%s", args, code, out, errOut)
+		}
+		if got := oneCall(t, log); !strings.Contains(strings.Join(got, " "), want) {
+			t.Errorf("%q: no %q in %q", args, want, got)
+		}
+	}
+}
+
+func TestSecretScanPassesARangeThatHoldsNoCommitWithoutRunningGitleaks(t *testing.T) {
+	log := faketool.Install(t, "gitleaks", faketool.Spec{})
+	code, out, errOut := scan(scanRepo(t), "--range", "HEAD..HEAD")
+	if code != 0 || !strings.Contains(out, "no commit in HEAD..HEAD") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+	noCall(t, log)
+}
+
+func TestSecretScanSaysItCouldNotRunAndNeverPasses(t *testing.T) {
+	for name, spec := range map[string]faketool.Spec{
+		"gitleaks failed":          {Code: 1, Stderr: "boom\n"},
+		"another exit status":      {Code: 126, Stderr: "boom\n"},
+		"a finding, no report":     {Code: foundCode},
+		"a finding, empty report":  {Code: foundCode, Stdout: "[]"},
+		"a finding, broken report": {Code: foundCode, Stdout: "not json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			faketool.Install(t, "gitleaks", spec)
+			code, out, errOut := scan(scanRepo(t))
+			if code != 2 || !strings.Contains(errOut, "did not run") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
+func TestSecretScanRefusesWhatIsNotARangeItCanRead(t *testing.T) {
+	for name, row := range map[string]struct {
+		refusal string
+		args    []string
+	}{
+		"an unknown revision": {"is not a range git can read", []string{"--range", "no-such-ref..HEAD"}},
+		"an option":           {"is not a range: give one word", []string{"--range", "--all"}},
+		"two words":           {"is not a range: give one word", []string{"--range", "HEAD~1..HEAD --all"}},
+		"a range and all":     {"name different commits", []string{"--range", "HEAD~1..HEAD", "--all"}},
+		"an argument":         {"unexpected argument", []string{"HEAD~1..HEAD"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+			code, out, errOut := scan(scanRepo(t), row.args...)
+			if code != 2 || !strings.Contains(errOut, row.refusal) {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+			noCall(t, log)
+		})
+	}
+}
+
+func TestSecretScanAsksForARangeWhereOriginNamesNoDefaultBranch(t *testing.T) {
+	log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+	root := scanRepo(t)
+	gitIn(t, root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+	code, out, errOut := scan(root)
+	if code != 2 || !strings.Contains(errOut, "--range") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+	noCall(t, log)
+}
+
+func TestSecretScanRefusesASuppressionFileAsTheScriptDoes(t *testing.T) {
+	for _, name := range []string{".gitleaks.toml", ".gitleaksignore"} {
+		log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+		root := scanRepo(t)
+		writeIn(t, root, name, "x\n")
+		code, out, errOut := scan(root)
+		if code != 2 || !strings.Contains(errOut, name) {
+			t.Errorf("%s: got %d\n%s%s", name, code, out, errOut)
+		}
+		noCall(t, log)
+	}
+}
+
+// madeUpToken has the shape of a forge's access token and is assembled here, so no source line
+// holds one.
+func madeUpToken() string {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	var body strings.Builder
+	for i := range 36 {
+		body.WriteByte(alphabet[(i*17+5)%len(alphabet)])
+	}
+	return "gh" + "p_" + body.String()
+}
+
+// The stand-in proves what the verb does with gitleaks' answers; this proves the answers are the
+// ones the pinned gitleaks gives.
+func TestSecretScanWithTheRealGitleaks(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	root := scanRepo(t)
+	if code, out, errOut := scan(root); code != 0 {
+		t.Fatalf("a clean change: got %d\n%s%s", code, out, errOut)
+	}
+	value := madeUpToken()
+	writeIn(t, root, "b.txt", "one\n"+value+"\n")
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "add b")
+	code, out, errOut := scan(root)
+	if code != 1 || !strings.Contains(errOut, "github-pat at b.txt:2 in commit ") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+	if strings.Contains(out+errOut, value) {
+		t.Error("the value was printed")
+	}
+}
+
+// gitleaks reads what git log prints, so a developer's own diff settings must not change that.
+func TestSecretScanWithTheRealGitleaksReadsPastTheUsersDiffSettings(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	for name, settings := range map[string][][]string{
+		"colour always forced": {{"config", "color.ui", "always"}},
+		"a textconv driver":    {{"config", "diff.hide.textconv", "true"}},
+		"no diff prefixes":     {{"config", "diff.noprefix", "true"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			writeIn(t, root, ".git/info/attributes", "*.txt diff=hide\n")
+			for _, setting := range settings {
+				gitIn(t, root, setting...)
+			}
+			writeIn(t, root, "b.txt", "one\n"+madeUpToken()+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "add b")
+			code, out, errOut := scan(root)
+			if code != 1 || !strings.Contains(errOut, "github-pat at b.txt:2 in commit ") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}

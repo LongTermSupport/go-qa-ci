@@ -5,12 +5,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/faketool"
 	"github.com/LongTermSupport/go-qa-ci/internal/vettest"
 )
 
 // TestMain lets this test binary stand in for go-qa as the go vet tool, as the binary does in
-// production when the analyzers are listed or documented.
+// production when the analyzers are listed or documented, or for a program a test installs with
+// faketool.
 func TestMain(m *testing.M) {
+	if code, served := faketool.Main(); served {
+		os.Exit(code)
+	}
 	vettest.Serve()
 	os.Exit(m.Run())
 }
