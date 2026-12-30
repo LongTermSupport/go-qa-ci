@@ -164,12 +164,7 @@ func Scan(dir string, opts Options) (Result, error) {
 		}
 		scanned := scanner(name, data)
 		if scanned.problem != "" {
-			message := scanned.problem
-			if link {
-				// The parser quotes what it read, and a link may lead to a file git ignores.
-				message = "what the symbolic link leads to does not parse"
-			}
-			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: message})
+			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: shownProblem(scanned.problem, link)})
 			return nil
 		}
 		result.Suppressions = append(result.Suppressions, scanned.found...)
@@ -225,6 +220,15 @@ type fileScan struct {
 type goImport struct {
 	path string
 	as   Suppression
+}
+
+// shownProblem is what is printed for a file that does not parse.
+func shownProblem(problem string, link bool) string {
+	if link {
+		// The parser quotes what it read, and a link may lead to a file git ignores.
+		return "what the symbolic link leads to does not parse"
+	}
+	return problem
 }
 
 // uncheckedImports are the imports of a package of one of the modules that ./... leaves out: it is
