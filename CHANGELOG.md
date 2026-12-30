@@ -21,7 +21,8 @@ Changes that alter what a consuming project sees. The version is the release tag
 - **A listed `go.work` member may import another module of the workspace with no `replace`
   directive.** Its `go.mod` is then judged as `go mod tidy -e` would write it; before, the `mod`
   step failed on the import. The root module gets no such tolerance. A member that holds no Go
-  needs no listing, and its `go.mod` is checked all the same.
+  needs no listing, and its `go.mod` is checked all the same; so does one whose every Go file needs
+  the `tools` build tag.
 - **The `mod` step checks the module `analyzers.module` names too.**
 - **`go::unchecked-import` reports more code that nothing checks,** so the suppression step can
   fail where it passed before: a `replace` or link into a dot-directory or below a `vendor`
