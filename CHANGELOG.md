@@ -8,6 +8,10 @@ The test steps are stricter: they can fail where they passed before.
 
 ### Fixed
 
+- **An import of code no gate reads is reported:** a file that is not a test and imports a package
+  of its own modules under `testdata` or a `_` directory compiled code that nothing linted,
+  vetted, tested or counted. The `suppression` step now fails it as `go::unchecked-import`; move
+  the package, or record the exception.
 - **A `GOFLAGS` that leaves tests unrun no longer passes:** with `-run`, `-skip`, `-short`,
   `-list`, `-n`, `-c` or `-exec` in `GOFLAGS` (or set with `go env -w`), the test and coverage
   steps passed having run some or none of the tests. They now fail, naming the flag. A `-n` there
