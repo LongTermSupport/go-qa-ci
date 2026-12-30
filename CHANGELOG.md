@@ -4,6 +4,10 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+## v0.19.0 (2026-12-30)
+
+The local scan is stricter: `go-qa secret-scan` can now report where CI's scan is clean.
+
 ### Added
 
 - **`go-qa secret-scan` reads commit messages.** A credential in a message of a scanned commit is a
