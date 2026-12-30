@@ -102,6 +102,25 @@ func (e Executor) checkedModules(project fs.FS) map[string]bool {
 	return checked
 }
 
+// tidyModules is the modules whose go.mod the mod step checks: the run's modules, and every module
+// of the project that a go.work of one of them uses. The root's ./... builds such a module, and
+// nothing else reads its go.mod.
+func (e Executor) tidyModules() []string {
+	project := os.DirFS(e.Ctx.Root)
+	modules := e.modules()
+	for _, module := range e.modules() {
+		for _, used := range usedByWork(project, e.Ctx.Root, path.Clean(module)) {
+			if used == "." || slices.Contains(modules, used) {
+				continue
+			}
+			if _, err := fs.Stat(project, path.Join(used, "go.mod")); err == nil {
+				modules = append(modules, used)
+			}
+		}
+	}
+	return modules
+}
+
 // usedByWork is the directories, from the root, that the go.work in dir uses. There is none where
 // dir has no go.work; go itself fails on one it cannot parse.
 func usedByWork(project fs.FS, root, dir string) []string {

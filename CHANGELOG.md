@@ -16,6 +16,9 @@ Changes that alter what a consuming project sees. The version is the release tag
   where it passed before: a `go.mod` below the root, with Go in it, that is neither under
   `modules` nor used by a `go.work`. List it, or name it under the new `modules_left_out` setting
   with its reason.
+- **The `mod` step checks the `go.mod` of each module a `go.work` uses,** so a project can fail
+  where it passed before. Each must be tidy on its own, as `go mod tidy` ignores `go.work`: one
+  that imports a sibling module needs a `replace` directive for it, as the root does.
 - **`go::unchecked-import` reports more code that nothing checks,** so the suppression step can
   fail where it passed before: a `replace` or link into a dot-directory or below a `vendor`
   directory, and the `replace` directives of a `go.work` module outside the project or named by an

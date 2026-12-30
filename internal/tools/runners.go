@@ -30,8 +30,14 @@ func (e Executor) moduleDir(module string) string {
 // eachModuleInScope runs fn in every module the run's scope reaches. A scope that names only
 // files of other modules leaves this one out; the runners themselves always cover a whole module.
 func (e Executor) eachModuleInScope(fn func(module, dir string) error) error {
-	for _, module := range e.modules() {
-		if _, inScope := e.modulePaths(module); !inScope {
+	return e.eachInScope(e.modules(), fn)
+}
+
+// eachInScope is eachModuleInScope over the given modules: a scope entry belongs to the deepest of
+// them that contains it.
+func (e Executor) eachInScope(among []string, fn func(module, dir string) error) error {
+	for _, module := range among {
+		if _, inScope := e.modulePathsIn(among, module); !inScope {
 			continue
 		}
 		if err := fn(module, e.moduleDir(module)); err != nil {
@@ -159,7 +165,7 @@ func (e Executor) runMod() pipeline.Outcome {
 		}
 	}
 	failed := len(unlisted) > 0
-	err = e.eachModuleInScope(func(module, dir string) error {
+	err = e.eachInScope(e.tidyModules(), func(module, dir string) error {
 		published, err := e.publishedFiles(module)
 		if err != nil {
 			return fmt.Errorf("mod in %s: %w", displayModule(module), err)
