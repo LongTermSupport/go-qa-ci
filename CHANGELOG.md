@@ -6,8 +6,8 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Fixed
 
-- **`go-qa secret-scan` runs under `log.showSignature`.** It did not run where git could not verify
-  a signature.
+- **`go-qa secret-scan` runs under `log.showSignature`.** It exited 2, the scan did not run, where
+  git reported an error on a signature, as for SSH-signed commits with no allowed signers file.
 - **`go-qa secret-scan` names a finding's commit in twelve characters under `log.abbrevCommit`.**
 
 ## v0.19.0 (2026-12-30)
