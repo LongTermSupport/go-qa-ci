@@ -22,14 +22,23 @@ func requiring(version string) string {
 	return "module example.test/qa\n\ngo 1.26\n\nrequire github.com/LongTermSupport/go-qa-ci " + version + "\n"
 }
 
-// origin is a module cache's .info file for version, fetched from ref at hash.
-func origin(version, hash, ref string) string {
-	return `{"Version":"` + version + `","Origin":{"VCS":"git","Hash":"` + hash + `","Ref":"` + ref + `"}}`
+const ownRepository = "https://github.com/LongTermSupport/go-qa-ci"
+
+// origin is a module cache's .info file for version, fetched from ref of the repository at url.
+func origin(version, url, hash, ref string) string {
+	return `{"Version":"` + version + `","Origin":{"VCS":"git","URL":"` + url + `","Hash":"` + hash +
+		`","Ref":"` + ref + `"}}`
 }
 
 // tagged is the .info file of a release fetched from its own tag.
 func tagged(version, hash string) string {
-	return origin(version, hash, "refs/tags/"+version)
+	return origin(version, ownRepository, hash, "refs/tags/"+version)
+}
+
+// blockRequiring is a go.mod whose require block names go-qa-ci at version on line 7.
+func blockRequiring(version string) string {
+	return "module example.test/qa\n\ngo 1.26\n\nrequire (\n\texample.test/other v1.0.0\n" +
+		"\tgithub.com/LongTermSupport/go-qa-ci " + version + " // indirect\n)\n"
 }
 
 // moduleCache makes GOMODCACHE a directory that holds the .info file of each version of infos.
@@ -139,7 +148,7 @@ func TestAPseudoVersionWithAShortenedCommitIsRefused(t *testing.T) {
 }
 
 func TestACacheEntryFetchedFromAnotherTagIsRefused(t *testing.T) {
-	moduleCache(t, map[string]string{release: origin(release, shaA, "refs/tags/v1.2.2")})
+	moduleCache(t, map[string]string{release: origin(release, ownRepository, shaA, "refs/tags/v1.2.2")})
 	assertRefused(t, map[string]string{ciWorkflow: gate(shaA), "go.mod": requiring(release)},
 		"go.mod:5", release, "refs/tags/v1.2.2")
 }
@@ -161,6 +170,45 @@ func TestAReplacedModuleIsNamedAsNotCompared(t *testing.T) {
 	replaced := requiring(release) + "\nreplace github.com/LongTermSupport/go-qa-ci => ../go-qa-ci\n"
 	assertNotCompared(t, map[string]string{ciWorkflow: gate(shaA), "qa/go.mod": replaced},
 		"qa/go.mod", "replace")
+}
+
+func TestARequireInABlockOfTheNamedCommitPasses(t *testing.T) {
+	moduleCache(t, map[string]string{release: tagged(release, shaA)})
+	assertCompared(t, map[string]string{ciWorkflow: gate(shaA), "qa/go.mod": blockRequiring(release)})
+}
+
+func TestARequireInABlockOfAnotherCommitIsRefusedAtItsLine(t *testing.T) {
+	moduleCache(t, map[string]string{release: tagged(release, shaB)})
+	assertRefused(t, map[string]string{ciWorkflow: gate(shaA), "qa/go.mod": blockRequiring(release)},
+		"qa/go.mod:7", release, shaA, shaB)
+}
+
+func TestAnEntryFromAnotherRepositoryIsNamedAsNotCompared(t *testing.T) {
+	moduleCache(t, map[string]string{
+		release: origin(release, "https://example.test/fork/go-qa-ci", shaB, "refs/tags/"+release),
+	})
+	assertNotCompared(t, map[string]string{ciWorkflow: gate(shaA), "qa/go.mod": requiring(release)},
+		"qa/go.mod", "another repository")
+}
+
+// Go builds nothing from a go.mod under testdata or vendor, so what one there requires is not
+// this project's release.
+func TestAGoModUnderTestdataIsNotJudged(t *testing.T) {
+	moduleCache(t, map[string]string{release: tagged(release, shaA), "v1.2.2": tagged("v1.2.2", shaB)})
+	assertCompared(t, map[string]string{
+		ciWorkflow:          gate(shaA),
+		"qa/go.mod":         requiring(release),
+		"testdata/x/go.mod": requiring("v1.2.2"),
+	})
+}
+
+func TestAGoModUnderVendorIsNotJudged(t *testing.T) {
+	moduleCache(t, map[string]string{release: tagged(release, shaA), "v1.2.2": tagged("v1.2.2", shaB)})
+	assertCompared(t, map[string]string{
+		ciWorkflow:        gate(shaA),
+		"qa/go.mod":       requiring(release),
+		"vendor/x/go.mod": requiring("v1.2.2"),
+	})
 }
 
 func TestAGoModWithoutGoQaCISaysNoReleaseIsCompared(t *testing.T) {
