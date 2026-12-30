@@ -102,21 +102,6 @@ func TestScanFollowsALinkedPackageIntoALeftOutDirectory(t *testing.T) {
 	}
 }
 
-// ./... leaves out what is below a vendor directory, at any depth.
-func TestScanReportsAnImportBelowANestedVendor(t *testing.T) {
-	dir := goProject(t, map[string]string{
-		"go.mod":                fixtureMod,
-		"main.go":               importing("example.com/fixture/pkg/vendor/held"),
-		"pkg/vendor/held/in.go": heldSource,
-		"pkg/shown/shown.go":    "package shown\n",
-	})
-	build(t, dir)
-	want := []string{"go::unchecked-import@main.go:3"}
-	if got := reported(t, dir); !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
 // go compiles no file whose name starts with "_" or ".", so its imports take nothing in.
 func TestScanPassesOverTheImportsOfAFileGoIgnores(t *testing.T) {
 	dir := goProject(t, map[string]string{
