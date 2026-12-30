@@ -176,6 +176,9 @@ func mendMergeFindings(ctx context.Context, top, commits string, all bool, findi
 	if !all {
 		args = append(args, "--end-of-options")
 	}
+	if all {
+		commits = "HEAD"
+	}
 	merges, err := gitOutput(ctx, top, append(args, commits, "--")...)
 	if err != nil {
 		return nil, err
