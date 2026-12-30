@@ -165,6 +165,18 @@ func TestAnEntryWithoutARefOfAnotherCommitIsRefused(t *testing.T) {
 		"go.mod:5", release, shaA, shaB)
 }
 
+// A release fetched by a branch records that branch as its ref, which names no other release.
+func TestAnEntryFetchedByABranchOfTheNamedCommitPasses(t *testing.T) {
+	moduleCache(t, map[string]string{release: origin(release, ownRepository, shaA, "refs/heads/main")})
+	assertCompared(t, map[string]string{ciWorkflow: gate(shaA), "go.mod": requiring(release)})
+}
+
+func TestAnEntryFetchedByABranchOfAnotherCommitIsRefused(t *testing.T) {
+	moduleCache(t, map[string]string{release: origin(release, ownRepository, shaB, "refs/heads/main")})
+	assertRefused(t, map[string]string{ciWorkflow: gate(shaA), "go.mod": requiring(release)},
+		"go.mod:5", release, shaA, shaB)
+}
+
 func TestAReleaseWithoutACacheEntryIsNamedAsNotCompared(t *testing.T) {
 	moduleCache(t, nil)
 	assertNotCompared(t, map[string]string{ciWorkflow: gate(shaA), "qa/go.mod": requiring(release)},
