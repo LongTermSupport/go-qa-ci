@@ -18,7 +18,7 @@ The test steps are stricter: they can fail where they passed before.
 - **A suppression in a `vendor`-named package or a symlinked file is reported:** the scan skipped
   a package whose own directory is named `vendor`, and every `.go`, golangci-lint or staticcheck
   file that is a symbolic link, though go builds them. Both are now scanned, and a link that cannot
-  be read is reported. To leave such a path out, name it in `scan_exclude`.
+  be read is reported, without quoting what it leads to. To leave such a path out, name it in `scan_exclude`.
 - **A `GOFLAGS` that leaves tests unrun no longer passes:** with `-run`, `-skip`, `-short`,
   `-list`, `-n`, `-c` or `-exec` in `GOFLAGS` (or set with `go env -w`), the test and coverage
   steps passed having run some or none of the tests. They now fail, naming the flag. A `-n` there

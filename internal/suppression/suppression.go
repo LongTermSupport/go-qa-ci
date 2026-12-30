@@ -164,7 +164,12 @@ func Scan(dir string, opts Options) (Result, error) {
 		}
 		scanned := scanner(name, data)
 		if scanned.problem != "" {
-			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: scanned.problem})
+			message := scanned.problem
+			if link {
+				// The parser quotes what it read, and a link may lead to a file git ignores.
+				message = "what the symbolic link leads to does not parse"
+			}
+			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: message})
 			return nil
 		}
 		result.Suppressions = append(result.Suppressions, scanned.found...)

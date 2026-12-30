@@ -16,7 +16,7 @@ func TestScanDoesNotQuoteAFileReachedThroughALink(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "testdata"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "testdata", "local.txt"), []byte("quotable\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "testdata", "local.txt"), []byte("quotable: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, link := range []string{".golangci.yml", "linked.go", "staticcheck.conf"} {
