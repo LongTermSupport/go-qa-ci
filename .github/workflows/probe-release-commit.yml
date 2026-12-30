@@ -1,0 +1,32 @@
+name: Probe the commit of a fetched release
+
+on:
+  push:
+    branches: [ci/probe-release-commit]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Print what the module cache holds for the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          module=github.com/LongTermSupport/go-qa-ci
+          cache="$(go env GOMODCACHE)/cache/download/github.com/\!long\!term\!support/go-qa-ci/@v"
+          go env GOPROXY
+          cd "$(mktemp -d)"
+          go mod init probe
+          go get "${module}@v0.17.0"
+          ls "${cache}"
+          cat "${cache}/v0.17.0.info"
