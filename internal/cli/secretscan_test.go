@@ -297,6 +297,36 @@ func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogFails(t *testing.T) {
 	}
 }
 
+// A git log that is killed, or ends in failure, without a word leaves gitleaks an output that
+// merely stops, which it reads as the end.
+func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogDiesSilently(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	realGit, err := osexec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, ending := range map[string]string{
+		"killed before it writes":    `kill -9 $$`,
+		"killed after the whole log": `"` + realGit + `" "$@"; kill -9 $$`,
+		"a failure status":           `exit 1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			bin := t.TempDir()
+			script := "#!/bin/sh\ncase \" $* \" in *\" log -p \"*) " + ending + " ;; esac\nexec \"" + realGit + "\" \"$@\"\n"
+			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			code, out, errOut := scan(root)
+			if code != 2 || !strings.Contains(errOut, "did not run") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
 func TestSecretScanSaysWhichMergesItCannotRead(t *testing.T) {
 	const note = "1 merge(s) of more than two parents"
 	for _, args := range [][]string{nil, {"--all"}} {
