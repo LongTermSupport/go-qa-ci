@@ -23,6 +23,9 @@ Changes that alter what a consuming project sees. The version is the release tag
 - **An edit under `vendor/` fails the `mod` step,** so a project can fail where it passed before:
   where a module has `vendor/modules.txt`, `vendor/` must hold exactly what `go mod vendor` (or
   `go work vendor`) writes.
+- **`run --changed` no longer drops some changes,** so it can fail where it passed before: a `.go`
+  file of a package whose directory is named `vendor`, and a change to only the assembly, C or
+  header files of a package.
 
 ## v0.22.0 (2026-12-30)
 
