@@ -102,7 +102,8 @@ func TestSecretScanWithTheRealGitleaksReadsAMergeTheUserHasBlameIgnore(t *testin
 	tooltest.Require(t, "gitleaks", err)
 	root := scanRepo(t)
 	sideBranches(t, root)
-	writeIn(t, root, "f.txt", "a\n")
+	// One character short of a token, so git takes the merge's line for this one edited.
+	writeIn(t, root, "f.txt", madeUpToken()[:39]+"\n")
 	gitIn(t, root, "add", ".")
 	gitIn(t, root, "commit", "-q", "-m", "ours")
 	gitIn(t, root, "merge", "-q", "--no-ff", "--no-commit", "one", "two")
