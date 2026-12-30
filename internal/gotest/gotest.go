@@ -15,8 +15,9 @@ var rerunFlagNames = []string{"count", "shuffle", "test.count", "test.shuffle"}
 
 // unrunFlagNames are the go test flags that leave some or every test unrun while go test still
 // exits 0: a selection (-run, -skip, -short), a listing (-list), a run that only prints or only
-// compiles (-n, -c), and -exec, which runs another program in place of the test binary.
-var unrunFlagNames = []string{"run", "skip", "short", "list", "n", "c", "exec", "test.run", "test.skip", "test.short", "test.list"}
+// compiles (-n, -c), -exec, which runs another program in place of the test binary, and -overlay,
+// which has go read another file in place of a test file, or none.
+var unrunFlagNames = []string{"run", "skip", "short", "list", "n", "c", "exec", "overlay", "test.run", "test.skip", "test.short", "test.list"}
 
 // RerunFlag reports the first of args that makes go test rerun a test the cache already holds,
 // with one dash or two, with its value after = or as the next argument.

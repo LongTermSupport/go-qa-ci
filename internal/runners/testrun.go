@@ -76,7 +76,7 @@ func refuseGOFLAGS(ctx context.Context, dir string, forced bool) error {
 	}
 	flags := strings.Fields(out.Stdout)
 	if flag, found := gotest.UnrunFlag(flags); found {
-		return fmt.Errorf("GOFLAGS holds %s, which leaves tests unrun while go test still passes; "+
+		return fmt.Errorf("GOFLAGS holds %s, which can leave tests unrun while go test still passes; "+
 			"remove it from GOFLAGS (and from `go env -w`)", flag)
 	}
 	if flag, found := gotest.RerunFlag(flags); found && !forced {
