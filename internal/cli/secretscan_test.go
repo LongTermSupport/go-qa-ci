@@ -425,26 +425,6 @@ func TestSecretScanWithTheRealGitleaksDoesNotTakeAFilesWordsForGitleaksOwn(t *te
 	}
 }
 
-func TestSecretScanSaysWhichMergesItCannotRead(t *testing.T) {
-	const note = "1 merge(s) of more than two parents"
-	for _, args := range [][]string{nil, {"--all"}} {
-		fakeScanner(t, faketool.Spec{Stdout: "[]"})
-		root := scanRepo(t)
-		for _, side := range []string{"one", "two"} {
-			gitIn(t, root, "switch", "-q", "-c", side, "main")
-			writeIn(t, root, side+".txt", side+"\n")
-			gitIn(t, root, "add", ".")
-			gitIn(t, root, "commit", "-q", "-m", side)
-		}
-		gitIn(t, root, "switch", "-q", "change")
-		gitIn(t, root, "merge", "-q", "--no-ff", "-m", "three parents", "one", "two")
-		code, out, errOut := scan(root, args...)
-		if code != 0 || !strings.Contains(errOut, note) {
-			t.Errorf("%q: got %d\n%s%s", args, code, out, errOut)
-		}
-	}
-}
-
 // git prints no lines of a file it takes for binary, by its content or by an attribute.
 func TestSecretScanWithTheRealGitleaksReadsFilesGitTakesForBinary(t *testing.T) {
 	_, err := osexec.LookPath("gitleaks")

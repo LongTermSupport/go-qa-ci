@@ -54,6 +54,8 @@ type scanFinding struct {
 	File      string
 	Commit    string
 	StartLine int
+	// StartColumn tells two findings on one line apart.
+	StartColumn int
 }
 
 // runSecretScan is `go-qa secret-scan [--range REVISIONS | --all]`: gitleaks over commits of the
@@ -79,12 +81,16 @@ func runSecretScan(root string, args []string, newToolchain ToolchainFactory, st
 	ctx := context.Background()
 	findings, scanned, commits, err := scanCommits(ctx, root, *revisions, *all, newToolchain, stderr)
 	// What was found before a scan failed is still reported.
-	inMessage := false
+	inMessage, inTagOrNote := false, false
 	for _, f := range findings {
 		where := fmt.Sprintf("commit %.*s", shortCommit, f.Commit)
-		if f.Commit == "" {
+		switch {
+		case f.File == tagFile:
+			where = fmt.Sprintf("tag %.*s", shortCommit, f.Commit)
+		case f.Commit == "":
 			where = "a commit gitleaks did not name"
 		}
+		inTagOrNote = inTagOrNote || f.File == tagFile || f.File == noteFile
 		code := emit(stderr, ExitFailure, "go-qa secret-scan: %s at %s:%d in %s", f.RuleID, f.File, f.StartLine, where)
 		if code != ExitFailure {
 			return code
@@ -103,6 +109,9 @@ func runSecretScan(root string, args []string, newToolchain ToolchainFactory, st
 	advice := "take each value out of the commit that added it before it is pushed"
 	if inMessage {
 		advice += "; for a commit message, reword the message before the push, and where it is pushed already rotate the value (--all goes on reporting it)"
+	}
+	if inTagOrNote {
+		advice += "; for a tag or a note, write it again before it is pushed, and where it is pushed already rotate the value"
 	}
 	return emit(stderr, ExitFailure, "go-qa secret-scan: %d finding(s) in %s; %s", len(findings), commits, advice)
 }
@@ -131,9 +140,6 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 			return nil, false, commits, nil
 		}
 	}
-	if err = noteUnreadMerges(ctx, top, commits, all, stderr); err != nil {
-		return nil, false, "", err
-	}
 	if err = ensureTools(ctx, newToolchain, []string{scanner}, stderr); err != nil {
 		return nil, false, "", err
 	}
@@ -145,32 +151,16 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 		findings, err = mendMergeFindings(ctx, top, commits, all, findings)
 	}
 	if err == nil {
+		var inMerges []scanFinding
+		inMerges, err = scanManyParentMerges(ctx, top, commits, all)
+		findings = append(findings, inMerges...)
+	}
+	if err == nil {
 		var inMessages []scanFinding
 		inMessages, err = scanMessages(ctx, top, commits, all)
 		findings = append(findings, inMessages...)
 	}
 	return findings, true, commits, err
-}
-
-// noteUnreadMerges says how many commits of the range are merges of more than two parents: git has
-// no automatic merge to compare those with, so what they add themselves is not scanned.
-func noteUnreadMerges(ctx context.Context, top, commits string, all bool, stderr io.Writer) error {
-	args := []string{"rev-list", "--count", "--min-parents=3"}
-	if !all {
-		args = append(args, "--end-of-options")
-	}
-	count, err := gitOutput(ctx, top, append(args, commits, "--")...)
-	if err != nil {
-		return err
-	}
-	if count == "0" {
-		return nil
-	}
-	if code := emit(stderr, ExitOK, "go-qa secret-scan: warning: %s merge(s) of more than two parents in %s: what they add themselves is not scanned",
-		count, commits); code != ExitOK {
-		return errors.New("the warning about unread merges could not be written")
-	}
-	return nil
 }
 
 // mendMergeFindings repairs what gitleaks makes of the line git writes into the diff of a file a

@@ -4,6 +4,12 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Changed
+
+- **`go-qa secret-scan` reads more of what a push publishes:** what a merge of more than two parents
+  adds itself (it used to warn), the messages of annotated tags, and git notes. It can now report
+  where it was clean.
+
 ## v0.19.2 (2026-12-30)
 
 ### Fixed
