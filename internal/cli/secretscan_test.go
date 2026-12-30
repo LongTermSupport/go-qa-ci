@@ -265,7 +265,8 @@ func TestSecretScanWithTheRealGitleaksReadsWhatAMergeItselfAdds(t *testing.T) {
 		file  string
 		merge []string
 	}{
-		"a file added by the merge": {"dir/m.txt", []string{"merge", "-q", "--no-ff", "--no-commit", "side"}},
+		// A folder really called b keeps its name.
+		"a file added by the merge": {"b/m.txt", []string{"merge", "-q", "--no-ff", "--no-commit", "side"}},
 		// Both branches add c.txt, so merging it again conflicts and the merge holds a resolution.
 		"a resolved conflict": {"c.txt", []string{"merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "side"}},
 	} {

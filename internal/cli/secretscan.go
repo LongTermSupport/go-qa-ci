@@ -117,7 +117,45 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 		return nil, false, "", err
 	}
 	findings, err = runGitleaks(ctx, top, commits)
+	if err == nil {
+		err = mendMergePaths(ctx, top, findings)
+	}
 	return findings, true, commits, err
+}
+
+// mendMergePaths takes the diff's b/ off a path that still carries it. git writes a line of its own
+// into the diff of a file a merge had to resolve, and gitleaks then keeps the prefix. The commit
+// says which of the two names it holds.
+func mendMergePaths(ctx context.Context, top string, findings []scanFinding) error {
+	for i, f := range findings {
+		rest, prefixed := strings.CutPrefix(f.File, "b/")
+		if !prefixed {
+			continue
+		}
+		asReported, err := commitHolds(ctx, top, f.Commit, f.File)
+		if err != nil {
+			return err
+		}
+		if asReported {
+			continue
+		}
+		without, err := commitHolds(ctx, top, f.Commit, rest)
+		if err != nil {
+			return err
+		}
+		if without {
+			findings[i].File = rest
+		}
+	}
+	return nil
+}
+
+func commitHolds(ctx context.Context, top, commit, path string) (bool, error) {
+	out, err := runners.Capture(ctx, top, "git", "cat-file", "-e", commit+":"+path)
+	if err != nil {
+		return false, err
+	}
+	return out.Code == 0, nil
 }
 
 // scanRange is the range asked for, or what HEAD adds to origin's default branch. gitleaks splits
