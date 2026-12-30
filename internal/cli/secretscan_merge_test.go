@@ -66,7 +66,7 @@ func TestSecretScanWithTheRealGitleaksNamesAMergeOnlyAnotherRefHolds(t *testing.
 func TestSecretScanKeepsAFindingWhoseCommitNoMergeAccountsFor(t *testing.T) {
 	fakeScanner(t, faketool.Spec{Code: foundCode, Stdout: reportWithoutCommit})
 	code, out, errOut := scan(scanRepo(t))
-	if code != 1 || !strings.Contains(errOut, "some-rule at dir/a.txt:7 in commit ") ||
+	if code != 1 || !strings.Contains(errOut, "some-rule at dir/a.txt:7 in a commit gitleaks did not name") ||
 		!strings.Contains(errOut, "1 finding(s)") {
 		t.Errorf("got %d\n%s%s", code, out, errOut)
 	}
@@ -86,6 +86,24 @@ func TestSecretScanDoesNotRunWhereAMergeCannotBeScannedAlone(t *testing.T) {
 	code, out, errOut := scan(root)
 	// What the scan of the range found is still reported.
 	for _, want := range []string{"did not run", "boom", "some-rule at dir/a.txt:7 "} {
+		if code != 2 || !strings.Contains(errOut, want) {
+			t.Errorf("no %q: got %d\n%s%s", want, code, out, errOut)
+		}
+	}
+}
+
+func TestSecretScanKeepsItsFindingsWhereTheMergesCannotBeListed(t *testing.T) {
+	root := scanRepo(t)
+	bin := t.TempDir()
+	// A gitleaks that leaves the repository's configuration unreadable to the git that runs next.
+	writeExecutable(t, filepath.Join(bin, "gitleaks"), "#!/bin/sh\n"+
+		"printf '[broken\\n' >>.git/config\n"+
+		"printf '%s' '"+gitLogStart+gitLogEnd+"' >>\"$GIT_TRACE2_EVENT\"\n"+
+		"printf '%s' '"+reportWithoutCommit+"'\n"+
+		"exit 3\n")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	code, out, errOut := scan(root)
+	for _, want := range []string{"did not run", "git rev-list", "some-rule at dir/a.txt:7 "} {
 		if code != 2 || !strings.Contains(errOut, want) {
 			t.Errorf("no %q: got %d\n%s%s", want, code, out, errOut)
 		}
