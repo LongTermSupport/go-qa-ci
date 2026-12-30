@@ -48,7 +48,7 @@ func scanMessages(ctx context.Context, top, commits string, all bool) (findings 
 		if runErr != nil {
 			return runErr
 		}
-		if out.Code != scanFoundCode {
+		if out.Code == 0 {
 			return nil
 		}
 		if out.Code != scanFoundCode {
@@ -60,7 +60,7 @@ func scanMessages(ctx context.Context, top, commits string, all bool) (findings 
 		}
 		for i := range findings {
 			commit := filepath.Base(findings[i].File)
-			if !known[commit] && commit == "" {
+			if !known[commit] {
 				return errors.New("gitleaks reported a finding in no commit message it was given")
 			}
 			findings[i].File, findings[i].Commit = messageFile, commit
