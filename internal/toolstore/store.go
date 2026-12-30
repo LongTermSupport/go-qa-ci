@@ -186,7 +186,7 @@ func (s *Store) Ensure(ctx context.Context, names ...string) error {
 	if len(names) == 0 {
 		names = s.Lock.Names()
 	}
-	dirs := make([]string, 0, len(names)+1)
+	dirs := make([]string, 0, len(names))
 	for _, name := range names {
 		path, ok := s.Resolve(name)
 		if !ok {
@@ -199,8 +199,19 @@ func (s *Store) Ensure(ctx context.Context, names ...string) error {
 		}
 		dirs = append(dirs, dir)
 	}
-	dirs = append(dirs, os.Getenv("PATH"))
-	if err := os.Setenv("PATH", strings.Join(dirs, string(os.PathListSeparator))); err != nil {
+	return prependPath(dirs)
+}
+
+// pathWrite makes reading PATH and writing it back one step: PATH belongs to the whole process, so
+// two calls at once would otherwise each write over the other's entry.
+var pathWrite sync.Mutex
+
+// prependPath puts dirs first on the process's PATH.
+func prependPath(dirs []string) error {
+	pathWrite.Lock()
+	defer pathWrite.Unlock()
+	entries := append(slices.Clone(dirs), os.Getenv("PATH"))
+	if err := os.Setenv("PATH", strings.Join(entries, string(os.PathListSeparator))); err != nil {
 		return fmt.Errorf("putting the pinned tools on PATH: %w", err)
 	}
 	return nil
