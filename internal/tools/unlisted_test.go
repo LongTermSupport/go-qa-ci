@@ -19,13 +19,19 @@ func nestedProject(extra map[string]string) map[string]string {
 	return files
 }
 
-// A go.mod that no setting and no go.work names is read by no per-module step, so the gate says so.
+// A go.mod that no setting and no go.work names is read by no per-module step, so the gate says so,
+// whether or not the file parses.
 func TestModReportsANestedModuleNothingChecks(t *testing.T) {
 	t.Parallel()
-	root := fixture(t, nestedProject(map[string]string{"extra/go.mod": extraMod, "extra/a.go": "package extra\n"}))
-	outcome, stderr := runStep(t, tools.Context{Root: root}, "mod")
-	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "gqaci.mod.unlisted") || !strings.Contains(stderr, "extra/go.mod") {
-		t.Fatalf("got %+v\n%s", outcome, stderr)
+	for name, goMod := range map[string]string{"sound": extraMod, "does not parse": "module example.com/extra\n\nrequire (\n"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := fixture(t, nestedProject(map[string]string{"extra/go.mod": goMod, "extra/a.go": "package extra\n"}))
+			outcome, stderr := runStep(t, tools.Context{Root: root}, "mod")
+			if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "gqaci.mod.unlisted") || !strings.Contains(stderr, "extra/go.mod") {
+				t.Fatalf("got %+v\n%s", outcome, stderr)
+			}
+		})
 	}
 }
 
@@ -45,13 +51,15 @@ func TestModPassesOverAModuleThatNeedsNoListing(t *testing.T) {
 		modules []string
 		git     bool
 	}{
-		"listed":            {files: nested("extra"), modules: []string{"extra"}},
-		"used by go.work":   {files: with(nested("extra"), "go.work", "go 1.26\n\nuse (\n\t.\n\t./extra\n)\n")},
-		"under testdata":    {files: nested("p/testdata/extra")},
-		"under _":           {files: nested("_scratch/extra")},
-		"no Go":             {files: map[string]string{"extra/go.mod": extraMod}},
-		"not a module file": {files: with(nested("templates"), "templates/go.mod", "module {{.Name}}\n")},
-		"git-ignored":       {files: with(nested("untracked"), ".gitignore", "untracked/\n"), git: true},
+		"listed":           {files: nested("extra"), modules: []string{"extra"}},
+		"used by go.work":  {files: with(nested("extra"), "go.work", "go 1.26\n\nuse (\n\t.\n\t./extra\n)\n")},
+		"under testdata":   {files: nested("p/testdata/extra")},
+		"under _":          {files: nested("_scratch/extra")},
+		"no Go":            {files: map[string]string{"extra/go.mod": extraMod}},
+		"a template alone": {files: map[string]string{"templates/go.mod": "module {{.Name}}\n"}},
+		// A checked-out submodule, or a clone inside the checkout, is another repository.
+		"another repository": {files: with(nested("vendored/sub"), "vendored/sub/.git", "gitdir: ../../.git/modules/sub\n")},
+		"git-ignored":        {files: with(nested("untracked"), ".gitignore", "untracked/\n"), git: true},
 		"left out": {files: with(nested("fixtures/one"), "qa/go-qa.toml",
 			"[[modules_left_out]]\npath = \"fixtures/*\"\nreason = \"planted projects the tests build\"\n")},
 	} {
