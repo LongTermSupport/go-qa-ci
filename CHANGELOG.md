@@ -8,6 +8,10 @@ The test steps are stricter: they can fail where they passed before.
 
 ### Fixed
 
+- **An import of code no gate reads is reported:** a file that is not a test and imports a package
+  of its own modules under `testdata` or a `_` directory compiled code that nothing linted,
+  vetted, tested or counted. The `suppression` step now fails it as `go::unchecked-import`; move
+  the package, or record the exception.
 - **A suppression in Go code under `node_modules` is reported:** the suppression scan skipped the
   directory, while go builds, lints and tests a package there. A `node_modules` that git does not
   ignore is now scanned.

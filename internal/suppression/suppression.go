@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/mod/modfile"
+
 	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/glob"
 	"github.com/LongTermSupport/go-qa-ci/internal/root"
@@ -43,7 +45,12 @@ const (
 	// RouteGolangciExclusionRule is a `linters.exclusions.rules` entry in golangci-lint
 	// configuration: it hides a check in part of the code, and no record entry can license it.
 	RouteGolangciExclusionRule Route = "golangci-lint exclusion rule"
+	// RouteUncheckedImport is an import of a package ./... leaves out, which no gate then reads.
+	RouteUncheckedImport Route = "import of a package no gate reads"
 )
+
+// moduleFile names the file that declares a module's path.
+const moduleFile = "go.mod"
 
 // Suppression is one thing that silences a defence.
 type Suppression struct {
@@ -118,12 +125,22 @@ func Scan(dir string, opts Options) (Result, error) {
 	}
 	fsys := handle.FS()
 	var result Result
+	var modules []string
+	var imports []goImport
 	walkErr := fs.WalkDir(fsys, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if skipped(name, entry, opts.Exclude) || gitscope.Under(name, opts.Ignored) {
 			return skipDir(entry)
+		}
+		// Every module counts, in scope or not: an import is judged by the module it is inside.
+		if !entry.IsDir() && entry.Name() == moduleFile {
+			data, err := fs.ReadFile(fsys, name)
+			if err != nil {
+				return fmt.Errorf("reading %s: %w", name, err)
+			}
+			modules = append(modules, modfile.ModulePath(data))
 		}
 		if entry.IsDir() || !root.InScope(name, opts.Scope) {
 			return nil
@@ -151,6 +168,7 @@ func Scan(dir string, opts Options) (Result, error) {
 			return nil
 		}
 		result.Suppressions = append(result.Suppressions, scanned.found...)
+		imports = append(imports, scanned.imports...)
 		return nil
 	})
 	closeErr := handle.Close()
@@ -160,6 +178,7 @@ func Scan(dir string, opts Options) (Result, error) {
 	if closeErr != nil {
 		return Result{}, fmt.Errorf("scan %s: %w", dir, closeErr)
 	}
+	result.Suppressions = append(result.Suppressions, uncheckedImports(imports, modules)...)
 	sortResult(&result)
 	return result, nil
 }
@@ -194,6 +213,35 @@ func skipped(name string, entry fs.DirEntry, exclude []string) bool {
 type fileScan struct {
 	problem string
 	found   []Suppression
+	imports []goImport
+}
+
+// goImport is one import of a Go file that is not a test, with the suppression it would be.
+type goImport struct {
+	path string
+	as   Suppression
+}
+
+// uncheckedImports are the imports of a package of one of the modules that ./... leaves out: it is
+// compiled into the program, and no gate that takes ./... ever reads it.
+func uncheckedImports(imports []goImport, modules []string) []Suppression {
+	var found []Suppression
+	for _, imported := range imports {
+		for _, module := range modules {
+			rest, inside := strings.CutPrefix(imported.path, module+"/")
+			if inside && slices.ContainsFunc(strings.Split(rest, "/"), leftOut) {
+				found = append(found, imported.as)
+				break
+			}
+		}
+	}
+	return found
+}
+
+// leftOut reports whether ./... leaves out a directory of this name. A name starting with a dot is
+// left out too, and cannot be imported.
+func leftOut(name string) bool {
+	return name == "testdata" || strings.HasPrefix(name, "_")
 }
 
 func unparseable(err error) fileScan { return fileScan{problem: err.Error()} }

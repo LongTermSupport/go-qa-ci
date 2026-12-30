@@ -48,7 +48,16 @@ func scanGo(name string, data []byte) fileScan {
 			}
 		}
 	}
-	return fileScan{found: found}
+	var imports []goImport
+	if !strings.HasSuffix(name, "_test.go") {
+		for _, spec := range file.Imports {
+			imports = append(imports, goImport{
+				path: strings.Trim(spec.Path.Value, "\"`"),
+				as:   Suppression{Rule: "go::unchecked-import", Path: name, Line: fset.Position(spec.Pos()).Line, Route: RouteUncheckedImport},
+			})
+		}
+	}
+	return fileScan{found: found, imports: imports}
 }
 
 // generatedHeaderLine is the line of the comment before the package clause that marks the file as
