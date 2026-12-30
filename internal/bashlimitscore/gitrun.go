@@ -36,9 +36,11 @@ func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	// Each commit and its parents are read as a push sends them, not as git replace or a graft
-	// shows them. The graft file named cannot exist. internal/gitenv sets the same for the rest of
-	// go-qa; this package imports nothing of the module.
-	cmd.Env = append(os.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null/no-grafts")
+	// shows them, and a pathspec is read as it is written here. The graft file named cannot exist.
+	// internal/gitenv sets the same for the rest of go-qa; this package imports nothing of the
+	// module.
+	cmd.Env = append(os.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null/no-grafts",
+		"GIT_GLOB_PATHSPECS=0", "GIT_LITERAL_PATHSPECS=0", "GIT_NOGLOB_PATHSPECS=0", "GIT_ICASE_PATHSPECS=0")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

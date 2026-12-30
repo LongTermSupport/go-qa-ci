@@ -7,12 +7,15 @@ Changes that alter what a consuming project sees. The version is the release tag
 ### Fixed
 
 - **The denylist scan no longer reads clean where git hides content from it:** an external diff or
-  textconv program, `log.showRoot=false`, `log.diffMerges=off`, a replaced commit or file.
+  textconv program, `log.showRoot=false`, `log.diffMerges=off`, a replaced commit or file. The
+  scan now needs git 2.31 or later.
 
 - **A `git replace` ref or a graft no longer takes changes out of scope.** `--base` and the record
   and bash-limits ratchets compare with the history a push sends.
 - **`GIT_GLOB_PATHSPECS`, `GIT_LITERAL_PATHSPECS` and `GIT_NOGLOB_PATHSPECS` no longer leave Go
   files out.** Where a module held ignored Go, fmt could be given its top-level files alone.
+- **`GIT_ICASE_PATHSPECS` and `GIT_GLOB_PATHSPECS` no longer stop the ratchets reading what was
+  committed before.** Under the first, a raised `high_water` was only a note.
 
 ## v0.19.1 (2026-12-30)
 

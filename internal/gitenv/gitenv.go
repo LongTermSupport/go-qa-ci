@@ -14,6 +14,7 @@ var asPushed = []string{
 	"GIT_GLOB_PATHSPECS=0",
 	"GIT_LITERAL_PATHSPECS=0",
 	"GIT_NOGLOB_PATHSPECS=0",
+	"GIT_ICASE_PATHSPECS=0",
 }
 
 // Overrides are the variables to set over the caller's own environment.
