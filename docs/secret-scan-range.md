@@ -31,8 +31,10 @@ CI walks. The scan reads what each commit adds to files, and what a merge adds t
 merge of its two parents (git 2.36 or later). Files git takes for binary are read as text too, except
 where gitleaks' own default rules skip the path by its name (images, `.bin`, `.pdf` and the like).
 Commit messages are not scanned, nor what a merge of more than two parents adds itself (the verb
-warns of those), and text in a two-byte encoding is not matched. When git reports anything while
-being read, or its log is killed or fails without a word, the scan did not run.
+warns of those), text in a two-byte encoding is not matched, and compressed content is not unpacked.
+Some rules want a space, quote or `;` after a value, so a NUL-terminated value in a binary file is
+read but not matched. When git reports anything while being read, or its log is killed or fails
+without a word, the scan did not run.
 
 ## What trips the default rules
 

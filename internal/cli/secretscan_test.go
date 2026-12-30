@@ -14,6 +14,7 @@ import (
 
 	"github.com/LongTermSupport/go-qa-ci/internal/cli"
 	"github.com/LongTermSupport/go-qa-ci/internal/faketool"
+	"github.com/LongTermSupport/go-qa-ci/internal/launch/launchtest"
 	"github.com/LongTermSupport/go-qa-ci/internal/tooltest"
 )
 
@@ -28,7 +29,7 @@ const (
 	foundCode = 3
 
 	// wantLogOpts is what goes before the range in what gitleaks passes to git log.
-	wantLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=b/ --diff-merges=remerge"
+	wantLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=go-qa-dst/ --diff-merges=remerge"
 )
 
 // scan runs `go-qa secret-scan` on root with the tools on PATH, installing none.
@@ -461,34 +462,56 @@ func TestSecretScanWithTheRealGitleaksReadsFilesGitTakesForBinary(t *testing.T) 
 func TestSecretScanWithTheRealGitleaksReadsWhatAMergeItselfAdds(t *testing.T) {
 	_, err := osexec.LookPath("gitleaks")
 	tooltest.Require(t, "gitleaks", err)
+	added := []string{"merge", "-q", "--no-ff", "--no-commit", "side"}
+	// Where both branches add one file, merging them again conflicts and the merge holds a
+	// resolution.
+	resolved := []string{"merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "side"}
 	for name, row := range map[string]struct {
-		file  string
-		merge []string
+		conflict string   // added by both branches
+		tokens   []string // the files the merge itself writes a token into
+		merge    []string
 	}{
 		// A folder really called b keeps its name.
-		"a file added by the merge": {"b/m.txt", []string{"merge", "-q", "--no-ff", "--no-commit", "side"}},
-		// Both branches add c.txt, so merging it again conflicts and the merge holds a resolution.
-		"a resolved conflict": {"c.txt", []string{"merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "side"}},
+		"a file added by the merge": {"", []string{"b/m.txt"}, added},
+		"a resolved conflict":       {"c.txt", []string{"c.txt"}, resolved},
+		// The other name git's prefix could be read as is a file of the commit too.
+		"a resolved conflict beside a file of the same name under b": {"c.txt", []string{"c.txt", "b/c.txt"}, resolved},
+		// git's note on the conflict names the file, and the file's name holds the word that begins
+		// a commit; so does what follows it in that commit.
+		"a resolved conflict in a file named for a commit": {"commit.txt", []string{"commit.txt", "z.txt"}, resolved},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := scanRepo(t)
 			gitIn(t, root, "switch", "-q", "-c", "side", "main")
 			writeIn(t, root, "c.txt", "side\n")
+			writeIn(t, root, "commit.txt", "side\n")
 			gitIn(t, root, "add", ".")
 			gitIn(t, root, "commit", "-q", "-m", "side")
 			gitIn(t, root, "switch", "-q", "change")
-			if row.file == "c.txt" {
-				writeIn(t, root, "c.txt", "change\n")
+			if row.conflict != "" {
+				writeIn(t, root, row.conflict, "change\n")
 				gitIn(t, root, "add", ".")
-				gitIn(t, root, "commit", "-q", "-m", "change c")
+				gitIn(t, root, "commit", "-q", "-m", "change it")
 			}
 			gitIn(t, root, row.merge...)
-			writeIn(t, root, row.file, "one\n"+madeUpToken()+"\n")
+			for _, file := range row.tokens {
+				writeIn(t, root, file, "one\n"+madeUpToken()+"\n")
+			}
 			gitIn(t, root, "add", ".")
 			gitIn(t, root, "commit", "-q", "-m", "merge")
+			head, err := launchtest.Command(t, "git", "-C", root, "rev-parse", "HEAD").Output()
+			if err != nil {
+				t.Fatal(err)
+			}
 			code, out, errOut := scan(root)
-			if code != 1 || !strings.Contains(errOut, "github-pat at "+row.file+":2 in commit ") {
+			if code != 1 || !strings.Contains(errOut, fmt.Sprintf("%d finding(s)", len(row.tokens))) {
 				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+			for _, file := range row.tokens {
+				want := "github-pat at " + file + ":2 in commit " + string(head[:12])
+				if !strings.Contains(errOut, want) {
+					t.Errorf("no %q in\n%s", want, errOut)
+				}
 			}
 		})
 	}
