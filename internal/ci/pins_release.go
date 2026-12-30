@@ -80,7 +80,7 @@ func judgeRelease(root string, r release, site pinSite) (refusal string, why unc
 		return "", why, err
 	}
 	switch {
-	case strings.TrimSuffix(info.Origin.URL, ".git") != goQaCIRepo:
+	case strings.TrimSuffix(info.Origin.URL, ".git") != goQaCIRepo && r.version == "":
 		return "", "its module cache entry was fetched from another repository", nil
 	// Some ways of fetching record no ref: the commit alone is then what is compared.
 	case info.Origin.Ref != "" && info.Origin.Ref != "refs/tags/"+r.version:
