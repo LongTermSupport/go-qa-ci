@@ -2,6 +2,14 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Added
+
+- **The `ci` check refuses a go-qa-ci release in `go.mod` that is not the commit the workflows
+  name.** The finding is `gqaci.ci.pin-sites`, at the `require` line. A release whose commit the
+  module cache does not give is printed as not compared, with the reason.
+
 ## v0.17.0 (2026-12-29)
 
 ### Added

@@ -6,6 +6,11 @@ A place in `.github/workflows/*.yml` that names the go-qa-ci commit, when the pl
 the same one: a `uses:` of a go-qa-ci workflow or action, or a `go-qa-ci-ref` input. A reference that
 is not a full 40-character commit (a branch, a tag, a short commit) is flagged too.
 
+A `require` of go-qa-ci in a `go.mod` of the project whose release is not the commit the workflow
+places name is flagged at its line. The release's commit is read from the Go module cache; a
+pseudo-version names it by its last 12 characters. A `go.mod` under `testdata`, `vendor` or a
+directory starting with `.` or `_` is not read.
+
 ## Why
 
 A workflow that calls go-qa-ci runs the gate of one commit and checks out the tools of another when
@@ -26,10 +31,12 @@ with:
 ## Limits
 
 An expression (`${{ }}`) names no commit until the workflow runs, and a workflow of this repository
-is called by path: both are printed as not checked and never pass silently. The release named in
-`go.mod` is not compared with the commit, which `go.mod` names only by tag, and the check prints
-that it did not look. Only `.github/workflows/*.yml` and `*.yaml` are read, not composite actions.
+is called by path: both are printed as not checked and never pass silently. A release is printed as
+not compared, with its `go.mod` and the reason, when the module cache has no entry for it, the entry
+records no commit or another repository, or a `replace` directive stands in for the module. A project
+whose `go.mod` files do not require go-qa-ci is told that no release is compared. Only
+`.github/workflows/*.yml` and `*.yaml` are read, not composite actions.
 
 ## Suppression
 
-Not suppressible. Name one commit.
+Not suppressible. Name one release.

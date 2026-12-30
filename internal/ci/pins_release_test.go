@@ -153,6 +153,18 @@ func TestACacheEntryFetchedFromAnotherTagIsRefused(t *testing.T) {
 		"go.mod:5", release, "refs/tags/v1.2.2")
 }
 
+// An entry may record the commit and no ref; the commit is still compared.
+func TestAnEntryWithoutARefOfTheNamedCommitPasses(t *testing.T) {
+	moduleCache(t, map[string]string{release: origin(release, ownRepository, shaA, "")})
+	assertCompared(t, map[string]string{ciWorkflow: gate(shaA), "go.mod": requiring(release)})
+}
+
+func TestAnEntryWithoutARefOfAnotherCommitIsRefused(t *testing.T) {
+	moduleCache(t, map[string]string{release: origin(release, ownRepository, shaB, "")})
+	assertRefused(t, map[string]string{ciWorkflow: gate(shaA), "go.mod": requiring(release)},
+		"go.mod:5", release, shaA, shaB)
+}
+
 func TestAReleaseWithoutACacheEntryIsNamedAsNotCompared(t *testing.T) {
 	moduleCache(t, nil)
 	assertNotCompared(t, map[string]string{ciWorkflow: gate(shaA), "qa/go.mod": requiring(release)},
