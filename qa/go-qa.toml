@@ -14,6 +14,11 @@ claude-opus = "medium"
 [summary]
 file = "AGENTS.md"
 
+[test]
+# A package over a third of the go test time limit fails here, not only on a slow or loaded machine
+# (#122).
+slow_packages = "block"
+
 [tools]
 # Mutation testing is off: gremlins is pinned in tools.lock, but no mutation run of this
 # repository has been held to a threshold yet (docs/CONFORMANCE.md, 8.2).
