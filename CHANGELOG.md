@@ -11,7 +11,12 @@ Changes that alter what a consuming project sees. The version is the release tag
 - **Links are judged as go judges them:** the `suppression` step no longer reports a link named
   `.*.go` or `_*.go` (an editor's lock link), or a link to a directory named `*.go`.
 - **An ignored file is not read through a link:** a link to a git-ignored file is now reported
-  instead, so that nothing from it is quoted in the log.
+  instead, so that the `suppression` step quotes nothing from it. Other steps can still read such
+  a file.
+- **`go::unchecked-import` follows where go looks:** an import that reaches a left-out directory
+  through a `replace` directive, a `go.work` file or a symbolic link is now reported, and the
+  imports of a file go ignores (`_*.go`, `.*.go`) no longer are.
+- A `go.mod` or `go.work` file at the root that does not parse is now reported.
 
 ## v0.21.0 (2026-12-30)
 
