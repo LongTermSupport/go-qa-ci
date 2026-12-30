@@ -165,12 +165,12 @@ func (e Executor) runMod() pipeline.Outcome {
 		}
 	}
 	failed := len(unlisted) > 0
-	err = e.eachInScope(e.tidyModules(), func(module, dir string) error {
-		published, err := e.publishedFiles(module)
-		if err != nil {
-			return fmt.Errorf("mod in %s: %w", displayModule(module), err)
-		}
-		problems, err := runners.Mod(context.Background(), dir, published...)
+	used, siblings, err := e.usedModules()
+	if err != nil {
+		return e.fail("mod: %v", err)
+	}
+	err = e.eachInScope(append(slices.Clone(e.modules()), used...), func(module, dir string) error {
+		problems, err := e.modProblems(module, dir, siblings)
 		if err != nil {
 			return fmt.Errorf("mod in %s: %w", displayModule(module), err)
 		}
@@ -183,6 +183,23 @@ func (e Executor) runMod() pipeline.Outcome {
 		return nil
 	})
 	return e.verdict(err, failed)
+}
+
+// modProblems checks one module's go.mod: a module only a go.work names has siblings.
+func (e Executor) modProblems(module, dir string, siblings map[string][]string) ([]string, error) {
+	paths, used := siblings[module]
+	if !used {
+		published, err := e.publishedFiles(module)
+		if err != nil {
+			return nil, err
+		}
+		return runners.Mod(context.Background(), dir, published...)
+	}
+	published, err := e.publishedFiles(".")
+	if err != nil {
+		return nil, err
+	}
+	return runners.ModUsed(context.Background(), e.Ctx.Root, module, paths, published)
 }
 
 // runBuild fails a module whose packages do not compile without their test files. A narrowed run
