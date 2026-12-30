@@ -31,6 +31,49 @@ func TestSecretScanWithTheRealGitleaksDoesNotFollowAGraft(t *testing.T) {
 	}
 }
 
+// go-qa reads the range itself too: a graft that gives origin's branch the parent HEAD would leave
+// it nothing to scan.
+func TestSecretScanCountsTheRangeWithoutAGraft(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	root := scanRepo(t)
+	writeIn(t, root, "b.txt", madeUpToken()+"\n")
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "add")
+	shas, err := launchtest.Command(t, "git", "-C", root, "rev-parse", "refs/remotes/origin/main", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeIn(t, root, ".git/info/grafts", strings.Join(strings.Fields(string(shas)), " ")+"\n")
+	code, out, errOut := scan(root)
+	if code != 1 || !strings.Contains(errOut, "github-pat at b.txt:1 ") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+}
+
+// The settings that change what git log prints leave each finding its commit.
+func TestSecretScanWithTheRealGitleaksNamesTheCommitUnderTheUsersLogSettings(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	for setting, value := range map[string]string{"log.date": "relative", "format.pretty": "oneline"} {
+		t.Run(setting, func(t *testing.T) {
+			root := scanRepo(t)
+			writeIn(t, root, "b.txt", madeUpToken()+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "add")
+			sha, err := launchtest.Command(t, "git", "-C", root, "rev-parse", "HEAD").Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			gitIn(t, root, "config", setting, value)
+			code, out, errOut := scan(root)
+			if code != 1 || !strings.Contains(errOut, "github-pat at b.txt:1 in commit "+string(sha)[:12]) {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
 // The first commit of a history adds its files, whatever log.showRoot says.
 func TestSecretScanWithTheRealGitleaksReadsARootCommit(t *testing.T) {
 	_, err := osexec.LookPath("gitleaks")

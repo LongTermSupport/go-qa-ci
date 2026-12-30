@@ -26,9 +26,10 @@ const (
 	// log prints, so the user's settings must not change it (colour, a textconv driver, the path
 	// prefixes), a file git takes for binary must show its lines, and a merge must show the lines it
 	// adds itself; git log leaves both out unasked. A first commit must show its files too, which
-	// log.showRoot turns off.
+	// log.showRoot turns off. gitleaks takes a finding's commit from the header above its lines,
+	// which format.pretty and log.date change.
 	scanLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=" + scanDstPrefix +
-		" --diff-merges=remerge --root "
+		" --diff-merges=remerge --root --pretty=medium --date=default "
 	// scanDstPrefix is a folder name no project has, so a path that still starts with it is one
 	// gitleaks did not take it off.
 	scanDstPrefix = "go-qa-dst/"
