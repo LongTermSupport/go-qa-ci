@@ -84,8 +84,11 @@ func TestSecretScanDoesNotRunWhereAMergeCannotBeScannedAlone(t *testing.T) {
 		"exit 3\n")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	code, out, errOut := scan(root)
-	if code != 2 || !strings.Contains(errOut, "did not run") || !strings.Contains(errOut, "boom") {
-		t.Errorf("got %d\n%s%s", code, out, errOut)
+	// What the scan of the range found is still reported.
+	for _, want := range []string{"did not run", "boom", "some-rule at dir/a.txt:7 "} {
+		if code != 2 || !strings.Contains(errOut, want) {
+			t.Errorf("no %q: got %d\n%s%s", want, code, out, errOut)
+		}
 	}
 }
 
