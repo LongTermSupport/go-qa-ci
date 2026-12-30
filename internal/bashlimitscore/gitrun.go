@@ -6,13 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"os"
 	"strings"
-
-	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
 )
 
-// Git runs git in a directory and returns its standard output. The gate runs git here, in one
-// place, behind this interface.
+// Git runs git in a directory and returns its standard output. This package imports nothing of the
+// module, so git is run here, in one place, behind this interface.
 type Git interface {
 	Run(ctx context.Context, dir string, args ...string) (string, error)
 }
@@ -36,7 +35,10 @@ type OSGit struct{}
 func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = gitenv.Environ()
+	// Each commit and its parents are read as a push sends them, not as git replace or a graft
+	// shows them. The graft file named cannot exist. internal/gitenv sets the same for the rest of
+	// go-qa; this package imports nothing of the module.
+	cmd.Env = append(os.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null/no-grafts")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
