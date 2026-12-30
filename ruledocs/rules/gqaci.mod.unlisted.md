@@ -2,8 +2,8 @@
 
 ## What it flags
 
-A `go.mod` below the root, in a module holding Go, that is not listed under `modules`, not used by
-a `go.work` and not left out under `modules_left_out`, whether or not the file parses. Submodules
+A `go.mod` below the root, in a module holding Go, that is not listed under `modules` and not left
+out under `modules_left_out`, whether or not the file parses or a `go.work` uses it. Submodules
 and other checkouts inside the project are not judged.
 
 ## Why

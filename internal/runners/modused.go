@@ -36,12 +36,21 @@ func ModUsed(ctx context.Context, root, module string, siblings, published []str
 		}()
 		tidyRoot = copyDir
 	}
-	problem, err := tidyUsed(ctx, filepath.Join(tidyRoot, filepath.FromSlash(module)), siblings)
+	tidyDir := filepath.Join(tidyRoot, filepath.FromSlash(module))
+	problem, tidyAlone, err := tidyUsed(ctx, tidyDir, siblings)
 	if err != nil {
 		return nil, err
 	}
 	if problem != "" {
 		problems = append(problems, problem)
+	}
+	// go cannot vendor a module that does not load on its own.
+	if tidyAlone {
+		vendored, err := vendorProblems(ctx, filepath.Join(root, filepath.FromSlash(module)), tidyDir)
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, vendored...)
 	}
 	verify, err := Capture(ctx, filepath.Join(root, filepath.FromSlash(module)), goBinary, "mod", "verify")
 	if err != nil {
@@ -53,37 +62,38 @@ func ModUsed(ctx context.Context, root, module string, siblings, published []str
 	return problems, nil
 }
 
-// tidyUsed is the problem with the go.mod or go.sum in dir, or "" where there is none.
-func tidyUsed(ctx context.Context, dir string, siblings []string) (string, error) {
+// tidyUsed is the problem with the go.mod or go.sum in dir, or "" where there is none. alone reports
+// that the module loads and is tidy without its siblings.
+func tidyUsed(ctx context.Context, dir string, siblings []string) (problem string, alone bool, err error) {
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("go.work uses a module that git would not publish: %w", err)
+		return "", false, fmt.Errorf("go.work uses a module that git would not publish: %w", err)
 	}
 	strict, err := Capture(ctx, dir, goBinary, "mod", "tidy", "-diff")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if strict.Code == 0 {
-		return "", nil
+		return "", true, nil
 	}
 	if diff := strings.TrimSpace(strict.Stdout); diff != "" {
-		return untidy + diff, nil
+		return untidy + diff, false, nil
 	}
 	lenient, err := Capture(ctx, dir, goBinary, "mod", "tidy", "-e", "-diff")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	diff := strings.TrimSpace(lenient.Stdout)
 	goMod, err := fs.ReadFile(os.DirFS(dir), "go.mod")
 	if err != nil {
-		return "", fmt.Errorf("reading go.mod of %s: %w", dir, err)
+		return "", false, fmt.Errorf("reading go.mod of %s: %w", dir, err)
 	}
 	switch {
 	case !onlySiblingsUnresolved(lenient.Stderr, modfile.ModulePath(goMod), siblings) || lenient.Code != 0 && diff == "":
-		return "go mod tidy failed\n" + strings.TrimSpace(strict.Stderr), nil
+		return "go mod tidy failed\n" + strings.TrimSpace(strict.Stderr), false, nil
 	case diff != "":
-		return untidy + diff, nil
+		return untidy + diff, false, nil
 	default:
-		return "", nil
+		return "", false, nil
 	}
 }
 

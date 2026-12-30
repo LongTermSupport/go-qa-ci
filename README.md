@@ -132,10 +132,10 @@ says nothing about the packages it did not run.
 
 ### Further modules
 
-A repository may hold more than one Go module that is not part of a `go.work`: list each under
-`modules` in `qa/go-qa.toml` (a relative path holding a `go.mod`). The tools that work per module
+A repository may hold more than one Go module: list each one below the root, a `go.work` member too,
+under `modules` in `qa/go-qa.toml` (a relative path holding a `go.mod`). The tools that work per module
 (`golangci`, `analyzers`, `vuln`, `mod`, `build`, `test`, `coverage`, `mutants`) then run once for each.
-A module with Go in it that is neither listed nor used by a `go.work` fails the `mod` step
+A module with Go in it that is not listed fails the `mod` step
 (`gqaci.mod.unlisted`); one that no step is to check goes under `modules_left_out` with its reason.
 
 Other commands, none of which run a defence:
@@ -223,7 +223,7 @@ a path inside the root, relative or absolute). These are the defaults, and a tes
 record = "qa/record.toml"    # shorthand for [record] path, with the defaults below
 docs_dir = "docs/defences"
 scan_exclude = []            # globs excluded from the source scans
-modules = []                 # further Go modules (own go.mod, not in a go.work)
+modules = []                 # further Go modules (own go.mod), go.work members too
 # [[modules_left_out]]       # modules no step is to check; any other unlisted module fails `mod`
 # path = "fixtures/*"        # a glob on module directories
 # reason = "projects the tests build"

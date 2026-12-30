@@ -9,8 +9,8 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/tools"
 )
 
-// A module a go.work uses has its own go.mod, which the root's tidy check never reads. It may import
-// another module of the workspace with no replace directive, as go.work resolves that.
+// A listed module that a go.work uses may import another module of the workspace with no replace
+// directive, as go.work resolves that; its go.mod is judged all the same.
 func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 	t.Parallel()
 	const (
@@ -23,7 +23,13 @@ func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 		add                map[string]string
 		failed             bool
 		want               string
+		modules            []string
+		analyzers          string
 	}{
+		"named by analyzers.module":  {extraGoMod: extraMod + unused, source: plain, failed: true, modules: []string{"sib"}, analyzers: "extra"},
+		"listed with a dot or slash": {extraGoMod: extraMod, source: imports, modules: []string{"./extra", "sib/"}},
+		// A module of requirements alone needs no listing, and its go.mod is checked all the same.
+		"holds no Go": {extraGoMod: extraMod + unused, failed: true, modules: []string{"sib"}},
 		// Neither the module's own path nor one no module of the workspace has is a sibling's.
 		"an own path mistyped":      {extraGoMod: extraMod, source: "package extra\n\nimport _ \"example.com/extra/nope\"\n", failed: true, want: "extra: go mod tidy failed"},
 		"an unknown import":         {extraGoMod: extraMod, source: "package extra\n\nimport _ \"example.com/nowhere\"\n", failed: true, want: "extra: go mod tidy failed"},
@@ -41,10 +47,12 @@ func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 			files := map[string]string{
 				"go.work":          "go 1.26\n\nuse (\n\t.\n\t./extra\n\t./sib\n)\n",
 				"extra/go.mod":     row.extraGoMod,
-				"extra/a.go":       row.source,
 				"extra/dep/go.mod": "module example.com/dep\n\ngo 1.26\n",
 				"sib/go.mod":       "module example.com/sib\n\ngo 1.26\n",
 				"sib/a.go":         "package sib\n",
+			}
+			if row.source != "" {
+				files["extra/a.go"] = row.source
 			}
 			for file, text := range row.add {
 				files[file] = text
@@ -54,6 +62,15 @@ func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The two rows that pass over extra leave it unlisted.
+			cfg.Modules = []string{"extra", "sib"}
+			if name == "another repository" || name == "left out" {
+				cfg.Modules = []string{"sib"}
+			}
+			if row.modules != nil {
+				cfg.Modules = row.modules
+			}
+			cfg.Analyzers.Module = row.analyzers
 			outcome, stderr := runStep(t, tools.Context{Root: root, Config: cfg}, "mod")
 			want := row.want
 			if want == "" {

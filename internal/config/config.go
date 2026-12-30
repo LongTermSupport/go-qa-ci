@@ -21,10 +21,10 @@ type Config struct {
 	DocsDir string `toml:"docs_dir"`
 	// ScanExclude lists globs, relative to the root, excluded from the source scans.
 	ScanExclude []string `toml:"scan_exclude"`
-	// Modules lists further Go modules, not part of a go.work, checked in their own directory.
+	// Modules lists further Go modules, go.work members too, each checked in its own directory.
 	Modules []string `toml:"modules"`
 	// ModulesLeftOut are the modules no step is to check, each with its reason; any other module
-	// that is neither listed nor used by a go.work is a finding.
+	// that is not listed is a finding.
 	ModulesLeftOut []LeftOutModule `toml:"modules_left_out"`
 	// Summary configures the generated agent summary region.
 	Summary Summary `toml:"summary"`

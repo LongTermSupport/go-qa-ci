@@ -19,14 +19,22 @@ func nestedProject(extra map[string]string) map[string]string {
 	return files
 }
 
-// A go.mod that no setting and no go.work names is read by no per-module step, so the gate says so,
-// whether or not the file parses.
+// A go.mod that no setting names is read by no per-module step, so the gate says so, whether or not
+// the file parses or a go.work uses it: ./... stops at a go.mod.
 func TestModReportsANestedModuleNothingChecks(t *testing.T) {
 	t.Parallel()
-	for name, goMod := range map[string]string{"sound": extraMod, "does not parse": "module example.com/extra\n\nrequire (\n"} {
+	for name, row := range map[string]struct{ goMod, goWork string }{
+		"sound":           {goMod: extraMod},
+		"does not parse":  {goMod: "module example.com/extra\n\nrequire (\n"},
+		"used by go.work": {goMod: extraMod, goWork: "go 1.26\n\nuse (\n\t.\n\t./extra\n)\n"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			root := fixture(t, nestedProject(map[string]string{"extra/go.mod": goMod, "extra/a.go": "package extra\n"}))
+			files := map[string]string{"extra/go.mod": row.goMod, "extra/a.go": "package extra\n"}
+			if row.goWork != "" {
+				files["go.work"] = row.goWork
+			}
+			root := fixture(t, nestedProject(files))
 			outcome, stderr := runStep(t, tools.Context{Root: root}, "mod")
 			if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "gqaci.mod.unlisted") || !strings.Contains(stderr, "extra/go.mod") {
 				t.Fatalf("got %+v\n%s", outcome, stderr)
@@ -52,7 +60,6 @@ func TestModPassesOverAModuleThatNeedsNoListing(t *testing.T) {
 		git     bool
 	}{
 		"listed":           {files: nested("extra"), modules: []string{"extra"}},
-		"used by go.work":  {files: with(nested("extra"), "go.work", "go 1.26\n\nuse (\n\t.\n\t./extra\n)\n")},
 		"under testdata":   {files: nested("p/testdata/extra")},
 		"under _":          {files: nested("_scratch/extra")},
 		"no Go":            {files: map[string]string{"extra/go.mod": extraMod}},
