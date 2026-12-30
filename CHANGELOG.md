@@ -4,6 +4,13 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Fixed
+
+- **Links are judged as go judges them:** the `suppression` step no longer reports a link named
+  `.*.go` or `_*.go` (an editor's lock link), or a link to a directory named `*.go`.
+- **An ignored file is not read through a link:** a link to a git-ignored file is now reported
+  instead, so that nothing from it is quoted in the log.
+
 ## v0.21.0 (2026-12-30)
 
 The gates are stricter: the test, coverage and suppression steps can fail where they passed before.

@@ -8,9 +8,9 @@ never shown, so the toolchain does not leave the detectors' own escape hatches o
 `.golangci.{yml,yaml,toml,json}` under the root (nested modules included). `.git` and `testdata`
 are not walked, nor is what is below a `vendor` directory, and `scan_exclude` globs and
 git-ignored paths are left out. What go builds is scanned: a committed `node_modules`, a package
-whose own directory is named `vendor`, and a file that is a symbolic link (one that leads out of
-the project cannot be read, and is reported; one that does not parse is reported without the
-parser's text). `-p` limits the scan to the named paths.
+whose own directory is named `vendor`, and a file that is a symbolic link. A link is reported and not
+read when it is absolute, leads out of the project, or leads to a git-ignored file; one that does
+not parse is reported without the parser's text. `-p` limits the scan to the named paths.
 
 ## The findings
 
