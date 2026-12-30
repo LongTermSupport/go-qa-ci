@@ -83,17 +83,20 @@ func TestSecretScanScansWhatTheBranchAddsWithTheScriptsFlags(t *testing.T) {
 	log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
 	root := scanRepo(t)
 	code, out, errOut := scan(root)
-	if code != 0 || !strings.Contains(out, "clean (origin/main..HEAD)") {
+	if code != 0 || !strings.Contains(out, "clean (refs/remotes/origin/main..HEAD)") {
 		t.Fatalf("got %d\n%s%s", code, out, errOut)
 	}
 	args := oneCall(t, log)
 	for _, want := range []string{
 		"git", "--no-banner", "--redact", "--ignore-gitleaks-allow", "--gitleaks-ignore-path", "--config",
-		"--log-opts=origin/main..HEAD",
 	} {
 		if !slices.Contains(args, want) {
 			t.Errorf("no %q in the gitleaks arguments: %q", want, args)
 		}
+	}
+	const logOpts = "--log-opts=--no-color --no-textconv refs/remotes/origin/main..HEAD"
+	if !strings.Contains(strings.Join(args, " "), logOpts) {
+		t.Errorf("no %q in the gitleaks arguments: %q", logOpts, args)
 	}
 	config := args[slices.Index(args, "--config")+1]
 	if strings.HasPrefix(config, root) {
@@ -106,14 +109,14 @@ func TestSecretScanScansWhatTheBranchAddsWithTheScriptsFlags(t *testing.T) {
 
 func TestSecretScanTakesARangeOrEveryRef(t *testing.T) {
 	for want, args := range map[string][]string{
-		"--log-opts=main..change": {"--range", "main..change"},
-		"--log-opts=--all":        {"--all"},
+		"--log-opts=--no-color --no-textconv main..change": {"--range", "main..change"},
+		"--log-opts=--no-color --no-textconv --all":        {"--all"},
 	} {
 		log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
 		if code, out, errOut := scan(scanRepo(t), args...); code != 0 {
 			t.Fatalf("%q: got %d\n%s%s", args, code, out, errOut)
 		}
-		if got := oneCall(t, log); !slices.Contains(got, want) {
+		if got := oneCall(t, log); !strings.Contains(strings.Join(got, " "), want) {
 			t.Errorf("%q: no %q in %q", args, want, got)
 		}
 	}
@@ -147,17 +150,20 @@ func TestSecretScanSaysItCouldNotRunAndNeverPasses(t *testing.T) {
 }
 
 func TestSecretScanRefusesWhatIsNotARangeItCanRead(t *testing.T) {
-	for name, args := range map[string][]string{
-		"an unknown revision": {"--range", "no-such-ref..HEAD"},
-		"an option":           {"--range", "--all"},
-		"two words":           {"--range", "HEAD~1..HEAD --all"},
-		"a range and all":     {"--range", "HEAD~1..HEAD", "--all"},
-		"an argument":         {"HEAD~1..HEAD"},
+	for name, row := range map[string]struct {
+		refusal string
+		args    []string
+	}{
+		"an unknown revision": {"is not a range git can read", []string{"--range", "no-such-ref..HEAD"}},
+		"an option":           {"is not a range: give one word", []string{"--range", "--all"}},
+		"two words":           {"is not a range: give one word", []string{"--range", "HEAD~1..HEAD --all"}},
+		"a range and all":     {"name different commits", []string{"--range", "HEAD~1..HEAD", "--all"}},
+		"an argument":         {"unexpected argument", []string{"HEAD~1..HEAD"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
-			code, out, errOut := scan(scanRepo(t), args...)
-			if code != 2 || !strings.Contains(errOut, "secret-scan") {
+			code, out, errOut := scan(scanRepo(t), row.args...)
+			if code != 2 || !strings.Contains(errOut, row.refusal) {
 				t.Errorf("got %d\n%s%s", code, out, errOut)
 			}
 			noCall(t, log)
@@ -219,5 +225,31 @@ func TestSecretScanWithTheRealGitleaks(t *testing.T) {
 	}
 	if strings.Contains(out+errOut, value) {
 		t.Error("the value was printed")
+	}
+}
+
+// gitleaks reads what git log prints, so a developer's own diff settings must not change that.
+func TestSecretScanWithTheRealGitleaksReadsPastTheUsersDiffSettings(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	for name, settings := range map[string][][]string{
+		"colour always forced": {{"config", "color.ui", "always"}},
+		"a textconv driver":    {{"config", "diff.hide.textconv", "true"}},
+		"no diff prefixes":     {{"config", "diff.noprefix", "true"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			writeIn(t, root, ".git/info/attributes", "*.txt diff=hide\n")
+			for _, setting := range settings {
+				gitIn(t, root, setting...)
+			}
+			writeIn(t, root, "b.txt", "one\n"+madeUpToken()+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "add b")
+			code, out, errOut := scan(root)
+			if code != 1 || !strings.Contains(errOut, "github-pat at b.txt:2 in commit ") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
 	}
 }
