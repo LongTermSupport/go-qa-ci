@@ -6,6 +6,8 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Fixed
 
+- **`-overlay` in `GOFLAGS` no longer passes:** it can replace or remove a test file, so the test
+  and coverage steps now refuse it.
 - **Links are judged as go judges them:** the `suppression` step no longer reports a link named
   `.*.go` or `_*.go` (an editor's lock link), or a link to a directory named `*.go`.
 - **An ignored file is not read through a link:** a link to a git-ignored file is now reported
