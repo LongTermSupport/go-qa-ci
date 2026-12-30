@@ -4,6 +4,15 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+The test steps are stricter: they can fail where they passed before.
+
+### Fixed
+
+- **A `GOFLAGS` that leaves tests unrun no longer passes:** with `-run`, `-skip`, `-short`,
+  `-list`, `-n`, `-c` or `-exec` in `GOFLAGS` (or set with `go env -w`), the test and coverage
+  steps passed having run some or none of the tests. They now fail, naming the flag. A `-n` there
+  also made the `build` step and the analyzers do nothing and pass; they now run.
+
 ## v0.20.0 (2026-12-30)
 
 The local scan is stricter again: `go-qa secret-scan` can report where it was clean before.

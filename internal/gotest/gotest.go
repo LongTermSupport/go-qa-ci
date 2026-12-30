@@ -1,5 +1,6 @@
 // Package gotest knows which go test flags defeat Go's test cache, for the runner that must not
-// pass them on a cacheable run and the stage check that refuses them outside a full run.
+// pass them on a cacheable run and the stage check that refuses them outside a full run, and which
+// leave tests unrun, for the runner that must accept none of them.
 package gotest
 
 import (
@@ -12,18 +13,35 @@ import (
 // -test.count and -test.shuffle (after -args).
 var rerunFlagNames = []string{"count", "shuffle", "test.count", "test.shuffle"}
 
+// unrunFlagNames are the go test flags that leave some or every test unrun while go test still
+// exits 0: a selection (-run, -skip, -short), a listing (-list), a run that only prints or only
+// compiles (-n, -c), and -exec, which runs another program in place of the test binary.
+var unrunFlagNames = []string{"run", "skip", "short", "list", "n", "c", "exec", "test.run", "test.skip", "test.short", "test.list"}
+
 // RerunFlag reports the first of args that makes go test rerun a test the cache already holds,
 // with one dash or two, with its value after = or as the next argument.
 func RerunFlag(args []string) (string, bool) {
+	return flagNamed(args, rerunFlagNames)
+}
+
+// UnrunFlag reports the first of args that has go test leave tests unrun.
+func UnrunFlag(args []string) (string, bool) {
+	return flagNamed(args, unrunFlagNames)
+}
+
+// flagNamed reports the first of args that is one of the named flags. An argument may be quoted,
+// which GOFLAGS allows.
+func flagNamed(args, names []string) (string, bool) {
 	for _, arg := range args {
-		if !strings.HasPrefix(arg, "-") {
+		unquoted := strings.TrimLeft(arg, `'"`)
+		if !strings.HasPrefix(unquoted, "-") {
 			continue
 		}
-		name := strings.TrimLeft(arg, "-")
+		name := strings.TrimLeft(unquoted, "-")
 		if i := strings.IndexByte(name, '='); i >= 0 {
 			name = name[:i]
 		}
-		if slices.Contains(rerunFlagNames, name) {
+		if slices.Contains(names, name) {
 			return arg, true
 		}
 	}
