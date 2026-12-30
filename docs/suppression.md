@@ -5,9 +5,11 @@ finding can be silenced without an entry in the project record. An owner cannot 
 never shown, so the toolchain does not leave the detectors' own escape hatches open.
 
 `go-qa run -t suppression` scans every `.go` file, every `staticcheck.conf` and every
-`.golangci.{yml,yaml,toml,json}` under the root (nested modules included). `.git`, `vendor` and
-`testdata` are not walked, and `scan_exclude` globs and git-ignored paths are left out. A
-`node_modules` that is committed is scanned, since go builds and lints a package there. `-p` limits the scan to the named paths.
+`.golangci.{yml,yaml,toml,json}` under the root (nested modules included). `.git` and `testdata`
+are not walked, nor is what is below a `vendor` directory, and `scan_exclude` globs and
+git-ignored paths are left out. What go builds is scanned: a committed `node_modules`, a package
+whose own directory is named `vendor`, and a file that is a symbolic link (one that leads out of
+the project cannot be read, and is reported). `-p` limits the scan to the named paths.
 
 ## The findings
 
