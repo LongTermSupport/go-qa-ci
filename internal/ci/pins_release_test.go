@@ -168,8 +168,8 @@ func TestACacheEntryWithoutACommitIsNamedAsNotCompared(t *testing.T) {
 func TestAReplacedModuleIsNamedAsNotCompared(t *testing.T) {
 	moduleCache(t, map[string]string{release: tagged(release, shaB)})
 	replaced := requiring(release) + "\nreplace github.com/LongTermSupport/go-qa-ci => ../go-qa-ci\n"
-	assertNotCompared(t, map[string]string{ciWorkflow: gate(shaA), "qa/go.mod": replaced},
-		"qa/go.mod", "replace")
+	assertNotCompared(t, map[string]string{ciWorkflow: gate(shaA), "go.mod": replaced},
+		"go.mod", "replace")
 }
 
 func TestARequireInABlockOfTheNamedCommitPasses(t *testing.T) {
