@@ -117,10 +117,11 @@ jobs:
           go-version-file: go.mod
         env:
           GOTOOLCHAIN: auto
-      # ast-grep and gremlins: their tests run the real binary, and a test that cannot run fails.
-      - name: Install golangci-lint, ast-grep and gremlins (versions from tools.lock)
+      # ast-grep, gremlins and gitleaks: their tests run the real binary, and a test that cannot run
+      # fails.
+      - name: Install golangci-lint, ast-grep, gremlins and gitleaks (versions from tools.lock)
         if: ${{ needs.scope.outputs.scope != 'docs' }}
-        run: scripts/install-tools.sh --print-path golangci-lint ast-grep gremlins >> "${GITHUB_PATH}"
+        run: scripts/install-tools.sh --print-path golangci-lint ast-grep gremlins gitleaks >> "${GITHUB_PATH}"
       - name: gofmt
         if: ${{ needs.scope.outputs.scope != 'docs' }}
         run: test -z "$(gofmt -l .)"
