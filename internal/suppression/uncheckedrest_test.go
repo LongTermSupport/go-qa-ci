@@ -125,7 +125,8 @@ func TestScanAppliesAMainModulesReplaceToTheWholeBuild(t *testing.T) {
 		},
 		"a go.work module's": {
 			files: map[string]string{
-				"go.work":             "go 1.26\n\nuse (\n\t./a\n\t./b\n)\n",
+				"go.mod":              fixtureMod,
+				"go.work":             "go 1.26\n\nuse (\n\t.\n\t./a\n\t./b\n)\n",
 				"a/go.mod":            "module example.com/a\n" + requireDep + "\nreplace example.com/dep => ../testdata/dep\n",
 				"b/go.mod":            "module example.com/b\n" + requireDep,
 				"b/main.go":           importing("example.com/dep"),
