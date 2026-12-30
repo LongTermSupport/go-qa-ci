@@ -4,6 +4,12 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Fixed
+
+- **`go-qa secret-scan` runs under `log.showSignature`.** It did not run where git could not verify
+  a signature.
+- **`go-qa secret-scan` names a finding's commit in twelve characters under `log.abbrevCommit`.**
+
 ## v0.19.0 (2026-12-30)
 
 The local scan is stricter: `go-qa secret-scan` can now report where CI's scan is clean.
