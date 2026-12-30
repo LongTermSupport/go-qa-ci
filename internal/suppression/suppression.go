@@ -109,8 +109,13 @@ type Options struct {
 	Ignored []string
 }
 
-// skippedDirs are never walked: the go tool ignores testdata, and the others hold no project code.
-var skippedDirs = []string{".git", "vendor", "testdata", "node_modules"}
+// skippedDirs are never walked: the go tool's ./... leaves out testdata, and .git holds no project
+// code. node_modules is walked, since ./... takes a package there like any other.
+var skippedDirs = []string{".git", "testdata"}
+
+// vendorDir holds third-party code in the directories below it, which ./... leaves out. A package
+// whose own directory has this name is project code that ./... takes, so its files are read.
+const vendorDir = "vendor"
 
 // Scan walks the project at dir and returns every suppression and every unparseable file.
 func Scan(dir string, opts Options) (Result, error) {
@@ -137,14 +142,23 @@ func Scan(dir string, opts Options) (Result, error) {
 			}
 			modules = append(modules, modfile.ModulePath(data))
 		}
-		if entry.IsDir() || !entry.Type().IsRegular() || !root.InScope(name, opts.Scope) {
+		if entry.IsDir() || !root.InScope(name, opts.Scope) {
 			return nil
 		}
 		scanner, ok := scannerFor(name)
 		if !ok {
 			return nil
 		}
+		link := entry.Type()&fs.ModeSymlink != 0
+		if !link && !entry.Type().IsRegular() {
+			return nil
+		}
 		data, err := fs.ReadFile(fsys, name)
+		if err != nil && link {
+			// go follows the link even where this scan cannot, out of the project for one.
+			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: "cannot read through the symbolic link: " + err.Error()})
+			return nil
+		}
 		if err != nil {
 			return fmt.Errorf("reading %s: %w", name, err)
 		}
@@ -182,7 +196,7 @@ func skipped(name string, entry fs.DirEntry, exclude []string) bool {
 	if name == "." {
 		return false
 	}
-	if entry.IsDir() && slices.Contains(skippedDirs, entry.Name()) {
+	if entry.IsDir() && (slices.Contains(skippedDirs, entry.Name()) || path.Base(path.Dir(name)) == vendorDir) {
 		return true
 	}
 	for _, pattern := range exclude {

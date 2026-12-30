@@ -1,5 +1,7 @@
 # go-qa-ci
 
+<img src="assets/favicon/qa-favicon.png" alt="" width="96">
+
 One QA entry point for any Go module, built for the Defence Before Fix (DBF) method
 (https://defence-before-fix.github.io/): bespoke rules on Go's type information and syntax,
 blocking enforcement through a single command, offline rule documentation, a project record for
