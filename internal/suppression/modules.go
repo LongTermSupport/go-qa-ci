@@ -133,7 +133,7 @@ func namedMounts(top string, mounts []mount) []mount {
 			m.only = ""
 		}
 		if m.prefix == "" {
-			if data, err := os.ReadFile(filepath.Join(under(top, m.dir), moduleFile)); err == nil {
+			if data, err := readModule(top, m.dir); err == nil {
 				m.prefix = modfile.ModulePath(data)
 			}
 		}
@@ -168,16 +168,20 @@ func escapes(rel string) bool {
 // outsideReplaces are the replace directives of a use module outside the project, which the walk
 // does not reach and go applies to the whole build. go itself fails on a file it cannot read.
 func outsideReplaces(top, dir string) []mount {
-	name := filepath.Join(under(top, dir), moduleFile)
-	data, readErr := os.ReadFile(name)
+	data, readErr := readModule(top, dir)
 	if readErr != nil {
 		return nil
 	}
-	file, parseErr := modfile.Parse(name, data, nil)
+	file, parseErr := modfile.Parse(moduleFile, data, nil)
 	if parseErr != nil {
 		return nil
 	}
 	return replaced(filepath.ToSlash(dir), "", file.Replace)
+}
+
+// readModule reads the go.mod of a directory that a go.work use entry names.
+func readModule(top, dir string) ([]byte, error) {
+	return os.ReadFile(filepath.Join(under(top, dir), moduleFile))
 }
 
 func under(top, dir string) string {
