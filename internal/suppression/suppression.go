@@ -102,8 +102,9 @@ type Options struct {
 	Ignored []string
 }
 
-// skippedDirs are never walked: the go tool ignores testdata, and the others hold no project code.
-var skippedDirs = []string{".git", "vendor", "testdata", "node_modules"}
+// skippedDirs are never walked: the go tool's ./... leaves out testdata and vendor, and .git holds
+// no project code. node_modules is walked, since ./... takes a package there like any other.
+var skippedDirs = []string{".git", "vendor", "testdata"}
 
 // Scan walks the project at dir and returns every suppression and every unparseable file.
 func Scan(dir string, opts Options) (Result, error) {
