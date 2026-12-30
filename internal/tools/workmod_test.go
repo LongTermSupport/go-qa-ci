@@ -22,7 +22,11 @@ func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 		extraGoMod, source string
 		add                map[string]string
 		failed             bool
+		want               string
 	}{
+		// Neither the module's own path nor one no module of the workspace has is a sibling's.
+		"an own path mistyped":      {extraGoMod: extraMod, source: "package extra\n\nimport _ \"example.com/extra/nope\"\n", failed: true, want: "extra: go mod tidy failed"},
+		"an unknown import":         {extraGoMod: extraMod, source: "package extra\n\nimport _ \"example.com/nowhere\"\n", failed: true, want: "extra: go mod tidy failed"},
 		"untidy":                    {extraGoMod: extraMod + unused, source: plain, failed: true},
 		"tidy":                      {extraGoMod: extraMod, source: plain},
 		"imports a sibling":         {extraGoMod: extraMod, source: imports},
@@ -51,7 +55,11 @@ func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 				t.Fatal(err)
 			}
 			outcome, stderr := runStep(t, tools.Context{Root: root, Config: cfg}, "mod")
-			if row.failed != (outcome.Kind == pipeline.KindFailed) || row.failed != strings.Contains(stderr, "extra: go.mod or go.sum is not tidy") {
+			want := row.want
+			if want == "" {
+				want = "extra: go.mod or go.sum is not tidy"
+			}
+			if row.failed != (outcome.Kind == pipeline.KindFailed) || row.failed != strings.Contains(stderr, want) {
 				t.Fatalf("got %+v\n%s", outcome, stderr)
 			}
 		})
