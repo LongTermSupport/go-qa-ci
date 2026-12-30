@@ -21,10 +21,9 @@ const (
 		"        with:\n          go-version-file: sub/go.mod\n"
 )
 
-// ciReleaseNotChecked is the line the scan of the pin sites prints when a place names the commit
-// (releaseNotChecked in internal/ci/pins.go, which is not exported).
-const ciReleaseNotChecked = "not checked: the release named in go.mod is not compared with " +
-	"the commit, which go.mod names only by tag"
+// ciNoRelease is the line the scan of the pin sites prints when no go.mod has a release to
+// compare (noReleaseRequired in internal/ci, which is not exported).
+const ciNoRelease = "not checked: no go.mod requires go-qa-ci, so no release is compared"
 
 // ciSites is two workflows that name two commits, so the second place is off by a commit.
 func ciSites() map[string]string {
@@ -70,10 +69,24 @@ func TestTwoPinSitesOffFailTheCIToolAndNameTheFileAndLine(t *testing.T) {
 	}
 }
 
-func TestAProjectWithASitePassesAndPrintsThatTheReleaseWasNotChecked(t *testing.T) {
+func TestAProjectWithASiteAndNoReleasePassesAndPrintsThatNoneIsCompared(t *testing.T) {
 	one := map[string]string{".github/workflows/ci.yml": ciSites()[".github/workflows/ci.yml"]}
 	outcome, stderr := runCITool(t, ciWith(one, nil))
-	if outcome.Kind != pipeline.KindPassed || !strings.Contains(stderr, ciReleaseNotChecked) {
+	if outcome.Kind != pipeline.KindPassed || !strings.Contains(stderr, ciNoRelease) {
+		t.Fatalf("outcome %v, stderr %q", outcome, stderr)
+	}
+}
+
+func TestAReleaseTheModuleCacheDoesNotHoldPassesAndIsPrintedAsNotCompared(t *testing.T) {
+	t.Setenv("GOMODCACHE", t.TempDir())
+	one := map[string]string{".github/workflows/ci.yml": ciSites()[".github/workflows/ci.yml"]}
+	requiring := map[string]string{
+		"sub/go.mod": "module m\n\nrequire github.com/LongTermSupport/go-qa-ci v1.2.3\n",
+	}
+	outcome, stderr := runCITool(t, ciWith(one, requiring))
+	if outcome.Kind != pipeline.KindPassed ||
+		!strings.Contains(stderr, "not checked: sub/go.mod:3: the release named in go.mod is not compared") ||
+		!strings.Contains(stderr, "v1.2.3 has no entry in the module cache") {
 		t.Fatalf("outcome %v, stderr %q", outcome, stderr)
 	}
 }
