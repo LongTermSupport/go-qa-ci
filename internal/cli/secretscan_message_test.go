@@ -5,9 +5,31 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/faketool"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch/launchtest"
 	"github.com/LongTermSupport/go-qa-ci/internal/tooltest"
 )
+
+func TestSecretScanDoesNotPassWhereTheMessagesCannotBeScanned(t *testing.T) {
+	for name, row := range map[string]struct {
+		messages faketool.Spec
+		says     string
+	}{
+		"gitleaks fails on them": {faketool.Spec{Code: 1, Stderr: "boom\n"}, "boom"},
+		"a finding in no message": {
+			faketool.Spec{Code: foundCode, Stdout: reportOfOne},
+			"in no commit message",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeScanner(t, faketool.Spec{Stdout: "[]", When: map[string]faketool.Spec{"dir": row.messages}})
+			code, out, errOut := scan(scanRepo(t))
+			if code != 2 || !strings.Contains(errOut, "did not run") || !strings.Contains(errOut, row.says) {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
 
 // A push publishes a commit's message with its files.
 func TestSecretScanWithTheRealGitleaksReadsCommitMessages(t *testing.T) {

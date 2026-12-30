@@ -45,11 +45,15 @@ const (
 	gitLogEnd   = `{"event":"exit","sid":"s1","code":0}` + "\n"
 )
 
-// fakeScanner stands in for a gitleaks whose git log ran to its end, unless spec says what it ran.
+// fakeScanner stands in for a gitleaks whose git log ran to its end, unless spec says what it ran,
+// and which finds nothing in the commit messages, unless spec says what it does with them.
 func fakeScanner(t *testing.T, spec faketool.Spec) (logPath string) {
 	t.Helper()
 	if spec.GitTrace == "" {
 		spec.GitTrace = gitLogStart + gitLogEnd
+	}
+	if spec.When == nil {
+		spec.When = map[string]faketool.Spec{"dir": {Stdout: "[]"}}
 	}
 	return faketool.Install(t, "gitleaks", spec)
 }
@@ -91,12 +95,18 @@ func scanRepo(t *testing.T) string {
 // oneCall is the arguments of the only run of the stand-in gitleaks.
 func oneCall(t *testing.T, log string) []string {
 	t.Helper()
-	calls := faketool.Calls(t, log)
-	if len(calls) != 1 {
-		t.Fatalf("gitleaks calls = %q, want one", calls)
+	var scans [][]string
+	for _, call := range faketool.Calls(t, log) {
+		_, args, _ := strings.Cut(call, "\t")
+		// The other calls scan commit messages.
+		if fields := strings.Fields(args); len(fields) > 0 && fields[0] == "git" {
+			scans = append(scans, fields)
+		}
 	}
-	_, args, _ := strings.Cut(calls[0], "\t")
-	return strings.Fields(args)
+	if len(scans) != 1 {
+		t.Fatalf("gitleaks scanned the log as %q, want once", scans)
+	}
+	return scans[0]
 }
 
 func noCall(t *testing.T, log string) {

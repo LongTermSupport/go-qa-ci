@@ -4,6 +4,13 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Added
+
+- **`go-qa secret-scan` reads commit messages.** A credential in a message of a scanned commit is a
+  finding, named `(commit message)` with its line and commit, never by value. CI's scan does not
+  read messages, so this can report where CI is clean; with `--all` that includes messages already
+  pushed.
+
 ## v0.18.0 (2026-12-30)
 
 ### Added
