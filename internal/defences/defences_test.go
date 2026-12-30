@@ -173,7 +173,7 @@ func TestCollectSplitsTheStepsAndKeepsTheRecordWithItsBudget(t *testing.T) {
 	cfg := config.Default()
 	root := module(t, map[string]string{"p.go": "package p\n"})
 	listing := collect(t, root, cfg, allSteps(cfg))
-	if len(listing.Runners) != 1 || listing.Runners[0].Name != "test" {
+	if len(listing.Runners) != 2 || listing.Runners[0].Name != "mod" || listing.Runners[1].Name != "test" {
 		t.Errorf("runners = %+v", listing.Runners)
 	}
 	if len(listing.Stages) != 11 || listing.Stages[0].Name != "fmt" {
