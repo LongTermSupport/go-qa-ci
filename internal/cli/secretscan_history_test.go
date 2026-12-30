@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	osexec "os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,18 +56,29 @@ func TestSecretScanCountsTheRangeWithoutAGraft(t *testing.T) {
 func TestSecretScanWithTheRealGitleaksNamesTheCommitUnderTheUsersLogSettings(t *testing.T) {
 	_, err := osexec.LookPath("gitleaks")
 	tooltest.Require(t, "gitleaks", err)
-	for setting, value := range map[string]string{"log.date": "relative", "format.pretty": "oneline"} {
+	// Stands for ssh-keygen, so that a commit can carry a signature that no key made. No allowed
+	// signers are named, so git says on stderr that it cannot verify one it is asked to show.
+	signer := filepath.Join(t.TempDir(), "signer")
+	writeExecutable(t, signer, "#!/bin/sh\n"+
+		"for last; do :; done\n"+
+		"printf '%s\\n' '-----BEGIN SSH SIGNATURE-----' made-up '-----END SSH SIGNATURE-----' >\"$last.sig\"\n")
+	for setting, value := range map[string]string{
+		"log.date": "relative", "format.pretty": "oneline", "log.abbrevCommit": "true",
+		"log.showSignature": "true", "i18n.logOutputEncoding": "UTF-16",
+	} {
 		t.Run(setting, func(t *testing.T) {
 			root := scanRepo(t)
 			writeIn(t, root, "b.txt", madeUpToken()+"\n")
 			gitIn(t, root, "add", ".")
-			gitIn(t, root, "commit", "-q", "-m", "add")
+			gitIn(t, root, "-c", "gpg.format=ssh", "-c", "gpg.ssh.program="+signer, "-c", "user.signingkey="+signer,
+				"-c", "commit.gpgsign=true", "commit", "-q", "-m", "add")
 			sha, err := launchtest.Command(t, "git", "-C", root, "rev-parse", "HEAD").Output()
 			if err != nil {
 				t.Fatal(err)
 			}
 			gitIn(t, root, "config", setting, value)
 			code, out, errOut := scan(root)
+			// Twelve characters, so an abbreviated name is not enough.
 			if code != 1 || !strings.Contains(errOut, "github-pat at b.txt:1 in commit "+string(sha)[:12]) {
 				t.Errorf("got %d\n%s%s", code, out, errOut)
 			}
