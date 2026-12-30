@@ -4,6 +4,8 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+## v0.18.0 (2026-12-30)
+
 ### Added
 
 - **The `ci` check refuses a go-qa-ci release in `go.mod` that is not the commit the workflows
