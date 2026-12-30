@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -51,8 +52,13 @@ func scanGo(name string, data []byte) fileScan {
 	var imports []goImport
 	if !strings.HasSuffix(name, "_test.go") {
 		for _, spec := range file.Imports {
+			// The path is a string literal and may hold escapes, which go reads.
+			path, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return unparseable(err)
+			}
 			imports = append(imports, goImport{
-				path: strings.Trim(spec.Path.Value, "\"`"),
+				path: path,
 				as:   Suppression{Rule: "go::unchecked-import", Path: name, Line: fset.Position(spec.Pos()).Line, Route: RouteUncheckedImport},
 			})
 		}
