@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -254,6 +255,65 @@ func TestSecretScanWithTheRealGitleaksReadsPastTheUsersDiffSettings(t *testing.T
 				t.Errorf("got %d\n%s%s", code, out, errOut)
 			}
 		})
+	}
+}
+
+// gitleaks logs what git wrote to stderr, stops reading and still reports nothing found, so such a
+// scan read an unknown part of the range.
+func TestSecretScanDoesNotPassAScanThatGitComplainedIn(t *testing.T) {
+	faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]", Stderr: "6:00AM ERR [git] fatal: boom\n"})
+	code, out, errOut := scan(scanRepo(t))
+	if code != 2 || !strings.Contains(errOut, "did not run") || !strings.Contains(errOut, "fatal: boom") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+}
+
+func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogFails(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	for name, breakLog := range map[string]func(t *testing.T, root string){
+		// Any git older than the options the verb passes fails in this way, at once.
+		"git refuses to start": func(t *testing.T, root string) {
+			t.Helper()
+			gitIn(t, root, "config", "diff.algorithm", "no-such-algorithm")
+		},
+		"an object is missing": func(t *testing.T, root string) {
+			t.Helper()
+			// The blob of the file the branch adds, whose content is "a\n".
+			const blob = "78981922613b2afb6025042ff6bd878ac1994e85"
+			if err := os.Remove(filepath.Join(root, ".git", "objects", blob[:2], blob[2:])); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			breakLog(t, root)
+			code, out, errOut := scan(root)
+			if code != 2 || !strings.Contains(errOut, "did not run") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
+func TestSecretScanSaysWhichMergesItCannotRead(t *testing.T) {
+	const note = "1 merge(s) of more than two parents"
+	for _, args := range [][]string{nil, {"--all"}} {
+		faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+		root := scanRepo(t)
+		for _, side := range []string{"one", "two"} {
+			gitIn(t, root, "switch", "-q", "-c", side, "main")
+			writeIn(t, root, side+".txt", side+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", side)
+		}
+		gitIn(t, root, "switch", "-q", "change")
+		gitIn(t, root, "merge", "-q", "--no-ff", "-m", "three parents", "one", "two")
+		code, out, errOut := scan(root, args...)
+		if code != 0 || !strings.Contains(errOut, note) {
+			t.Errorf("%q: got %d\n%s%s", args, code, out, errOut)
+		}
 	}
 }
 
