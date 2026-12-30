@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
+
+	"github.com/LongTermSupport/go-qa-ci/internal/root"
 )
 
 const (
@@ -21,6 +23,11 @@ const (
 type mount struct {
 	// prefix is empty for a go.work use entry, whose module's go.mod names it.
 	prefix, dir, base string
+	// only names the module whose files alone the mount serves, by its directory: a replace
+	// directive of a go.mod holds for that module. Empty serves every file.
+	only string
+	// module marks the mount that a go.mod makes of its own directory.
+	module bool
 }
 
 // isModuleFile reports whether the file says where go finds packages. Such a file is read
@@ -36,28 +43,27 @@ func declared(base, named string) string {
 	return filepath.Join(filepath.FromSlash(base), target)
 }
 
-func replaced(base string, replaces []*modfile.Replace) []mount {
+func replaced(base, only string, replaces []*modfile.Replace) []mount {
 	var mounts []mount
 	for _, r := range replaces {
 		// A replacement by another module version is not a directory of this project.
 		if modfile.IsDirectoryPath(r.New.Path) {
-			mounts = append(mounts, mount{prefix: r.Old.Path, dir: declared(base, r.New.Path), base: base})
+			mounts = append(mounts, mount{prefix: r.Old.Path, dir: declared(base, r.New.Path), base: base, only: only})
 		}
 	}
 	return mounts
 }
 
+// scanGoMod keeps the module's path from a file that does not parse, since imports are judged by
+// it whatever else the file says.
 func scanGoMod(name string, data []byte) fileScan {
+	base := path.Dir(name)
+	mounts := []mount{{prefix: modfile.ModulePath(data), dir: base, base: base, module: true}}
 	file, err := modfile.Parse(name, data, nil)
 	if err != nil {
-		return unparseable(err)
+		return fileScan{problem: err.Error(), mounts: mounts}
 	}
-	base := path.Dir(name)
-	mounts := replaced(base, file.Replace)
-	if file.Module != nil {
-		mounts = append(mounts, mount{prefix: file.Module.Mod.Path, dir: base, base: base})
-	}
-	return fileScan{mounts: mounts}
+	return fileScan{mounts: append(mounts, replaced(base, base, file.Replace)...)}
 }
 
 func scanGoWork(name string, data []byte) fileScan {
@@ -66,7 +72,7 @@ func scanGoWork(name string, data []byte) fileScan {
 		return unparseable(err)
 	}
 	base := path.Dir(name)
-	mounts := replaced(base, file.Replace)
+	mounts := replaced(base, "", file.Replace)
 	for _, use := range file.Use {
 		mounts = append(mounts, mount{dir: declared(base, use.Path), base: base})
 	}
@@ -79,11 +85,30 @@ func uncheckedImports(top string, imports []goImport, mounts []mount) []Suppress
 	named := namedMounts(top, mounts)
 	var found []Suppression
 	for _, imported := range imports {
-		if slices.ContainsFunc(named, func(m mount) bool { return leadsLeftOut(top, imported.path, m) }) {
+		own := moduleOf(path.Dir(imported.as.Path), named)
+		if slices.ContainsFunc(named, func(m mount) bool {
+			return (m.only == "" || m.only == own) && leadsLeftOut(top, imported.path, m)
+		}) {
 			found = append(found, imported.as)
 		}
 	}
 	return found
+}
+
+// moduleOf is the directory of the module that dir is in: the nearest one up with a go.mod.
+func moduleOf(dir string, mounts []mount) string {
+	for {
+		if dir == "." || slices.ContainsFunc(mounts, func(m mount) bool { return m.module && m.dir == dir }) {
+			return dir
+		}
+		dir = path.Dir(dir)
+	}
+}
+
+// reportable says whether a file that does not parse is a finding. A module file below the root
+// may be a template or a scaffold that go never loads, and go itself fails on one that it does.
+func reportable(name string, scope []string) bool {
+	return !isModuleFile(path.Base(name)) || path.Dir(name) == "." && root.InScope(name, scope)
 }
 
 // namedMounts gives each go.work use entry the module path of its go.mod. An entry without a
@@ -119,6 +144,10 @@ func leadsLeftOut(top, imported string, m mount) bool {
 	}
 	if !inside {
 		return false
+	}
+	// The name the import uses counts, wherever a link of that name leads.
+	if rest != "" && slices.ContainsFunc(strings.Split(rest, "/"), leftOut) {
+		return true
 	}
 	base := under(top, m.base)
 	target := filepath.Join(under(top, m.dir), filepath.FromSlash(rest))

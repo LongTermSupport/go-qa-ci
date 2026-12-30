@@ -141,13 +141,12 @@ func Scan(dir string, opts Options) (Result, error) {
 		if err != nil {
 			return err
 		}
-		if scanned.problem != "" {
+		mounts = append(mounts, scanned.mounts...)
+		if scanned.problem != "" && reportable(name, opts.Scope) {
 			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: scanned.problem})
-			return nil
 		}
 		result.Suppressions = append(result.Suppressions, scanned.found...)
 		imports = append(imports, scanned.imports...)
-		mounts = append(mounts, scanned.mounts...)
 		return nil
 	})
 	closeErr := handle.Close()
