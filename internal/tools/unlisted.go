@@ -70,8 +70,7 @@ func goTree(project fs.FS, ignored []string) (modules, goDirs map[string]bool, e
 		}
 		base := entry.Name()
 		if entry.IsDir() {
-			if base == "testdata" || base == "vendor" || strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") ||
-				gitscope.Under(name, ignored) || ownRepository(project, name) {
+			if goLeavesOut(base) || gitscope.Under(name, ignored) || ownRepository(project, name) {
 				return fs.SkipDir
 			}
 			return nil
@@ -107,6 +106,68 @@ func (e Executor) checkedModules(project fs.FS) map[string]bool {
 		}
 	}
 	return checked
+}
+
+// usedModules is the modules whose go.mod the mod step checks beside the run's own: each module of
+// the project that a go.work of one of those uses, with the module paths of that workspace. The
+// filters are those of goTree, and a module the configuration leaves out is left out here too.
+func (e Executor) usedModules() (used []string, siblings map[string][]string, err error) {
+	ignored, err := gitscope.Ignored(context.Background(), e.Ctx.Root)
+	if err != nil {
+		return nil, nil, err
+	}
+	project := os.DirFS(e.Ctx.Root)
+	listed := e.modules()
+	siblings = map[string][]string{}
+	for _, module := range listed {
+		members := usedByWork(project, e.Ctx.Root, path.Clean(module))
+		paths := modulePaths(project, members)
+		for _, dir := range members {
+			if dir == "." || slices.Contains(listed, dir) || slices.Contains(used, dir) ||
+				!ours(project, dir, ignored) || e.leftOutModule(dir) {
+				continue
+			}
+			if _, statErr := fs.Stat(project, path.Join(dir, "go.mod")); statErr == nil {
+				used = append(used, dir)
+				siblings[dir] = paths
+			}
+		}
+	}
+	return used, siblings, nil
+}
+
+// ours reports whether dir is part of the project: inside it, not left out by go or by git, and not
+// below another repository's checkout.
+func ours(project fs.FS, dir string, ignored []string) bool {
+	if !fs.ValidPath(dir) || gitscope.Under(dir, ignored) {
+		return false
+	}
+	for ; dir != "."; dir = path.Dir(dir) {
+		if goLeavesOut(path.Base(dir)) || ownRepository(project, dir) {
+			return false
+		}
+	}
+	return true
+}
+
+// goLeavesOut reports whether go's ./... leaves out a directory of this name.
+func goLeavesOut(base string) bool {
+	return base == "testdata" || base == "vendor" || strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_")
+}
+
+// modulePaths is the module path each of the directories' go.mod declares.
+func modulePaths(project fs.FS, dirs []string) []string {
+	var paths []string
+	for _, dir := range dirs {
+		data, err := fs.ReadFile(project, path.Join(dir, "go.mod"))
+		if err != nil {
+			continue
+		}
+		if module := modfile.ModulePath(data); module != "" {
+			paths = append(paths, module)
+		}
+	}
+	return paths
 }
 
 // usedByWork is the directories, from the root, that the go.work in dir uses. There is none where
