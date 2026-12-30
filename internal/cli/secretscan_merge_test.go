@@ -39,6 +39,27 @@ func resolvedMerge(t *testing.T, root, side, file string) string {
 	return string(out[:12])
 }
 
+// Every ref includes a merge the current branch does not hold.
+func TestSecretScanWithTheRealGitleaksNamesAMergeOnlyAnotherRefHolds(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	root := scanRepo(t)
+	merged := resolvedMerge(t, root, "side", "c.txt")
+	gitIn(t, root, "tag", "kept")
+	gitIn(t, root, "switch", "-q", "-c", "elsewhere", "HEAD^1")
+	gitIn(t, root, "branch", "-q", "-f", "change", "HEAD")
+	// Only the tag holds the merge now: a scan of the current branch has nothing to find.
+	if code, out, errOut := scan(root); code != 0 {
+		t.Fatalf("the current branch holds the merge: got %d\n%s%s", code, out, errOut)
+	}
+	code, out, errOut := scan(root, "--all")
+	for _, want := range []string{"github-pat at c.txt:2 in commit " + merged, "1 finding(s)"} {
+		if code != 1 || !strings.Contains(errOut, want) {
+			t.Errorf("no %q: got %d\n%s%s", want, code, out, errOut)
+		}
+	}
+}
+
 // A finding no merge of the range accounts for is still reported.
 func TestSecretScanKeepsAFindingWhoseCommitNoMergeAccountsFor(t *testing.T) {
 	fakeScanner(t, faketool.Spec{Code: foundCode, Stdout: reportWithoutCommit})
