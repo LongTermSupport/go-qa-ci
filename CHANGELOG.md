@@ -10,6 +10,13 @@ Changes that alter what a consuming project sees. The version is the release tag
   which reads as that test hanging. The test and coverage steps now add the package, the limit and
   that it covers all of the package's tests together.
 
+### Fixed
+
+- **`go::unchecked-import` reports more code that nothing checks,** so the suppression step can
+  fail where it passed before: a `replace` or link into a dot-directory or below a `vendor`
+  directory, and the `replace` directives of a `go.work` module outside the project or named by an
+  absolute path.
+
 ## v0.22.0 (2026-12-30)
 
 The suppression, test and coverage steps can fail where they passed before.

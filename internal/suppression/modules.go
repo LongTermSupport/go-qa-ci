@@ -117,13 +117,18 @@ func reportable(name string, scope []string) bool {
 // module and of each use entry's hold for the whole build.
 func namedMounts(top string, mounts []mount) []mount {
 	main := []string{"."}
+	var outside []mount
 	for _, m := range mounts {
 		if m.prefix == "" {
-			main = append(main, filepath.ToSlash(m.dir))
+			dir := inProject(top, m.dir)
+			main = append(main, filepath.ToSlash(dir))
+			if filepath.IsAbs(dir) || escapes(dir) {
+				outside = append(outside, outsideReplaces(top, dir)...)
+			}
 		}
 	}
 	var named []mount
-	for _, m := range mounts {
+	for _, m := range slices.Concat(mounts, outside) {
 		if slices.Contains(main, m.only) {
 			m.only = ""
 		}
@@ -137,6 +142,42 @@ func namedMounts(top string, mounts []mount) []mount {
 		}
 	}
 	return named
+}
+
+// inProject writes a directory of the project given as an absolute path relative to the root, as
+// the walk names it. Any other directory is returned as it is.
+func inProject(top, dir string) string {
+	if !filepath.IsAbs(dir) {
+		return dir
+	}
+	abs, err := filepath.Abs(top)
+	if err != nil {
+		return dir
+	}
+	if rel, err := filepath.Rel(abs, dir); err == nil && !escapes(rel) {
+		return rel
+	}
+	return dir
+}
+
+// escapes reports whether a relative path leads out of the directory it starts from.
+func escapes(rel string) bool {
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// outsideReplaces are the replace directives of a use module outside the project, which the walk
+// does not reach and go applies to the whole build. go itself fails on a file it cannot read.
+func outsideReplaces(top, dir string) []mount {
+	name := filepath.Join(under(top, dir), moduleFile)
+	data, readErr := os.ReadFile(name)
+	if readErr != nil {
+		return nil
+	}
+	file, parseErr := modfile.Parse(name, data, nil)
+	if parseErr != nil {
+		return nil
+	}
+	return replaced(filepath.ToSlash(dir), "", file.Replace)
 }
 
 func under(top, dir string) string {
@@ -167,13 +208,40 @@ func leadsLeftOut(top, imported string, m mount) bool {
 	realTarget, targetErr := filepath.EvalSymlinks(target)
 	if baseErr == nil && targetErr == nil {
 		base, target = realBase, realTarget
+		if realTop, err := filepath.EvalSymlinks(top); err == nil {
+			top = realTop
+		}
 	}
 	below, err := filepath.Rel(base, target)
-	return err == nil && slices.ContainsFunc(strings.Split(filepath.ToSlash(below), "/"), leftOut)
+	if err != nil {
+		return false
+	}
+	parts := strings.Split(filepath.ToSlash(below), "/")
+	return slices.ContainsFunc(parts, leftOut) || hiddenInProject(top, target, parts)
 }
 
-// leftOut reports whether ./... leaves out a directory of this name. A name starting with a dot is
-// left out too, and cannot be imported.
+// hiddenInProject reports whether the target is a directory of the project that is a dot-directory
+// or below one, or below a vendor directory. ./... leaves both out, and no gate reads a directory
+// outside the project whatever its name. parts is the way from the mount's base; where that way
+// goes up, the way from the root is judged instead, so no name above the root counts.
+func hiddenInProject(top, target string, parts []string) bool {
+	fromTop, err := filepath.Rel(top, target)
+	if err != nil || escapes(fromTop) {
+		return false
+	}
+	if parts[0] == ".." {
+		parts = strings.Split(filepath.ToSlash(fromTop), "/")
+	}
+	for i, name := range parts {
+		if name != "." && strings.HasPrefix(name, ".") || name == vendorDir && i < len(parts)-1 {
+			return true
+		}
+	}
+	return false
+}
+
+// leftOut reports whether ./... leaves out a directory of this name wherever it is. A name starting
+// with a dot is left out too but cannot be imported, so it is judged only of where an import leads.
 func leftOut(name string) bool {
 	return name == "testdata" || strings.HasPrefix(name, "_")
 }

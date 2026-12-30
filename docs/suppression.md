@@ -41,7 +41,7 @@ carries it. `covers` is left at its default, `suppressions`.
 | gosec marker                        | `gosec::G104` (one per code named)                                                        |
 | `ast-grep` ignore comment           | the ast-grep rule id as written                                                           |
 | generated-code header               | `go::generated-header`                                                                    |
-| import of a `testdata` or `_` package, which `./...` leaves out, from a file that is not a test; `replace`, `go.work` and symbolic links are followed | `go::unchecked-import` |
+| import of a package `./...` leaves out (`testdata`, `_`, a dot-directory, below `vendor`) from a file that is not a test; `replace`, `go.work` and symbolic links are followed | `go::unchecked-import` |
 | `staticcheck.conf`, a narrowed list | `staticcheck.conf::checks` (a `checks` list without `all` or `inherit`)                   |
 | `staticcheck.conf`, a whitelist     | `staticcheck.conf::initialisms`, `::dot_import_whitelist`, `::http_status_code_whitelist` |
 | golangci-lint configuration         | `golangci.yml::` plus the route below, whatever the file format                           |
