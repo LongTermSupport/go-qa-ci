@@ -68,7 +68,7 @@ func judgeReleases(root string, site pinSite) (findings []finding.Finding, notCh
 // judgeRelease is the refusal of one release, or why it could not be compared, or neither when it
 // is the release of the commit site names.
 func judgeRelease(root string, r release, site pinSite) (refusal string, why uncompared, err error) {
-	if r.replaced && r.version == "" {
+	if r.replaced {
 		return "", "a replace directive stands in for the module", nil
 	}
 	if module.IsPseudoVersion(r.version) {
