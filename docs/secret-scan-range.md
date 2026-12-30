@@ -27,7 +27,10 @@ Exit 0 is clean, 1 is a finding, 2 means the scan did not run. Where the clone h
 `origin/HEAD`, give `--range`.
 
 Also scan once with `--all` before a first push when other local branches exist: that is the range
-CI walks. The scan reads what each commit adds to files; commit messages are not scanned.
+CI walks. The scan reads what each commit adds to files, and what a merge adds to the automatic
+merge of its two parents (git 2.36 or later). Commit messages and files git treats as binary are not
+scanned, nor what a merge of more than two parents adds itself (the verb warns of those). When git
+reports anything while being read, the scan did not run.
 
 ## What trips the default rules
 

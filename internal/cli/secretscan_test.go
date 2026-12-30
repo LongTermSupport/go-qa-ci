@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -24,6 +25,9 @@ const (
 		`"Commit":"0123456789abcdef0123456789abcdef01234567","Match":"` + matched + `","Secret":"` + matched + `"}]`
 
 	foundCode = 3
+
+	// wantLogOpts is what goes before the range in what gitleaks passes to git log.
+	wantLogOpts = "--log-opts=--no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ --diff-merges=remerge"
 )
 
 // scan runs `go-qa secret-scan` on root with the tools on PATH, installing none.
@@ -94,7 +98,7 @@ func TestSecretScanScansWhatTheBranchAddsWithTheScriptsFlags(t *testing.T) {
 			t.Errorf("no %q in the gitleaks arguments: %q", want, args)
 		}
 	}
-	const logOpts = "--log-opts=--no-color --no-textconv refs/remotes/origin/main..HEAD"
+	const logOpts = wantLogOpts + " refs/remotes/origin/main..HEAD"
 	if !strings.Contains(strings.Join(args, " "), logOpts) {
 		t.Errorf("no %q in the gitleaks arguments: %q", logOpts, args)
 	}
@@ -109,8 +113,8 @@ func TestSecretScanScansWhatTheBranchAddsWithTheScriptsFlags(t *testing.T) {
 
 func TestSecretScanTakesARangeOrEveryRef(t *testing.T) {
 	for want, args := range map[string][]string{
-		"--log-opts=--no-color --no-textconv main..change": {"--range", "main..change"},
-		"--log-opts=--no-color --no-textconv --all":        {"--all"},
+		wantLogOpts + " main..change": {"--range", "main..change"},
+		wantLogOpts + " --all":        {"--all"},
 	} {
 		log := faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
 		if code, out, errOut := scan(scanRepo(t), args...); code != 0 {
@@ -243,11 +247,107 @@ func TestSecretScanWithTheRealGitleaksReadsPastTheUsersDiffSettings(t *testing.T
 			for _, setting := range settings {
 				gitIn(t, root, setting...)
 			}
-			writeIn(t, root, "b.txt", "one\n"+madeUpToken()+"\n")
+			writeIn(t, root, "dir/b.txt", "one\n"+madeUpToken()+"\n")
 			gitIn(t, root, "add", ".")
 			gitIn(t, root, "commit", "-q", "-m", "add b")
 			code, out, errOut := scan(root)
-			if code != 1 || !strings.Contains(errOut, "github-pat at b.txt:2 in commit ") {
+			if code != 1 || !strings.Contains(errOut, "github-pat at dir/b.txt:2 in commit ") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
+// gitleaks logs what git wrote to stderr, stops reading and still reports nothing found, so such a
+// scan read an unknown part of the range.
+func TestSecretScanDoesNotPassAScanThatGitComplainedIn(t *testing.T) {
+	faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]", Stderr: "6:00AM ERR [git] fatal: boom\n"})
+	code, out, errOut := scan(scanRepo(t))
+	if code != 2 || !strings.Contains(errOut, "did not run") || !strings.Contains(errOut, "fatal: boom") {
+		t.Errorf("got %d\n%s%s", code, out, errOut)
+	}
+}
+
+func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogFails(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	for name, breakLog := range map[string]func(t *testing.T, root string){
+		// Any git older than the options the verb passes fails in this way, at once.
+		"git refuses to start": func(t *testing.T, root string) {
+			t.Helper()
+			gitIn(t, root, "config", "diff.algorithm", "no-such-algorithm")
+		},
+		"an object is missing": func(t *testing.T, root string) {
+			t.Helper()
+			// The blob of the file the branch adds, whose content is "a\n".
+			const blob = "78981922613b2afb6025042ff6bd878ac1994e85"
+			if err := os.Remove(filepath.Join(root, ".git", "objects", blob[:2], blob[2:])); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			breakLog(t, root)
+			code, out, errOut := scan(root)
+			if code != 2 || !strings.Contains(errOut, "did not run") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
+func TestSecretScanSaysWhichMergesItCannotRead(t *testing.T) {
+	const note = "1 merge(s) of more than two parents"
+	for _, args := range [][]string{nil, {"--all"}} {
+		faketool.Install(t, "gitleaks", faketool.Spec{Stdout: "[]"})
+		root := scanRepo(t)
+		for _, side := range []string{"one", "two"} {
+			gitIn(t, root, "switch", "-q", "-c", side, "main")
+			writeIn(t, root, side+".txt", side+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", side)
+		}
+		gitIn(t, root, "switch", "-q", "change")
+		gitIn(t, root, "merge", "-q", "--no-ff", "-m", "three parents", "one", "two")
+		code, out, errOut := scan(root, args...)
+		if code != 0 || !strings.Contains(errOut, note) {
+			t.Errorf("%q: got %d\n%s%s", args, code, out, errOut)
+		}
+	}
+}
+
+// git log prints no diff for a merge unless asked, and a merge can add lines of its own.
+func TestSecretScanWithTheRealGitleaksReadsWhatAMergeItselfAdds(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	for name, row := range map[string]struct {
+		file  string
+		merge []string
+	}{
+		// A folder really called b keeps its name.
+		"a file added by the merge": {"b/m.txt", []string{"merge", "-q", "--no-ff", "--no-commit", "side"}},
+		// Both branches add c.txt, so merging it again conflicts and the merge holds a resolution.
+		"a resolved conflict": {"c.txt", []string{"merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "side"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			gitIn(t, root, "switch", "-q", "-c", "side", "main")
+			writeIn(t, root, "c.txt", "side\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "side")
+			gitIn(t, root, "switch", "-q", "change")
+			if row.file == "c.txt" {
+				writeIn(t, root, "c.txt", "change\n")
+				gitIn(t, root, "add", ".")
+				gitIn(t, root, "commit", "-q", "-m", "change c")
+			}
+			gitIn(t, root, row.merge...)
+			writeIn(t, root, row.file, "one\n"+madeUpToken()+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "merge")
+			code, out, errOut := scan(root)
+			if code != 1 || !strings.Contains(errOut, "github-pat at "+row.file+":2 in commit ") {
 				t.Errorf("got %d\n%s%s", code, out, errOut)
 			}
 		})

@@ -19,9 +19,12 @@ import (
 
 const (
 	scanner = "gitleaks"
+	// gitComplaint marks the lines gitleaks logs for what git wrote to stderr.
+	gitComplaint = "[git] "
 	// scanLogOpts is put before the range in what gitleaks passes to git log. gitleaks reads what git
-	// log prints, and a forced colour or a textconv driver in the user's settings would change it.
-	scanLogOpts = "--log-opts=--no-color --no-textconv "
+	// log prints, so the user's settings must not change it (colour, a textconv driver, the path
+	// prefixes), and a merge must show the lines it adds itself, which git log leaves out unasked.
+	scanLogOpts = "--log-opts=--no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ --diff-merges=remerge "
 	// scanFoundCode is the status gitleaks is told to exit with on a finding. It gives 1 to its own
 	// failures, which must not read as a finding.
 	scanFoundCode  = 3
@@ -109,6 +112,9 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 			return nil, false, commits, nil
 		}
 	}
+	if err = noteUnreadMerges(ctx, top, commits, all, stderr); err != nil {
+		return nil, false, "", err
+	}
 	if err = ensureTools(ctx, newToolchain, []string{scanner}, stderr); err != nil {
 		return nil, false, "", err
 	}
@@ -116,7 +122,66 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 		return nil, false, "", err
 	}
 	findings, err = runGitleaks(ctx, top, commits)
+	if err == nil {
+		err = mendMergePaths(ctx, top, findings)
+	}
 	return findings, true, commits, err
+}
+
+// noteUnreadMerges says how many commits of the range are merges of more than two parents: git has
+// no automatic merge to compare those with, so what they add themselves is not scanned.
+func noteUnreadMerges(ctx context.Context, top, commits string, all bool, stderr io.Writer) error {
+	args := []string{"rev-list", "--count", "--min-parents=3"}
+	if !all {
+		args = append(args, "--end-of-options")
+	}
+	count, err := gitOutput(ctx, top, append(args, commits, "--")...)
+	if err != nil {
+		return err
+	}
+	if count == "0" {
+		return nil
+	}
+	if code := emit(stderr, ExitOK, "go-qa secret-scan: warning: %s merge(s) of more than two parents in %s: what they add themselves is not scanned",
+		count, commits); code != ExitOK {
+		return errors.New("the warning about unread merges could not be written")
+	}
+	return nil
+}
+
+// mendMergePaths takes the diff's b/ off a path that still carries it. git writes a line of its own
+// into the diff of a file a merge had to resolve, and gitleaks then keeps the prefix. The commit
+// says which of the two names it holds.
+func mendMergePaths(ctx context.Context, top string, findings []scanFinding) error {
+	for i, f := range findings {
+		rest, prefixed := strings.CutPrefix(f.File, "b/")
+		if !prefixed {
+			continue
+		}
+		asReported, err := commitHolds(ctx, top, f.Commit, f.File)
+		if err != nil {
+			return err
+		}
+		if asReported {
+			continue
+		}
+		without, err := commitHolds(ctx, top, f.Commit, rest)
+		if err != nil {
+			return err
+		}
+		if without {
+			findings[i].File = rest
+		}
+	}
+	return nil
+}
+
+func commitHolds(ctx context.Context, top, commit, path string) (bool, error) {
+	out, err := runners.Capture(ctx, top, "git", "cat-file", "-e", commit+":"+path)
+	if err != nil {
+		return false, err
+	}
+	return out.Code == 0, nil
 }
 
 // scanRange is the range asked for, or what HEAD adds to origin's default branch. gitleaks splits
@@ -176,6 +241,12 @@ func runGitleaks(ctx context.Context, top, commits string) (findings []scanFindi
 		scanLogOpts+commits, top)
 	if err != nil {
 		return nil, err
+	}
+	// gitleaks logs what git writes to stderr, stops reading and may still report nothing found.
+	for line := range strings.Lines(out.Stderr) {
+		if strings.Contains(line, gitComplaint) {
+			return nil, fmt.Errorf("git failed while gitleaks was reading it: %s", strings.TrimSpace(line))
+		}
 	}
 	switch out.Code {
 	case 0:
