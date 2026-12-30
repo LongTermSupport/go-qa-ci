@@ -14,7 +14,7 @@ import (
 
 	"github.com/LongTermSupport/go-qa-ci/internal/cli"
 	"github.com/LongTermSupport/go-qa-ci/internal/faketool"
-	"github.com/LongTermSupport/go-qa-ci/internal/launchtest"
+	"github.com/LongTermSupport/go-qa-ci/internal/launch/launchtest"
 	"github.com/LongTermSupport/go-qa-ci/internal/tooltest"
 )
 
