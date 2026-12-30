@@ -21,8 +21,8 @@ import (
 
 // unlistedModules is a finding for every module of the project that no per-module step reads: it
 // holds Go, and it is not listed, not used by a go.work and not left out with a reason. Modules go
-// itself leaves out (testdata, vendor, a name starting with "." or "_") and git-ignored ones are
-// no part of the project.
+// itself leaves out (testdata, vendor, a name starting with "." or "_"), git-ignored ones and those
+// of another repository are no part of the project.
 func (e Executor) unlistedModules() ([]finding.Finding, error) {
 	ignored, err := gitscope.Ignored(context.Background(), e.Ctx.Root)
 	if err != nil {
@@ -45,7 +45,7 @@ func (e Executor) unlistedModules() ([]finding.Finding, error) {
 	checked := e.checkedModules(project)
 	var findings []finding.Finding
 	for _, dir := range slices.Sorted(maps.Keys(holding)) {
-		if checked[dir] || e.leftOutModule(dir) || !parses(project, path.Join(dir, "go.mod")) {
+		if checked[dir] || e.leftOutModule(dir) {
 			continue
 		}
 		findings = append(findings, finding.Finding{
@@ -71,7 +71,7 @@ func goTree(project fs.FS, ignored []string) (modules, goDirs map[string]bool, e
 		base := entry.Name()
 		if entry.IsDir() {
 			if base == "testdata" || base == "vendor" || strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") ||
-				gitscope.Under(name, ignored) {
+				gitscope.Under(name, ignored) || ownRepository(project, name) {
 				return fs.SkipDir
 			}
 			return nil
@@ -86,6 +86,13 @@ func goTree(project fs.FS, ignored []string) (modules, goDirs map[string]bool, e
 		return nil
 	})
 	return modules, goDirs, err
+}
+
+// ownRepository reports whether dir is another repository: a checked-out submodule or a clone,
+// whose code this project's gate does not own.
+func ownRepository(project fs.FS, dir string) bool {
+	_, err := fs.Stat(project, path.Join(dir, ".git"))
+	return err == nil
 }
 
 // checkedModules are the module directories some step reads: the listed ones, and those a go.work
@@ -138,15 +145,4 @@ func (e Executor) leftOutModule(dir string) bool {
 		matched, err := glob.Match(m.Path, dir)
 		return err == nil && matched
 	})
-}
-
-// parses reports whether go could load the go.mod: one that does not parse is a template or a
-// scaffold, which nothing builds.
-func parses(project fs.FS, name string) bool {
-	data, readErr := fs.ReadFile(project, name)
-	if readErr != nil {
-		return false
-	}
-	_, parseErr := modfile.Parse(name, data, nil)
-	return parseErr == nil
 }
