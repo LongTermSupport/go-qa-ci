@@ -206,6 +206,8 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		{"unknown slow packages mode", "[test]\nslow_packages = \"warn\"\n", []string{"test.slow_packages", "warn", "report", "block"}},
 		{"empty slow packages mode", "[test]\nslow_packages = \"\"\n", []string{"test.slow_packages"}},
 		{"package parallelism that is no integer", "[test]\npackage_parallelism = \"four\"\n", []string{"PackageParallelism"}},
+		{"module left out without a reason", "[[modules_left_out]]\npath = \"x\"\n", []string{"modules_left_out", "needs a reason"}},
+		{"module left out by a bad pattern", "[[modules_left_out]]\npath = \"[\"\nreason = \"r\"\n", []string{"modules_left_out", "does not parse"}},
 		{"unknown tier", "[record.trust]\nmodels = { x = \"cosmic\" }\n", []string{"cosmic"}},
 		{"record of wrong type", "record = 5\n", []string{"record", "path or a table"}},
 		{"coverage above 100", "[coverage]\nfail_under_statements = 101\n", []string{"fail_under_statements", "100"}},
