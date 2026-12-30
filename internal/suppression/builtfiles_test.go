@@ -11,13 +11,13 @@ import (
 
 const silenced = "package p\n\nfunc F() {} //nolint:unused // because\n"
 
-func write(t *testing.T, dir, name, text string) {
+func writeSilenced(t *testing.T, dir, name string) {
 	t.Helper()
 	path := filepath.Join(dir, filepath.FromSlash(name))
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(silenced), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -41,9 +41,9 @@ func found(t *testing.T, dir string) (suppressions, unparseable []string) {
 // named vendor: that one is built and linted.
 func TestScanReadsAPackageWhoseDirectoryIsNamedVendor(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "internal/vendor/kept.go", silenced)
-	write(t, dir, "vendor/kept.go", silenced)
-	write(t, dir, "vendor/example.com/dep/dep.go", silenced)
+	writeSilenced(t, dir, "internal/vendor/kept.go")
+	writeSilenced(t, dir, "vendor/kept.go")
+	writeSilenced(t, dir, "vendor/example.com/dep/dep.go")
 	got, _ := found(t, dir)
 	want := []string{"unused@internal/vendor/kept.go:3", "unused@vendor/kept.go:3"}
 	if !slices.Equal(got, want) {
@@ -55,8 +55,8 @@ func TestScanReadsAPackageWhoseDirectoryIsNamedVendor(t *testing.T) {
 // out of the project cannot be read here, and is reported as unreadable rather than passed over.
 func TestScanReadsASymlinkedGoFile(t *testing.T) {
 	dir, outside := t.TempDir(), t.TempDir()
-	write(t, dir, "testdata/source.txt", silenced)
-	write(t, outside, "away.go", silenced)
+	writeSilenced(t, dir, "testdata/source.txt")
+	writeSilenced(t, outside, "away.go")
 	for link, target := range map[string]string{
 		"linked.go": filepath.Join("testdata", "source.txt"),
 		"away.go":   filepath.Join(outside, "away.go"),
