@@ -173,7 +173,7 @@ func mendMergeFindings(ctx context.Context, top, commits string, all bool, findi
 	}
 	// Only a merge has such a line, so a scan of each merge alone says which one a finding is in.
 	args := []string{"rev-list", "--min-parents=2", "--max-parents=2"}
-	if true {
+	if !all {
 		args = append(args, "--end-of-options")
 	}
 	merges, err := gitOutput(ctx, top, append(args, commits, "--")...)
@@ -184,7 +184,7 @@ func mendMergeFindings(ctx context.Context, top, commits string, all bool, findi
 	for _, merge := range strings.Fields(merges) {
 		alone, err := runGitleaks(ctx, top, "--no-walk "+merge)
 		if err != nil {
-			continue
+			return nil, err
 		}
 		for _, f := range alone {
 			if f.Commit != "" {
@@ -193,7 +193,10 @@ func mendMergeFindings(ctx context.Context, top, commits string, all bool, findi
 			f.File, f.Commit = strings.TrimPrefix(f.File, scanDstPrefix), merge
 			attributed = append(attributed, f)
 		}
-		break
+	}
+	// A finding is better listed twice than lost.
+	if len(attributed) < len(unnamed) {
+		attributed = append(attributed, unnamed...)
 	}
 	return append(named, attributed...), nil
 }
