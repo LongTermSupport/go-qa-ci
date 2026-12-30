@@ -12,7 +12,8 @@ Changes that alter what a consuming project sees. The version is the release tag
   and commit, never by value. The default is what `HEAD` adds to origin's default branch;
   `--range <revisions>` names other commits and `--all` every ref. It exits 1 on a finding and 2
   when the scan did not run. Unlike the script it also reads the lines a merge commit itself adds,
-  which needs git 2.36 or later. A scan in which git reports anything has not run (exit 2).
+  which needs git 2.36 or later, and the files git takes for binary. A scan in which git reports
+  anything has not run (exit 2).
 
 ## v0.17.0 (2026-12-29)
 
