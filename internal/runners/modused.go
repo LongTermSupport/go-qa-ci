@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"golang.org/x/mod/modfile"
 )
 
 const untidy = "go.mod or go.sum is not tidy; run `go mod tidy` and commit the result\n"
@@ -70,8 +73,12 @@ func tidyUsed(ctx context.Context, dir string, siblings []string) (string, error
 		return "", err
 	}
 	diff := strings.TrimSpace(lenient.Stdout)
+	goMod, err := fs.ReadFile(os.DirFS(dir), "go.mod")
+	if err != nil {
+		return "", fmt.Errorf("reading go.mod of %s: %w", dir, err)
+	}
 	switch {
-	case !onlySiblingsUnresolved(lenient.Stderr, siblings) || lenient.Code != 0 && diff == "":
+	case !onlySiblingsUnresolved(lenient.Stderr, modfile.ModulePath(goMod), siblings) || lenient.Code != 0 && diff == "":
 		return "go mod tidy failed\n" + strings.TrimSpace(strict.Stderr), nil
 	case diff != "":
 		return untidy + diff, nil
@@ -81,35 +88,52 @@ func tidyUsed(ctx context.Context, dir string, siblings []string) (string, error
 }
 
 // onlySiblingsUnresolved reports whether every load error go mod tidy printed is for a package of a
-// sibling module. An error is a tab-indented "package: reason" line under a "go: ... imports" or
-// "tested by" chain; any other "go:" line but its progress notes is an error of another kind.
-func onlySiblingsUnresolved(stderr string, siblings []string) bool {
-	found := false
+// sibling module, and not of the module's own. An error is a "go: ... imports" or "tested by" head,
+// more such lines indented by a tab, then a "package: reason" line; what follows that line is the
+// reason going on. Any other "go:" line but a progress note is an error of another kind.
+func onlySiblingsUnresolved(stderr, own string, siblings []string) bool {
+	awaiting, found := false, false
 	for line := range strings.Lines(stderr) {
 		line = strings.TrimRight(line, "\n")
 		if text, isGo := strings.CutPrefix(line, "go: "); isGo {
-			if !goProgress(text) {
+			switch {
+			case chainLine(text) && !awaiting:
+				awaiting = true
+			case !goProgress(text):
 				return false
 			}
 			continue
 		}
 		indented, isIndented := strings.CutPrefix(line, "\t")
-		pkg, _, isError := strings.Cut(indented, ": ")
-		if !isIndented || !isError || strings.ContainsAny(pkg, " \t") {
+		if !awaiting || !isIndented || chainLine(indented) {
 			continue
 		}
-		if !slices.ContainsFunc(siblings, func(s string) bool { return pkg == s || strings.HasPrefix(pkg, s+"/") }) {
+		pkg, _, isError := strings.Cut(indented, ": ")
+		if !isError || !ofSibling(pkg, own, siblings) {
 			return false
 		}
-		found = true
+		awaiting, found = false, true
 	}
-	return found
+	return found && !awaiting
 }
 
-// goProgress reports whether the text of a "go:" line is a progress note or the head of an import
-// chain.
+func chainLine(text string) bool {
+	return strings.HasSuffix(text, " imports") || strings.HasSuffix(text, " tested by")
+}
+
+// goProgress reports whether the text of a "go:" line is a progress note.
 func goProgress(text string) bool {
-	return strings.HasSuffix(text, " imports") || strings.HasSuffix(text, " tested by") ||
-		strings.HasPrefix(text, "downloading ") || strings.HasPrefix(text, "found ") ||
+	return strings.HasPrefix(text, "downloading ") || strings.HasPrefix(text, "found ") ||
 		strings.HasPrefix(text, "finding module for package ")
+}
+
+// ofSibling reports whether the module path that most closely contains pkg is a sibling's.
+func ofSibling(pkg, own string, siblings []string) bool {
+	closest := ""
+	for _, module := range append(slices.Clone(siblings), own) {
+		if (pkg == module || strings.HasPrefix(pkg, module+"/")) && len(module) > len(closest) {
+			closest = module
+		}
+	}
+	return closest != "" && closest != own
 }

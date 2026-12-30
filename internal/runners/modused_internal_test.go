@@ -28,7 +28,7 @@ func TestOnlyTheFirstLineOfALoadErrorNamesItsPackage(t *testing.T) {
 		"an error of another kind":  {stderr: head + "\texample.com/sib: x\ngo: updates to go.mod needed\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := onlySiblingsUnresolved(row.stderr, siblings); got != row.tolerated {
+			if got := onlySiblingsUnresolved(row.stderr, "example.com/extra", siblings); got != row.tolerated {
 				t.Errorf("tolerated = %v, want %v\n%s", got, row.tolerated, row.stderr)
 			}
 		})
