@@ -81,7 +81,7 @@ func assertNotCompared(t *testing.T, files map[string]string, file, reason strin
 		t.Fatalf("found %v", found)
 	}
 	if len(unchecked) != 1 || !strings.HasPrefix(unchecked[0], "not checked: "+file+":") ||
-		!strings.Contains(unchecked[0], reason) {
+		!strings.Contains(unchecked[0], "is not compared") || !strings.Contains(unchecked[0], reason) {
 		t.Fatalf("not checked %v, want one line for %s naming %q", unchecked, file, reason)
 	}
 }
@@ -163,13 +163,13 @@ func TestAReplacedModuleIsNamedAsNotCompared(t *testing.T) {
 		"qa/go.mod", "replace")
 }
 
-func TestAGoModWithoutGoQaCIAddsNothingToTheScan(t *testing.T) {
+func TestAGoModWithoutGoQaCISaysNoReleaseIsCompared(t *testing.T) {
 	moduleCache(t, nil)
-	_, unchecked := scanPinsRaw(t, map[string]string{
+	found, unchecked := scanPinsRaw(t, map[string]string{
 		ciWorkflow: gate(shaA),
 		"go.mod":   "module example.test/m\n\ngo 1.26\n",
 	})
-	if len(unchecked) != 1 || !strings.HasPrefix(unchecked[0], releaseNotChecked) {
-		t.Fatalf("not checked %v", unchecked)
+	if len(found) != 0 || len(unchecked) != 1 || unchecked[0] != noRelease {
+		t.Fatalf("found %v, not checked %v", found, unchecked)
 	}
 }
