@@ -8,8 +8,10 @@ is not a full 40-character commit (a branch, a tag, a short commit) is flagged t
 
 A `require` of go-qa-ci in a `go.mod` of the project whose release is not the commit the workflow
 places name is flagged at its line. The release's commit is read from the Go module cache; a
-pseudo-version names it by its last 12 characters. A `go.mod` under `testdata`, `vendor` or a
-directory starting with `.` or `_` is not read.
+pseudo-version names it by its last 12 characters. A release the cache records as fetched from
+another tag is flagged too; one fetched by a branch is compared by its commit. A `go.mod` under
+`testdata`, `vendor` or a directory starting with `.` or `_` is not read; any other that does not
+parse fails the check.
 
 ## Why
 

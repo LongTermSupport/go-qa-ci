@@ -82,8 +82,9 @@ func judgeRelease(root string, r release, site pinSite) (refusal string, why unc
 	switch {
 	case strings.TrimSuffix(info.Origin.URL, ".git") != goQaCIRepo:
 		return "", "its module cache entry was fetched from another repository", nil
-	// Some ways of fetching record no ref: the commit alone is then what is compared.
-	case info.Origin.Ref != "" && info.Origin.Ref != "refs/tags/"+r.version:
+	// Only a tag can name another release: an entry fetched by a branch, or one that records no
+	// ref, is compared by its commit.
+	case strings.HasPrefix(info.Origin.Ref, "refs/tags/") && info.Origin.Ref != "refs/tags/"+r.version:
 		return fmt.Sprintf("go.mod requires go-qa-ci %s, but its module cache entry was fetched from %q; "+
 			"fetch the release again", r.version, info.Origin.Ref), "", nil
 	case info.Origin.Hash != site.ref:
