@@ -25,9 +25,10 @@ const (
 	// scanLogOpts is put before the range in what gitleaks passes to git log. gitleaks reads what git
 	// log prints, so the user's settings must not change it (colour, a textconv driver, the path
 	// prefixes), a file git takes for binary must show its lines, and a merge must show the lines it
-	// adds itself; git log leaves both out unasked.
+	// adds itself; git log leaves both out unasked. A first commit must show its files too, which
+	// log.showRoot turns off.
 	scanLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=" + scanDstPrefix +
-		" --diff-merges=remerge "
+		" --diff-merges=remerge --root "
 	// scanDstPrefix is a folder name no project has, so a path that still starts with it is one
 	// gitleaks did not take it off.
 	scanDstPrefix = "go-qa-dst/"
@@ -77,8 +78,11 @@ func runSecretScan(root string, args []string, newToolchain ToolchainFactory, st
 	// What was found before a scan failed is still reported.
 	inMessage := false
 	for _, f := range findings {
-		code := emit(stderr, ExitFailure, "go-qa secret-scan: %s at %s:%d in commit %.*s",
-			f.RuleID, f.File, f.StartLine, shortCommit, f.Commit)
+		where := fmt.Sprintf("commit %.*s", shortCommit, f.Commit)
+		if f.Commit == "" {
+			where = "a commit gitleaks did not name"
+		}
+		code := emit(stderr, ExitFailure, "go-qa secret-scan: %s at %s:%d in %s", f.RuleID, f.File, f.StartLine, where)
 		if code != ExitFailure {
 			return code
 		}
@@ -288,7 +292,7 @@ func scanDiffs(ctx context.Context, top, commits, work string, flags []string) (
 	// git's own record of each process it ran: gitleaks does not tell a log that ended from one
 	// that was killed or failed without a word.
 	tracePath := filepath.Join(work, "git-trace")
-	env := append(gitleaksSettingsCleared(os.Environ()), "GIT_TRACE2_EVENT="+tracePath, asPushed)
+	env := append(append(gitleaksSettingsCleared(os.Environ()), "GIT_TRACE2_EVENT="+tracePath), asPushed...)
 	out, err := runners.CaptureEnv(ctx, top, env, scanner,
 		append(append([]string{"git"}, flags...), scanLogOpts+commits, top)...)
 	if err != nil {
@@ -380,13 +384,14 @@ func gitleaksSettingsCleared(env []string) []string {
 	return cleared
 }
 
-// asPushed has git read each commit itself, which is what a push sends, not what git replace shows
-// in its place.
-const asPushed = "GIT_NO_REPLACE_OBJECTS=1"
+// asPushed has git read each commit and its parents as a push sends them: not what git replace shows
+// in a commit's place, nor the parents a graft gives it. The graft file named cannot exist, and git
+// says nothing of one that does not.
+var asPushed = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null/no-grafts"}
 
 // gitOutput is what a git command run in dir prints, trimmed; a failing command is an error.
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := runners.CaptureEnv(ctx, dir, []string{asPushed}, "git", args...)
+	out, err := runners.CaptureEnv(ctx, dir, asPushed, "git", args...)
 	if err != nil {
 		return "", err
 	}
