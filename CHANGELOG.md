@@ -4,6 +4,10 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+## v0.20.0 (2026-12-30)
+
+The local scan is stricter again: `go-qa secret-scan` can report where it was clean before.
+
 ### Changed
 
 - **`go-qa secret-scan` reads more of what a push publishes:** what a merge of more than two parents
