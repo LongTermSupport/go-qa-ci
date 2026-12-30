@@ -74,6 +74,16 @@ func runSecretScan(root string, args []string, newToolchain ToolchainFactory, st
 	}
 	ctx := context.Background()
 	findings, scanned, commits, err := scanCommits(ctx, root, *revisions, *all, newToolchain, stderr)
+	// What was found before a scan failed is still reported.
+	inMessage := false
+	for _, f := range findings {
+		code := emit(stderr, ExitFailure, "go-qa secret-scan: %s at %s:%d in commit %.*s",
+			f.RuleID, f.File, f.StartLine, shortCommit, f.Commit)
+		if code != ExitFailure {
+			return code
+		}
+		inMessage = inMessage || f.File == messageFile
+	}
 	if err != nil {
 		return emit(stderr, ExitUsage, "go-qa secret-scan: the scan did not run: %v", err)
 	}
@@ -83,15 +93,11 @@ func runSecretScan(root string, args []string, newToolchain ToolchainFactory, st
 	if len(findings) == 0 {
 		return emit(stdout, ExitOK, "go-qa secret-scan: clean (%s)", commits)
 	}
-	for _, f := range findings {
-		code := emit(stderr, ExitFailure, "go-qa secret-scan: %s at %s:%d in commit %.*s",
-			f.RuleID, f.File, f.StartLine, shortCommit, f.Commit)
-		if code != ExitFailure {
-			return code
-		}
+	advice := "take each value out of the commit that added it before it is pushed"
+	if inMessage {
+		advice += "; for a commit message, reword the message before the push, and where it is pushed already rotate the value (--all goes on reporting it)"
 	}
-	return emit(stderr, ExitFailure, "go-qa secret-scan: %d finding(s) in %s; take each value out of the commit that added it before it is pushed",
-		len(findings), commits)
+	return emit(stderr, ExitFailure, "go-qa secret-scan: %d finding(s) in %s; %s", len(findings), commits, advice)
 }
 
 // scanCommits resolves what to scan and scans it. scanned is false when the range holds no commit.
@@ -130,6 +136,11 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 	findings, err = runGitleaks(ctx, top, commits)
 	if err == nil {
 		findings, err = mendMergeFindings(ctx, top, commits, all, findings)
+	}
+	if err == nil {
+		var inMessages []scanFinding
+		inMessages, err = scanMessages(ctx, top, commits, all)
+		findings = append(findings, inMessages...)
 	}
 	return findings, true, commits, err
 }
@@ -231,35 +242,54 @@ func refuseSuppressionFiles(top string) error {
 	return nil
 }
 
-// runGitleaks scans commits of the repository at top. The configuration (the default rules plus
-// the placeholder allowlist built into go-qa) and an empty ignore directory are written outside the
-// repository, so nothing there can shadow them.
-func runGitleaks(ctx context.Context, top, commits string) (findings []scanFinding, err error) {
+// withScanner calls scan with a working directory and the flags every scan has. The configuration
+// (the default rules plus the placeholder allowlist built into go-qa) and an empty ignore directory
+// are written there, outside the repository, so nothing in it can shadow them.
+func withScanner(scan func(work string, flags []string) error) (err error) {
 	list, err := placeholders.Load()
 	if err != nil {
-		return nil, fmt.Errorf("the placeholder list built into go-qa: %w", err)
+		return fmt.Errorf("the placeholder list built into go-qa: %w", err)
 	}
 	work, err := os.MkdirTemp("", "go-qa-gitleaks-")
 	if err != nil {
-		return nil, fmt.Errorf("a working directory: %w", err)
+		return fmt.Errorf("a working directory: %w", err)
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
 	configPath, ignorePath := filepath.Join(work, "gitleaks.toml"), filepath.Join(work, "ignore")
 	if err = os.Mkdir(ignorePath, scanDirMode); err != nil {
-		return nil, fmt.Errorf("a working directory: %w", err)
+		return fmt.Errorf("a working directory: %w", err)
 	}
 	if err = os.WriteFile(configPath, list.GitleaksConfig(), scanConfigMode); err != nil {
-		return nil, fmt.Errorf("writing the scan configuration: %w", err)
+		return fmt.Errorf("writing the scan configuration: %w", err)
 	}
+	return scan(work, []string{
+		"--no-banner", "--redact", "--ignore-gitleaks-allow",
+		"--gitleaks-ignore-path", ignorePath, "--config", configPath,
+		"--exit-code", fmt.Sprint(scanFoundCode), "--report-format", "json", "--report-path", "-",
+	})
+}
+
+// runGitleaks scans what commits of the repository at top add to files.
+func runGitleaks(ctx context.Context, top, commits string) (findings []scanFinding, err error) {
+	err = withScanner(func(work string, flags []string) error {
+		var scanErr error
+		findings, scanErr = scanDiffs(ctx, top, commits, work, flags)
+		return scanErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return findings, nil
+}
+
+// scanDiffs is runGitleaks in its working directory.
+func scanDiffs(ctx context.Context, top, commits, work string, flags []string) ([]scanFinding, error) {
 	// git's own record of each process it ran: gitleaks does not tell a log that ended from one
 	// that was killed or failed without a word.
 	tracePath := filepath.Join(work, "git-trace")
 	env := append(gitleaksSettingsCleared(os.Environ()), "GIT_TRACE2_EVENT="+tracePath)
 	out, err := runners.CaptureEnv(ctx, top, env, scanner,
-		"git", "--no-banner", "--redact", "--ignore-gitleaks-allow",
-		"--gitleaks-ignore-path", ignorePath, "--config", configPath,
-		"--exit-code", fmt.Sprint(scanFoundCode), "--report-format", "json", "--report-path", "-",
-		scanLogOpts+commits, top)
+		append(append([]string{"git"}, flags...), scanLogOpts+commits, top)...)
 	if err != nil {
 		return nil, err
 	}

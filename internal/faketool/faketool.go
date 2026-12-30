@@ -35,6 +35,9 @@ type Spec struct {
 	GitTrace string
 	// Code is the exit code.
 	Code int
+	// When replaces, for an invocation whose first argument it names, the output, git trace and exit
+	// code above. It is for a program the code under test runs in more than one way.
+	When map[string]Spec
 }
 
 func envName(name string) string {
@@ -137,6 +140,11 @@ func act(encoded string) (code int, err error) {
 	_, writeErr := fmt.Fprintf(file, "%s\t%s\n", dir, strings.Join(os.Args[1:], " "))
 	if err = errors.Join(writeErr, file.Close()); err != nil {
 		return 0, fmt.Errorf("writing the log: %w", err)
+	}
+	if len(os.Args) > 1 {
+		if other, named := spec.When[os.Args[1]]; named {
+			spec = other
+		}
 	}
 	if err = appendGitTrace(spec.GitTrace); err != nil {
 		return 0, fmt.Errorf("writing the git trace: %w", err)
