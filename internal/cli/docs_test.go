@@ -36,7 +36,6 @@ func TestRuleDocHonoursAConfiguredDocsDir(t *testing.T) {
 }
 
 func TestRuleDocUnknownIdentifierExitsOne(t *testing.T) {
-	t.Parallel()
 	r := exec("--root", module(t, ""), "rule-doc", "no.such.rule")
 	if r.code != 1 || r.out != "" || !strings.Contains(r.err, "no.such.rule") || !strings.Contains(r.err, "dangling") {
 		t.Errorf("got %+v", r)
@@ -94,7 +93,6 @@ func projectRuleModule(t *testing.T) string {
 }
 
 func TestDocsCheckReportsAProjectAstGrepRuleWithoutAPageAsDangling(t *testing.T) {
-	t.Parallel()
 	root := projectRuleModule(t)
 	check := exec("--root", root, "docs-check")
 	if check.code != 1 || !strings.Contains(check.err, "gqaci.docs.dangling") || !strings.Contains(check.err, "no-println") {
