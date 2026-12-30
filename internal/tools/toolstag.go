@@ -1,15 +1,16 @@
 package tools
 
 import (
-	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"strings"
 )
 
-// toolsTag is the build tag of the tools.go convention: imports that pin a tool's version and are
-// never built.
-const toolsTag = "tools"
+// toolsConstraint is the build constraint of the tools.go convention: imports that pin a tool's
+// version and are never built. Only this whole line is recognised, so a file with any other
+// constraint counts as Go that a build may take.
+const toolsConstraint = "//go:build tools"
 
 // needsToolsTag reports whether no build takes the Go file without the tools tag. A file that does
 // not read or parse is not said to.
@@ -27,27 +28,10 @@ func needsToolsTag(project fs.FS, name string) bool {
 			break
 		}
 		for _, comment := range group.List {
-			if !constraint.IsGoBuild(comment.Text) {
-				continue
+			if strings.TrimSpace(comment.Text) == toolsConstraint {
+				return true
 			}
-			expr, exprErr := constraint.Parse(comment.Text)
-			return exprErr == nil && requiresTools(expr)
 		}
 	}
 	return false
-}
-
-// requiresTools reports whether expr is false wherever the tools tag is not set, as far as its
-// ands and ors show; a negation is not said to require it.
-func requiresTools(expr constraint.Expr) bool {
-	switch e := expr.(type) {
-	case *constraint.TagExpr:
-		return e.Tag == toolsTag
-	case *constraint.AndExpr:
-		return requiresTools(e.X) || requiresTools(e.Y)
-	case *constraint.OrExpr:
-		return requiresTools(e.X) && requiresTools(e.Y)
-	default:
-		return false
-	}
 }
