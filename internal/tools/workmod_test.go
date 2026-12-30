@@ -14,9 +14,10 @@ import (
 func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 	t.Parallel()
 	const (
-		unused  = "\nrequire example.com/dep v0.0.0\n\nreplace example.com/dep => ./dep\n"
-		imports = "package extra\n\nimport _ \"example.com/sib\"\n"
-		plain   = "package extra\n"
+		unused    = "\nrequire example.com/dep v0.0.0\n\nreplace example.com/dep => ./dep\n"
+		imports   = "package extra\n\nimport _ \"example.com/sib\"\n"
+		plain     = "package extra\n"
+		toolsFile = "// Package extra pins tools.\n\n//go:build tools\n\npackage extra\n"
 	)
 	for name, row := range map[string]struct {
 		extraGoMod, source string
@@ -30,6 +31,10 @@ func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 		"listed with a dot or slash": {extraGoMod: extraMod, source: imports, modules: []string{"./extra", "sib/"}},
 		// A module of requirements alone needs no listing, and its go.mod is checked all the same.
 		"holds no Go": {extraGoMod: extraMod + unused, failed: true, modules: []string{"sib"}},
+		// Go that only the tools tag builds is no more to lint or test than none.
+		"only a tools.go":            {extraGoMod: extraMod, modules: []string{"sib"}, add: map[string]string{"extra/tools.go": toolsFile}},
+		"only a tools.go, untidy":    {extraGoMod: extraMod + unused, failed: true, modules: []string{"sib"}, add: map[string]string{"extra/tools.go": toolsFile}},
+		"a file beside the tools.go": {extraGoMod: extraMod, source: plain, failed: true, want: "gqaci.mod.unlisted", modules: []string{"sib"}, add: map[string]string{"extra/tools.go": toolsFile}},
 		// Neither the module's own path nor one no module of the workspace has is a sibling's.
 		"an own path mistyped":      {extraGoMod: extraMod, source: "package extra\n\nimport _ \"example.com/extra/nope\"\n", failed: true, want: "extra: go mod tidy failed"},
 		"an unknown import":         {extraGoMod: extraMod, source: "package extra\n\nimport _ \"example.com/nowhere\"\n", failed: true, want: "extra: go mod tidy failed"},

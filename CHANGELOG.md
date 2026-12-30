@@ -21,7 +21,8 @@ Changes that alter what a consuming project sees. The version is the release tag
 - **A listed `go.work` member may import another module of the workspace with no `replace`
   directive.** Its `go.mod` is then judged as `go mod tidy -e` would write it; before, the `mod`
   step failed on the import. The root module gets no such tolerance. A member that holds no Go
-  needs no listing, and its `go.mod` is checked all the same.
+  needs no listing, and its `go.mod` is checked all the same; so does one whose every Go file needs
+  the `tools` build tag.
 - **The `mod` step checks the module `analyzers.module` names too.**
 - **`go::unchecked-import` reports more code that nothing checks,** so the suppression step can
   fail where it passed before: a `replace` or link into a dot-directory or below a `vendor`
@@ -29,10 +30,12 @@ Changes that alter what a consuming project sees. The version is the release tag
   absolute path.
 - **An edit under `vendor/` fails the `mod` step,** so a project can fail where it passed before:
   where a module has `vendor/modules.txt`, `vendor/` must hold exactly what `go mod vendor` (or
-  `go work vendor`) writes.
+  `go work vendor`) writes. A `go.work` above its modules, in a directory that is no module, has
+  its `vendor/` compared too.
 - **`run --changed` no longer drops some changes,** so it can fail where it passed before: a `.go`
   file of a package whose directory is named `vendor`, and a change to only the assembly, C or
   header files of a package.
+- **A narrowed run no longer skips a module listed as `./x` or `x/`** under `modules`.
 
 ## v0.22.0 (2026-12-30)
 

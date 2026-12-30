@@ -23,7 +23,7 @@ import (
 // holds Go, and it is not listed and not left out with a reason. Modules go
 // itself leaves out (testdata, vendor, a name starting with "." or "_"), git-ignored ones and those
 // of another repository are no part of the project.
-func (e Executor) unlistedModules() ([]finding.Finding, error) {
+func (e Executor) unlistedModules(unheld []string) ([]finding.Finding, error) {
 	ignored, err := gitscope.Ignored(context.Background(), e.Ctx.Root)
 	if err != nil {
 		return nil, err
@@ -35,7 +35,7 @@ func (e Executor) unlistedModules() ([]finding.Finding, error) {
 	checked := e.checkedModules()
 	var findings []finding.Finding
 	for _, dir := range slices.Sorted(maps.Keys(holding)) {
-		if checked[dir] || e.leftOutModule(dir) {
+		if checked[dir] || slices.Contains(unheld, dir) || e.leftOutModule(dir) {
 			continue
 		}
 		findings = append(findings, finding.Finding{
@@ -48,17 +48,18 @@ func (e Executor) unlistedModules() ([]finding.Finding, error) {
 	return findings, nil
 }
 
-// holdingGo is the directories of the modules below the root that hold Go.
+// holdingGo is the directories of the modules below the root that hold Go, each true where a build
+// without the tools tag takes some of it.
 func holdingGo(project fs.FS, ignored []string) (map[string]bool, error) {
 	modules, goDirs, err := goTree(project, ignored)
 	if err != nil {
 		return nil, err
 	}
 	holding := map[string]bool{}
-	for dir := range goDirs {
+	for dir, built := range goDirs {
 		for ; dir != "."; dir = path.Dir(dir) {
 			if modules[dir] {
-				holding[dir] = true
+				holding[dir] = holding[dir] || built
 				break
 			}
 		}
@@ -66,7 +67,8 @@ func holdingGo(project fs.FS, ignored []string) (map[string]bool, error) {
 	return holding, nil
 }
 
-// goTree is the directories of the project that hold a go.mod, and those that hold a Go file.
+// goTree is the directories of the project that hold a go.mod, and those that hold a Go file, true
+// where one there is built without the tools tag.
 func goTree(project fs.FS, ignored []string) (modules, goDirs map[string]bool, err error) {
 	modules, goDirs = map[string]bool{}, map[string]bool{}
 	err = fs.WalkDir(project, ".", func(name string, entry fs.DirEntry, err error) error {
@@ -88,7 +90,8 @@ func goTree(project fs.FS, ignored []string) (modules, goDirs map[string]bool, e
 		case base == "go.mod":
 			modules[path.Dir(name)] = true
 		case strings.HasSuffix(base, ".go"):
-			goDirs[path.Dir(name)] = true
+			dir := path.Dir(name)
+			goDirs[dir] = goDirs[dir] || !needsToolsTag(project, name)
 		}
 		return nil
 	})
@@ -114,8 +117,9 @@ func (e Executor) checkedModules() map[string]bool {
 
 // workMembers reads each go.work of the listed modules. siblings is, by cleaned directory, the
 // module paths of the workspace of each member the mod step checks, which may import them with no
-// replace directive; the root is given none. unheld is the members of the project that hold no Go:
-// no listing is asked of one, and the mod step checks its go.mod all the same.
+// replace directive; the root is given none. unheld is the members of the project that hold no Go
+// but what needs the tools tag: no listing is asked of one, and the mod step checks its go.mod all
+// the same.
 func (e Executor) workMembers() (siblings map[string][]string, unheld []string, err error) {
 	ignored, err := gitscope.Ignored(context.Background(), e.Ctx.Root)
 	if err != nil {
@@ -164,6 +168,34 @@ func ours(project fs.FS, dir string, ignored []string) bool {
 		}
 	}
 	return true
+}
+
+// workspacesAboveModules is the directories, from the root, of the go.work that go finds for each
+// module of the run (the nearest at or above it), less those that are a module of the run.
+func (e Executor) workspacesAboveModules() []string {
+	project := os.DirFS(e.Ctx.Root)
+	listed := map[string]bool{}
+	for _, module := range e.testModules() {
+		dir := path.Clean(module)
+		if _, err := fs.Stat(project, path.Join(dir, "go.mod")); err == nil {
+			listed[dir] = true
+		}
+	}
+	found := map[string]bool{}
+	for _, module := range e.testModules() {
+		for dir := path.Clean(module); ; dir = path.Dir(dir) {
+			if _, err := fs.Stat(project, path.Join(dir, "go.work")); err == nil {
+				if !listed[dir] {
+					found[dir] = true
+				}
+				break
+			}
+			if dir == "." {
+				break
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(found))
 }
 
 // goLeavesOut reports whether go's ./... leaves out a directory of this name.
