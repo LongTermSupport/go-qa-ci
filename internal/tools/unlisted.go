@@ -122,6 +122,34 @@ func (e Executor) workspaceSiblings() map[string][]string {
 	return siblings
 }
 
+// workspacesAboveModules is the directories, from the root, of the go.work that go finds for each
+// module of the run (the nearest at or above it), less those that are a module of the run.
+func (e Executor) workspacesAboveModules() []string {
+	project := os.DirFS(e.Ctx.Root)
+	listed := map[string]bool{}
+	for _, module := range e.modules() {
+		dir := path.Clean(module)
+		if _, err := fs.Stat(project, path.Join(dir, "go.mod")); err == nil {
+			listed[dir] = true
+		}
+	}
+	found := map[string]bool{}
+	for _, module := range e.modules() {
+		for dir := path.Clean(module); ; dir = path.Dir(dir) {
+			if _, err := fs.Stat(project, path.Join(dir, "go.work")); err == nil {
+				if !listed[dir] {
+					found[dir] = true
+				}
+				break
+			}
+			if dir == "." {
+				break
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(found))
+}
+
 // goLeavesOut reports whether go's ./... leaves out a directory of this name.
 func goLeavesOut(base string) bool {
 	return base == "testdata" || base == "vendor" || strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_")

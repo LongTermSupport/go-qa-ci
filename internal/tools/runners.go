@@ -179,7 +179,38 @@ func (e Executor) runMod() pipeline.Outcome {
 		}
 		return nil
 	})
-	return e.verdict(err, failed)
+	if err != nil {
+		return e.verdict(err, failed)
+	}
+	workspacesFailed, err := e.workspaceVendorProblems()
+	return e.verdict(err, failed || workspacesFailed)
+}
+
+// workspaceVendorProblems compares the vendor/ of each go.work that a module of the run builds with
+// and whose directory is no module of the run, so no module's check reads it. failed reports that
+// one differed.
+func (e Executor) workspaceVendorProblems() (failed bool, err error) {
+	workspaces := e.workspacesAboveModules()
+	if len(workspaces) == 0 {
+		return false, nil
+	}
+	published, err := e.publishedFiles(".")
+	if err != nil {
+		return false, fmt.Errorf("mod: %w", err)
+	}
+	for _, workspace := range workspaces {
+		problems, err := runners.WorkspaceVendor(context.Background(), e.Ctx.Root, workspace, published)
+		if err != nil {
+			return failed, fmt.Errorf("mod in %s: %w", workspace, err)
+		}
+		for _, problem := range problems {
+			failed = true
+			if _, writeErr := fmt.Fprintf(e.Stderr, "error[mod]: %s: %s\n", workspace, problem); writeErr != nil {
+				return failed, fmt.Errorf("writing the problem: %w", writeErr)
+			}
+		}
+	}
+	return failed, nil
 }
 
 // modProblems checks one module's go.mod: a module a go.work uses has siblings.

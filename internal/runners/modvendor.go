@@ -58,6 +58,27 @@ func vendorProblems(ctx context.Context, dir, modDir string) (problems []string,
 		command, strings.Join(differing, "\n"))}, nil
 }
 
+// WorkspaceVendor checks the vendor/ of the go.work in the directory workspace of root, where that
+// directory is no module Mod or ModUsed is given. Given published (root's files that git would
+// publish), go vendors from a copy of them.
+func WorkspaceVendor(ctx context.Context, root, workspace string, published []string) (problems []string, err error) {
+	sourceRoot := root
+	if len(published) > 0 {
+		copyDir, cleanup, copyErr := copyPublished(root, published)
+		if copyErr != nil {
+			return nil, copyErr
+		}
+		defer func() {
+			if removeErr := cleanup(); removeErr != nil && err == nil {
+				err = fmt.Errorf("removing %s: %w", copyDir, removeErr)
+			}
+		}()
+		sourceRoot = copyDir
+	}
+	relative := filepath.FromSlash(workspace)
+	return vendorProblems(ctx, filepath.Join(root, relative), filepath.Join(sourceRoot, relative))
+}
+
 // differingFiles names, under vendor/, every file that only one of the trees holds or that the two
 // hold with different content.
 func differingFiles(have, want fs.FS) ([]string, error) {
