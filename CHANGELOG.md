@@ -36,6 +36,8 @@ Changes that alter what a consuming project sees. The version is the release tag
   file of a package whose directory is named `vendor`, and a change to only the assembly, C or
   header files of a package.
 - **A narrowed run no longer skips a module listed as `./x` or `x/`** under `modules`.
+- **The `vuln` step scans test code too,** so it can fail where it passed before: a vulnerable
+  symbol called only from a test, or from a package only tests import.
 
 ## v0.22.0 (2026-12-30)
 
