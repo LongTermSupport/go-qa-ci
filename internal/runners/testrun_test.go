@@ -133,6 +133,11 @@ func TestTheTimeoutOfThePlanIsPassedToGoTest(t *testing.T) {
 	if err != nil || passed || !strings.Contains(output, "timed out after 1s") {
 		t.Errorf("under a 1s timeout: got %q, %v, %v; want a failure naming the timeout", output, passed, err)
 	}
+	// go test names only the test running when the limit ran out, which reads as that test hanging.
+	want := "example.com/fixture hit the 1s go test limit (test.timeout), which covers all of its tests together"
+	if !strings.Contains(output, want) {
+		t.Errorf("got %q, want %q in it", output, want)
+	}
 	output, passed, err = runners.Test(ctx(), dir, runners.TestPlan{Timeout: "1m", Batches: []runners.Batch{{}}})
 	if err != nil || !passed {
 		t.Errorf("under a 1m timeout: got %q, %v, %v; want a pass", output, passed, err)
