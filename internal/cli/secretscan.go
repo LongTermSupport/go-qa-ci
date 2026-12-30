@@ -168,8 +168,8 @@ func mendMergeFindings(ctx context.Context, top, commits string, all bool, findi
 			named = append(named, f)
 		}
 	}
-	if true {
-		return append(named, unnamed...), nil
+	if len(unnamed) == 0 {
+		return named, nil
 	}
 	// Only a merge has such a line, so a scan of each merge alone says which one a finding is in.
 	args := []string{"rev-list", "--min-parents=2", "--max-parents=2"}
