@@ -392,7 +392,7 @@ var asPushed = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null/no
 
 // gitOutput is what a git command run in dir prints, trimmed; a failing command is an error.
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := runners.CaptureEnv(ctx, dir, asPushed, "git", args...)
+	out, err := runners.CaptureEnv(ctx, dir, asPushed[:1], "git", args...)
 	if err != nil {
 		return "", err
 	}
