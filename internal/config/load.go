@@ -194,6 +194,21 @@ func (c Config) problems(root string) []string {
 			problems = append(problems, fmt.Sprintf("modules entry %q has no go.mod", module))
 		}
 	}
+	return append(problems, c.leftOutProblems()...)
+}
+
+// leftOutProblems checks that every module left out is named by a pattern that parses, with its
+// reason.
+func (c Config) leftOutProblems() []string {
+	var problems []string
+	for _, m := range c.ModulesLeftOut {
+		if m.Path == "" || glob.Valid(m.Path) != nil {
+			problems = append(problems, fmt.Sprintf("modules_left_out path %q does not parse as a path pattern", m.Path))
+		}
+		if strings.TrimSpace(m.Reason) == "" {
+			problems = append(problems, fmt.Sprintf("modules_left_out %q needs a reason", m.Path))
+		}
+	}
 	return problems
 }
 

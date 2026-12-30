@@ -23,6 +23,9 @@ type Config struct {
 	ScanExclude []string `toml:"scan_exclude"`
 	// Modules lists further Go modules, not part of a go.work, checked in their own directory.
 	Modules []string `toml:"modules"`
+	// ModulesLeftOut are the modules no step is to check, each with its reason; any other module
+	// that is neither listed nor used by a go.work is a finding.
+	ModulesLeftOut []LeftOutModule `toml:"modules_left_out"`
 	// Summary configures the generated agent summary region.
 	Summary Summary `toml:"summary"`
 	// Analyzers configures the analyzers detector.
@@ -48,6 +51,14 @@ type Config struct {
 	GoDeps GoDeps `toml:"go_deps"`
 	// BashLimits configures the bash-limits detector.
 	BashLimits BashLimits `toml:"bash_limits"`
+}
+
+// LeftOutModule names modules no step is to check.
+type LeftOutModule struct {
+	// Path is a glob on module directories, relative to the root.
+	Path string `toml:"path"`
+	// Reason says why they are not checked.
+	Reason string `toml:"reason"`
 }
 
 // GoDeps configures the go-deps detector.

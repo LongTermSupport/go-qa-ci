@@ -135,6 +135,8 @@ says nothing about the packages it did not run.
 A repository may hold more than one Go module that is not part of a `go.work`: list each under
 `modules` in `qa/go-qa.toml` (a relative path holding a `go.mod`). The tools that work per module
 (`golangci`, `analyzers`, `vuln`, `mod`, `build`, `test`, `coverage`, `mutants`) then run once for each.
+A module with Go in it that is neither listed nor used by a `go.work` fails the `mod` step
+(`gqaci.mod.unlisted`); one that no step is to check goes under `modules_left_out` with its reason.
 
 Other commands, none of which run a defence:
 
@@ -222,6 +224,9 @@ record = "qa/record.toml"    # shorthand for [record] path, with the defaults be
 docs_dir = "docs/defences"
 scan_exclude = []            # globs excluded from the source scans
 modules = []                 # further Go modules (own go.mod, not in a go.work)
+# [[modules_left_out]]       # modules no step is to check; any other unlisted module fails `mod`
+# path = "fixtures/*"        # a glob on module directories
+# reason = "projects the tests build"
 
 [summary]
 # file = "AGENTS.md"         # agent-loaded file that receives the generated region; unset = off

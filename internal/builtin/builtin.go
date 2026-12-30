@@ -86,6 +86,8 @@ const (
 	RulesUnnamed = "gqaci.rules.unnamed"
 	// RulesUntested marks a project ast-grep rule without valid and invalid test cases.
 	RulesUntested = "gqaci.rules.untested"
+	// ModuleUnlisted marks a Go module of the project that no per-module step reads.
+	ModuleUnlisted = "gqaci.mod.unlisted"
 )
 
 var descriptions = map[string]string{
@@ -125,6 +127,7 @@ var descriptions = map[string]string{
 	BashLimitsInvalid:        "the bash-limits allowlist and configuration can be read",
 	RulesUnnamed:             "every project ast-grep rule has an id",
 	RulesUntested:            "every project ast-grep rule has valid and invalid test cases",
+	ModuleUnlisted:           "every Go module of the project is listed, used by a go.work, or left out with its reason",
 }
 
 // All returns every built-in identifier, sorted, for listing and documentation checks.
