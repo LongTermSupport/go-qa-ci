@@ -15,7 +15,7 @@ func TestARunRefusesGOFLAGSThatLeaveTestsUnrun(t *testing.T) {
 		"f.go":      passingSource,
 		"f_test.go": "package fixture\n\nimport \"testing\"\n\nfunc TestDouble(t *testing.T) {\n\tif testing.Short() {\n\t\tt.Skip()\n\t}\n\tt.Fatal(\"ran\")\n}\n",
 	})
-	for _, flags := range []string{"-run=^$", "--run=NoSuchTest", "-skip=.", "-list=.", "-short", "-n", "-exec=true"} {
+	for _, flags := range []string{"-run=^$", "--run=NoSuchTest", "-skip=.", "-list=.", "-short", "-n", "-exec=true", "'-run=^$'"} {
 		t.Run(flags, func(t *testing.T) {
 			t.Setenv("GOFLAGS", flags)
 			for _, forced := range []bool{false, true} {
