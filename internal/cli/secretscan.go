@@ -19,6 +19,8 @@ import (
 
 const (
 	scanner = "gitleaks"
+	// gitComplaint marks the lines gitleaks logs for what git wrote to stderr.
+	gitComplaint = "[git] "
 	// scanLogOpts is put before the range in what gitleaks passes to git log. gitleaks reads what git
 	// log prints, so the user's settings must not change it (colour, a textconv driver, the path
 	// prefixes), and a merge must show the lines it adds itself, which git log leaves out unasked.
@@ -110,6 +112,9 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 			return nil, false, commits, nil
 		}
 	}
+	if err = noteUnreadMerges(ctx, top, commits, all, stderr); err != nil {
+		return nil, false, "", err
+	}
 	if err = ensureTools(ctx, newToolchain, []string{scanner}, stderr); err != nil {
 		return nil, false, "", err
 	}
@@ -121,6 +126,27 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 		err = mendMergePaths(ctx, top, findings)
 	}
 	return findings, true, commits, err
+}
+
+// noteUnreadMerges says how many commits of the range are merges of more than two parents: git has
+// no automatic merge to compare those with, so what they add themselves is not scanned.
+func noteUnreadMerges(ctx context.Context, top, commits string, all bool, stderr io.Writer) error {
+	args := []string{"rev-list", "--count", "--min-parents=3"}
+	if !all {
+		args = append(args, "--end-of-options")
+	}
+	count, err := gitOutput(ctx, top, append(args, commits, "--")...)
+	if err != nil {
+		return err
+	}
+	if count == "0" {
+		return nil
+	}
+	if code := emit(stderr, ExitOK, "go-qa secret-scan: warning: %s merge(s) of more than two parents in %s: what they add themselves is not scanned",
+		count, commits); code != ExitOK {
+		return errors.New("the warning about unread merges could not be written")
+	}
+	return nil
 }
 
 // mendMergePaths takes the diff's b/ off a path that still carries it. git writes a line of its own
@@ -215,6 +241,12 @@ func runGitleaks(ctx context.Context, top, commits string) (findings []scanFindi
 		scanLogOpts+commits, top)
 	if err != nil {
 		return nil, err
+	}
+	// gitleaks logs what git writes to stderr, stops reading and may still report nothing found.
+	for line := range strings.Lines(out.Stderr) {
+		if strings.Contains(line, gitComplaint) {
+			return nil, fmt.Errorf("git failed while gitleaks was reading it: %s", strings.TrimSpace(line))
+		}
 	}
 	switch out.Code {
 	case 0:
