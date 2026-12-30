@@ -25,8 +25,15 @@ jobs:
           module=github.com/LongTermSupport/go-qa-ci
           cache="$(go env GOMODCACHE)/cache/download/github.com/\!long\!term\!support/go-qa-ci/@v"
           go env GOPROXY
-          cd "$(mktemp -d)"
+          mkdir "${RUNNER_TEMP}/probe"
+          cd "${RUNNER_TEMP}/probe"
           go mod init probe
           go get "${module}@v0.17.0"
           ls "${cache}"
           cat "${cache}/v0.17.0.info"
+      - name: Print what go list says of the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/probe"
+          go list -m -json github.com/LongTermSupport/go-qa-ci@v0.17.0
