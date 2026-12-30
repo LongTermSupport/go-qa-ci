@@ -111,9 +111,10 @@ func displayModule(module string) string {
 // is no package is returned as orphan: it was deleted with its package, or is excluded by build
 // constraints, and either way the importers cannot be known.
 //
-// Files that are no Go source of the package still decide its result: an embedded file changes the
-// package and so its importers; a file under testdata changes only the tests of the package that
-// owns the directory. Both are mapped to their package; a file that belongs to none is ignored.
+// Files that are no Go source of the package still decide its result: an embedded file, or an
+// assembly, C or header file of its directory (removed ones too), changes the package and so its
+// importers; a file under testdata changes only the tests of the package that owns the directory.
+// Each is mapped to its package; a file that belongs to none is ignored.
 //
 // named are the import paths of packages the caller asks to run as if changed: they and their
 // importers are affected, and none of them is changed unless a file of its own changed.
@@ -140,6 +141,8 @@ func (s packageSet) affectedBy(goFiles, otherFiles, named []string) (affected, c
 			queue = append(queue, pkg.importPath)
 		} else if pkg := s.testdataOwner(file); pkg != nil {
 			direct = append(direct, pkg.importPath)
+		} else if pkg, ok := s.byDir[path.Dir(file)]; ok && slices.Contains(builtExtensions, path.Ext(file)) {
+			queue = append(queue, pkg.importPath)
 		}
 	}
 	changed = s.byModule(slices.DeleteFunc(slices.Concat(direct, queue), func(importPath string) bool {
