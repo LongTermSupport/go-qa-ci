@@ -2,7 +2,9 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.22.0 (2026-12-30)
+
+The suppression, test and coverage steps can fail where they passed before.
 
 ### Fixed
 
