@@ -6,6 +6,9 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ### Fixed
 
+- **The denylist scan no longer reads clean where git hides content from it:** an external diff or
+  textconv program, `log.showRoot=false`, `log.diffMerges=off`, a replaced commit or file.
+
 - **A `git replace` ref or a graft no longer takes changes out of scope.** `--base` and the record
   and bash-limits ratchets compare with the history a push sends.
 - **`GIT_GLOB_PATHSPECS`, `GIT_LITERAL_PATHSPECS` and `GIT_NOGLOB_PATHSPECS` no longer leave Go

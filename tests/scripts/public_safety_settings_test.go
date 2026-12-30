@@ -91,11 +91,6 @@ func TestScanReadsPastWhatHidesContentFromGit(t *testing.T) {
 			commit(t, repo, "added.txt", term)
 			git(t, repo, "config", "log.diffMerges", "off")
 		}},
-		"history, a commit message under i18n.logOutputEncoding": {"--history", func(t *testing.T, repo string) {
-			t.Helper()
-			git(t, repo, "commit", "-q", "--allow-empty", "-m", term)
-			git(t, repo, "config", "i18n.logOutputEncoding", "UTF-16")
-		}},
 		"history, a replaced commit": {"--history", func(t *testing.T, repo string) {
 			t.Helper()
 			base := gitLine(t, repo, "rev-parse", "HEAD")

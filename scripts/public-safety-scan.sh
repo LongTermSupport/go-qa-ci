@@ -23,6 +23,13 @@
 # term, so logs do not republish what the list protects.
 set -euo pipefail
 
+# What is scanned is what a push sends, not what git replace shows in an object's place or the
+# parents a graft gives a commit. The graft file named cannot exist.
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/no-grafts
+# The patch of every commit, whatever the user's settings show of it: no textconv program, the root
+# commit's diff, and what a merge changes against each of its parents.
+log_patch=(log --diff-merges=separate --root --no-textconv --no-color -p --text)
+
 denylist="${GQACI_DENYLIST:-}"
 if [[ -z "${denylist}" ]] && configured="$(git config --get gqaci.denylist)"; then
     denylist="${configured}"
@@ -168,7 +175,7 @@ skip_log() {
     # Linux only (CI runners and the dev VMs): the kernel's uuid source.
     token="$(cat /proc/sys/kernel/random/uuid)"
     : > "${work}/skip-seen"
-    git -C "${repo_dir}" log -m --no-color -p --text \
+    git -C "${repo_dir}" "${log_patch[@]}" \
         --format="${token}H %H%ncommit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B%n${token}E" "$@" \
         | GQ_TOKEN="${token}" GQ_LIST="${skip_shas[*]}" GQ_SEEN="${work}/skip-seen" awk '
             BEGIN {
@@ -216,7 +223,7 @@ case "${mode}" in
         ;;
     --staged)
         # quotePath=false keeps non-ASCII names literal, so a name is matched as it is written.
-        git -C "${repo_dir}" -c core.quotePath=false diff --cached --text --unified=0 --no-color > "${text}"
+        git -C "${repo_dir}" -c core.quotePath=false diff --cached --no-ext-diff --no-textconv --text --unified=0 --no-color > "${text}"
         diff_lines="$(wc -l < "${text}")"
         # One location per scanned line, so a hit in an added line is reported as file:line of the
         # new file; the file names appended below are reported as staged path numbers.
@@ -234,7 +241,7 @@ case "${mode}" in
         ;;
     --history)
         if (( ${#skip_shas[@]} == 0 )); then
-            git -C "${repo_dir}" log --all -m --no-color -p --text \
+            git -C "${repo_dir}" "${log_patch[@]}" --all \
                 --format='commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' > "${text}"
         else
             skip_log --all
@@ -252,7 +259,7 @@ case "${mode}" in
             exit 2
         fi
         if (( ${#skip_shas[@]} == 0 )); then
-            git -C "${repo_dir}" log -m --no-color -p --text \
+            git -C "${repo_dir}" "${log_patch[@]}" \
                 --format='commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' --end-of-options "${range}" > "${text}"
         else
             skip_log --end-of-options "${range}"
