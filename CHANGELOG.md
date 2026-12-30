@@ -14,13 +14,13 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 - **A module nothing checks fails the `mod` step** (`gqaci.mod.unlisted`), so a project can fail
   where it passed before: a `go.mod` below the root, with Go in it, that is neither under
-  `modules` nor used by a `go.work`. List it, or name it under the new `modules_left_out` setting
-  with its reason. A `go.mod` that does not parse counts too where its directory holds Go.
-  Submodules and other checkouts inside the project are passed over.
-- **The `mod` step checks the `go.mod` of each module a `go.work` uses,** so a project can fail
-  where it passed before. It may import another module of the workspace with no `replace`
-  directive; its `go.mod` is then judged as `go mod tidy -e` would write it. A module that is left
-  out, ignored by go or git, or another repository is not judged.
+  `modules` nor left out, **a `go.work` member too**, as no step ran in one that was not listed.
+  List it, or name it under the new `modules_left_out` setting with its reason. A `go.mod` that
+  does not parse counts too where its directory holds Go. Submodules and other checkouts inside
+  the project are passed over.
+- **A listed `go.work` member may import another module of the workspace with no `replace`
+  directive.** Its `go.mod` is then judged as `go mod tidy -e` would write it; before, the `mod`
+  step failed on the import.
 - **`go::unchecked-import` reports more code that nothing checks,** so the suppression step can
   fail where it passed before: a `replace` or link into a dot-directory or below a `vendor`
   directory, and the `replace` directives of a `go.work` module outside the project or named by an

@@ -20,7 +20,7 @@ import (
 )
 
 // unlistedModules is a finding for every module of the project that no per-module step reads: it
-// holds Go, and it is not listed, not used by a go.work and not left out with a reason. Modules go
+// holds Go, and it is not listed and not left out with a reason. Modules go
 // itself leaves out (testdata, vendor, a name starting with "." or "_"), git-ignored ones and those
 // of another repository are no part of the project.
 func (e Executor) unlistedModules() ([]finding.Finding, error) {
@@ -42,7 +42,7 @@ func (e Executor) unlistedModules() ([]finding.Finding, error) {
 			}
 		}
 	}
-	checked := e.checkedModules(project)
+	checked := e.checkedModules()
 	var findings []finding.Finding
 	for _, dir := range slices.Sorted(maps.Keys(holding)) {
 		if checked[dir] || e.leftOutModule(dir) {
@@ -94,60 +94,32 @@ func ownRepository(project fs.FS, dir string) bool {
 	return err == nil
 }
 
-// checkedModules are the module directories some step reads: the listed ones, and those a go.work
-// of the root or of a listed module uses.
-func (e Executor) checkedModules(project fs.FS) map[string]bool {
+// checkedModules are the module directories some step reads: the listed ones. A go.work that uses a
+// module does not add it, as ./... stops at its go.mod.
+func (e Executor) checkedModules() map[string]bool {
 	checked := map[string]bool{}
 	for _, module := range e.testModules() {
-		dir := path.Clean(module)
-		checked[dir] = true
-		for _, used := range usedByWork(project, e.Ctx.Root, dir) {
-			checked[used] = true
-		}
+		checked[path.Clean(module)] = true
 	}
 	return checked
 }
 
-// usedModules is the modules whose go.mod the mod step checks beside the run's own: each module of
-// the project that a go.work of one of those uses, with the module paths of that workspace. The
-// filters are those of goTree, and a module the configuration leaves out is left out here too.
-func (e Executor) usedModules() (used []string, siblings map[string][]string, err error) {
-	ignored, err := gitscope.Ignored(context.Background(), e.Ctx.Root)
-	if err != nil {
-		return nil, nil, err
-	}
+// workspaceSiblings is, for each listed module that a go.work of the run's modules uses, the module
+// paths of that workspace. The mod step lets such a module import them with no replace directive.
+func (e Executor) workspaceSiblings() map[string][]string {
 	project := os.DirFS(e.Ctx.Root)
 	listed := e.modules()
-	siblings = map[string][]string{}
+	siblings := map[string][]string{}
 	for _, module := range listed {
 		members := usedByWork(project, e.Ctx.Root, path.Clean(module))
 		paths := modulePaths(project, members)
 		for _, dir := range members {
-			if dir == "." || slices.Contains(listed, dir) || slices.Contains(used, dir) ||
-				!ours(project, dir, ignored) || e.leftOutModule(dir) {
-				continue
-			}
-			if _, statErr := fs.Stat(project, path.Join(dir, "go.mod")); statErr == nil {
-				used = append(used, dir)
+			if dir != "." && slices.Contains(listed, dir) {
 				siblings[dir] = paths
 			}
 		}
 	}
-	return used, siblings, nil
-}
-
-// ours reports whether dir is part of the project: inside it, not left out by go or by git, and not
-// below another repository's checkout.
-func ours(project fs.FS, dir string, ignored []string) bool {
-	if !fs.ValidPath(dir) || gitscope.Under(dir, ignored) {
-		return false
-	}
-	for ; dir != "."; dir = path.Dir(dir) {
-		if goLeavesOut(path.Base(dir)) || ownRepository(project, dir) {
-			return false
-		}
-	}
-	return true
+	return siblings
 }
 
 // goLeavesOut reports whether go's ./... leaves out a directory of this name.
