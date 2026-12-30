@@ -73,8 +73,9 @@ func Build(ctx context.Context, dir string, packages ...string) (output string, 
 			return "", true, nil
 		}
 	}
-	// -o os.DevNull keeps the binary of a main package out of the module.
-	out, err := CaptureEnv(ctx, dir, env, goBinary, slices.Concat([]string{"build", "-o", os.DevNull}, orAll(packages))...)
+	// -o os.DevNull keeps the binary of a main package out of the module. -n=false beats a -n in
+	// GOFLAGS, under which go build prints its commands, compiles nothing and exits 0.
+	out, err := CaptureEnv(ctx, dir, env, goBinary, slices.Concat([]string{"build", "-n=false", "-o", os.DevNull}, orAll(packages))...)
 	if err != nil {
 		return "", false, err
 	}

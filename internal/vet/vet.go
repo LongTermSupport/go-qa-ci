@@ -171,7 +171,9 @@ func (t Tool) Vet(ctx context.Context, dir string, packages ...string) ([]findin
 	if len(packages) == 0 {
 		packages = []string{"./..."}
 	}
-	cmd, err := launch.Command(ctx, "go", append([]string{"vet", "-vettool=" + t.Path, "-json"}, packages...)...)
+	// -n=false beats a -n in GOFLAGS, under which go vet prints its commands, analyses nothing and
+	// exits 0.
+	cmd, err := launch.Command(ctx, "go", append([]string{"vet", "-n=false", "-vettool=" + t.Path, "-json"}, packages...)...)
 	if err != nil {
 		return nil, fmt.Errorf("go vet -json in %s: %w", dir, err)
 	}

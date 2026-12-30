@@ -63,9 +63,10 @@ type TestPlan struct {
 // forcedFlags rerun every test, in random order. Either one alone already defeats the test cache.
 var forcedFlags = []string{"-shuffle=on", "-count=1"}
 
-// cacheDefeated fails a cacheable run whose GOFLAGS (from go env, so `go env -w` counts) carries a
-// flag that reruns every test: the run would claim to use the cache and silently not.
-func cacheDefeated(ctx context.Context, dir string) error {
+// refuseGOFLAGS fails a run whose GOFLAGS (from go env, so `go env -w` counts) would make its
+// verdict untrue: a flag that leaves tests unrun, in any run, and in a cacheable one a flag that
+// reruns every test, since that run would claim to use the cache and silently not.
+func refuseGOFLAGS(ctx context.Context, dir string, forced bool) error {
 	out, err := Capture(ctx, dir, goBinary, "env", "GOFLAGS")
 	if err != nil {
 		return err
@@ -73,7 +74,12 @@ func cacheDefeated(ctx context.Context, dir string) error {
 	if out.Code != 0 {
 		return fmt.Errorf("go env GOFLAGS exited %d: %s", out.Code, strings.TrimSpace(out.Combined()))
 	}
-	if flag, found := gotest.RerunFlag(strings.Fields(out.Stdout)); found {
+	flags := strings.Fields(out.Stdout)
+	if flag, found := gotest.UnrunFlag(flags); found {
+		return fmt.Errorf("GOFLAGS holds %s, which leaves tests unrun while go test still passes; "+
+			"remove it from GOFLAGS (and from `go env -w`)", flag)
+	}
+	if flag, found := gotest.RerunFlag(flags); found && !forced {
 		return fmt.Errorf("GOFLAGS holds %s, which makes go rerun every test the cache already holds; "+
 			"remove it from GOFLAGS (and from `go env -w`), and use --no-cache or test.cache = false for a forced run", flag)
 	}
@@ -117,10 +123,8 @@ func (p TestPlan) args(b Batch, extra ...string) []string {
 // package and the importers it broke together. The later batch is the cheap one (no race
 // detector, cached where unchanged), so continuing costs little.
 func Test(ctx context.Context, dir string, plan TestPlan) (output string, passed bool, err error) {
-	if !plan.Forced {
-		if err = cacheDefeated(ctx, dir); err != nil {
-			return "", false, err
-		}
+	if err = refuseGOFLAGS(ctx, dir, plan.Forced); err != nil {
+		return "", false, err
 	}
 	var combined strings.Builder
 	var timings Timings
