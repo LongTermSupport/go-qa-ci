@@ -14,7 +14,9 @@ Changes that alter what a consuming project sees. The version is the release tag
 ### Fixed
 
 - **`go-qa secret-scan` reads each commit as a push sends it.** It followed `git replace`, so a
-  replaced commit was read as its replacement, or left out of the range.
+  replaced commit was read as its replacement, or left out of the range. Grafts are not followed
+  either.
+- **`go-qa secret-scan` reads a first commit's files under `log.showRoot=false`.**
 
 ## v0.18.0 (2026-12-30)
 
