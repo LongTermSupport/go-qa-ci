@@ -17,6 +17,9 @@ Changes that alter what a consuming project sees. The version is the release tag
   replaced commit was read as its replacement, or left out of the range. Grafts are not followed
   either.
 - **`go-qa secret-scan` reads a first commit's files under `log.showRoot=false`.**
+- **`go-qa secret-scan` names each finding's commit under `log.date` and `format.pretty`.**
+- **`go-qa secret-scan` still reports what it found when a merge cannot be scanned alone.** It did
+  not run, and said nothing of the finding.
 
 ## v0.18.0 (2026-12-30)
 

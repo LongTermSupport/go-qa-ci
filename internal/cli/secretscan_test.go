@@ -29,7 +29,7 @@ const (
 	foundCode = 3
 
 	// wantLogOpts is what goes before the range in what gitleaks passes to git log.
-	wantLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=go-qa-dst/ --diff-merges=remerge --root"
+	wantLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=go-qa-dst/ --diff-merges=remerge --root --pretty=medium --date=default"
 )
 
 // scan runs `go-qa secret-scan` on root with the tools on PATH, installing none.

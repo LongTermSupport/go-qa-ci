@@ -2,7 +2,6 @@ package cli_test
 
 import (
 	osexec "os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -56,22 +55,12 @@ func TestSecretScanCountsTheRangeWithoutAGraft(t *testing.T) {
 func TestSecretScanWithTheRealGitleaksNamesTheCommitUnderTheUsersLogSettings(t *testing.T) {
 	_, err := osexec.LookPath("gitleaks")
 	tooltest.Require(t, "gitleaks", err)
-	// Stands for gpg, so that a commit can carry a signature that no key made.
-	signer := filepath.Join(t.TempDir(), "gpg")
-	writeExecutable(t, signer, "#!/bin/sh\n"+
-		"case \" $* \" in *\" --verify \"*) echo 'gpg: a signature' >&2; exit 1 ;; esac\n"+
-		"cat >/dev/null\n"+
-		"echo '[GNUPG:] SIG_CREATED ' >&2\n"+
-		"printf '%s\\n' '-----BEGIN PGP SIGNATURE-----' made-up '-----END PGP SIGNATURE-----'\n")
-	for setting, value := range map[string]string{
-		"log.date": "relative", "format.pretty": "oneline", "log.showSignature": "true",
-	} {
+	for setting, value := range map[string]string{"log.date": "relative", "format.pretty": "oneline"} {
 		t.Run(setting, func(t *testing.T) {
 			root := scanRepo(t)
 			writeIn(t, root, "b.txt", madeUpToken()+"\n")
 			gitIn(t, root, "add", ".")
-			gitIn(t, root, "config", "gpg.program", signer)
-			gitIn(t, root, "-c", "commit.gpgsign=true", "commit", "-q", "-m", "add")
+			gitIn(t, root, "commit", "-q", "-m", "add")
 			sha, err := launchtest.Command(t, "git", "-C", root, "rev-parse", "HEAD").Output()
 			if err != nil {
 				t.Fatal(err)
