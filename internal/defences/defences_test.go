@@ -55,6 +55,7 @@ func allSteps(cfg config.Config) []defences.Step {
 		{Name: "analyzers", Phase: "detectors", Enabled: true},
 		{Name: "go-deps", Phase: "detectors", Enabled: true},
 		{Name: "bash-limits", Phase: "detectors", Enabled: true},
+		{Name: "mod", Phase: "runners", Enabled: true},
 		{Name: "test", Phase: "runners", Enabled: true},
 	}
 	for _, s := range cfg.Stages {
