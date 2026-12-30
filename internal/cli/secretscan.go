@@ -25,11 +25,7 @@ const (
 	// log prints, so the user's settings must not change it (colour, a textconv driver, the path
 	// prefixes), a file git takes for binary must show its lines, and a merge must show the lines it
 	// adds itself; git log leaves both out unasked.
-	scanLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=" + scanDstPrefix +
-		" --diff-merges=remerge "
-	// scanDstPrefix is a folder name no project has, so a path that still starts with it is one
-	// gitleaks did not take it off.
-	scanDstPrefix = "go-qa-dst/"
+	scanLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=b/ --diff-merges=remerge "
 	// scanFoundCode is the status gitleaks is told to exit with on a finding. It gives 1 to its own
 	// failures, which must not read as a finding.
 	scanFoundCode  = 3
@@ -128,7 +124,7 @@ func scanCommits(ctx context.Context, root, revisions string, all bool, newToolc
 	}
 	findings, err = runGitleaks(ctx, top, commits)
 	if err == nil {
-		findings, err = mendMergeFindings(ctx, top, commits, all, findings)
+		err = mendMergePaths(ctx, top, findings)
 	}
 	return findings, true, commits, err
 }
@@ -154,50 +150,39 @@ func noteUnreadMerges(ctx context.Context, top, commits string, all bool, stderr
 	return nil
 }
 
-// mendMergeFindings repairs what gitleaks makes of the line git writes into the diff of a file a
-// merge had to resolve. It then keeps the diff's prefix on the path, and where the line holds the
-// word "commit" (a file's name, a commit's subject) it loses the commit too.
-func mendMergeFindings(ctx context.Context, top, commits string, all bool, findings []scanFinding) ([]scanFinding, error) {
-	var named, unnamed []scanFinding
-	for _, f := range findings {
-		f.File = strings.TrimPrefix(f.File, scanDstPrefix)
-		if f.Commit == "" {
-			unnamed = append(unnamed, f)
-		} else {
-			named = append(named, f)
+// mendMergePaths takes the diff's b/ off a path that still carries it. git writes a line of its own
+// into the diff of a file a merge had to resolve, and gitleaks then keeps the prefix. The commit
+// says which of the two names it holds.
+func mendMergePaths(ctx context.Context, top string, findings []scanFinding) error {
+	for i, f := range findings {
+		rest, prefixed := strings.CutPrefix(f.File, "b/")
+		if !prefixed {
+			continue
 		}
-	}
-	if len(unnamed) == 0 {
-		return named, nil
-	}
-	// Only a merge has such a line, so a scan of each merge alone says which one a finding is in.
-	args := []string{"rev-list", "--min-parents=2", "--max-parents=2"}
-	if !all {
-		args = append(args, "--end-of-options")
-	}
-	merges, err := gitOutput(ctx, top, append(args, commits, "--")...)
-	if err != nil {
-		return nil, err
-	}
-	var attributed []scanFinding
-	for _, merge := range strings.Fields(merges) {
-		alone, err := runGitleaks(ctx, top, "--no-walk "+merge)
+		asReported, err := commitHolds(ctx, top, f.Commit, f.File)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		for _, f := range alone {
-			if f.Commit != "" {
-				continue
-			}
-			f.File, f.Commit = strings.TrimPrefix(f.File, scanDstPrefix), merge
-			attributed = append(attributed, f)
+		if asReported {
+			continue
+		}
+		without, err := commitHolds(ctx, top, f.Commit, rest)
+		if err != nil {
+			return err
+		}
+		if without {
+			findings[i].File = rest
 		}
 	}
-	// A finding is better listed twice than lost.
-	if len(attributed) < len(unnamed) {
-		attributed = append(attributed, unnamed...)
+	return nil
+}
+
+func commitHolds(ctx context.Context, top, commit, path string) (bool, error) {
+	out, err := runners.Capture(ctx, top, "git", "cat-file", "-e", commit+":"+path)
+	if err != nil {
+		return false, err
 	}
-	return append(named, attributed...), nil
+	return out.Code == 0, nil
 }
 
 // scanRange is the range asked for, or what HEAD adds to origin's default branch. gitleaks splits
