@@ -27,7 +27,7 @@ const (
 	foundCode = 3
 
 	// wantLogOpts is what goes before the range in what gitleaks passes to git log.
-	wantLogOpts = "--log-opts=--no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ --diff-merges=remerge"
+	wantLogOpts = "--log-opts=--no-color --no-textconv --text --src-prefix=a/ --dst-prefix=b/ --diff-merges=remerge"
 )
 
 // scan runs `go-qa secret-scan` on root with the tools on PATH, installing none.
@@ -314,6 +314,29 @@ func TestSecretScanSaysWhichMergesItCannotRead(t *testing.T) {
 		if code != 0 || !strings.Contains(errOut, note) {
 			t.Errorf("%q: got %d\n%s%s", args, code, out, errOut)
 		}
+	}
+}
+
+// git prints no lines of a file it takes for binary, by its content or by an attribute.
+func TestSecretScanWithTheRealGitleaksReadsFilesGitTakesForBinary(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	for name, row := range map[string]struct{ file, first string }{
+		// Not .bin: gitleaks' own rules skip that path, whatever it holds.
+		"a NUL byte in the file":     {"dir/a.raw", "\x00one\n"},
+		"marked -diff by attributes": {"dir/a.dat", "one\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			writeIn(t, root, ".git/info/attributes", "*.dat -diff\n")
+			writeIn(t, root, row.file, row.first+madeUpToken()+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "add it")
+			code, out, errOut := scan(root)
+			if code != 1 || !strings.Contains(errOut, "github-pat at "+row.file+":2 in commit ") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
 	}
 }
 
