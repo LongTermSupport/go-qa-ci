@@ -2,6 +2,14 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Changed
+
+- **A package that runs out of test time is named:** `go test` names only the test running then,
+  which reads as that test hanging. The test and coverage steps now add the package, the limit and
+  that it covers all of the package's tests together.
+
 ## v0.22.0 (2026-12-30)
 
 The suppression, test and coverage steps can fail where they passed before.

@@ -46,6 +46,18 @@ func (p TestPlan) limit() (limit time.Duration, source string, err error) {
 	return limit, "test.timeout", nil
 }
 
+// explainTimeouts says of each package that ran into the limit that the limit is the package's: go
+// test names only the test that was running then, so the failure reads as that test hanging.
+func explainTimeouts(timings Timings) string {
+	var lines strings.Builder
+	for _, out := range timings.TimedOut {
+		fmt.Fprintf(&lines, "%s hit the %s go test limit, which covers all of its tests together: the test "+
+			"named above may be only the one running when it ran out. Split the package, or raise test.timeout with "+
+			"the reason beside it\n", out.Name, out.Limit)
+	}
+	return lines.String()
+}
+
 // judgeTime says what the run's package times mean for the limit in effect. The times are the ones
 // ParseTestJSON reads from go test's own events, the same source as the slowest-packages report
 // (issue 16); there is no second timer. In report mode, the default, each package over the share is
