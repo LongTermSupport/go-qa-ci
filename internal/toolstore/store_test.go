@@ -13,7 +13,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/faketool"
@@ -319,6 +321,48 @@ func TestEnsureFetchesNothingForAnInstalledTool(t *testing.T) {
 	}
 	if len(f.downloads) != 0 {
 		t.Errorf("fetched an installed tool: %v", f.downloads)
+	}
+}
+
+// Ensure reads PATH and then writes it, so two calls at once must not lose each other's entry.
+// The loss depends on timing, so many calls start together, over several rounds.
+func TestConcurrentEnsureCallsKeepEveryToolOnPath(t *testing.T) {
+	const callers, rounds = 16, 50
+	stores := make([]*toolstore.Store, callers)
+	for i := range stores {
+		f := goodFixture(t)
+		if err := f.store.Install(t.Context(), "ast-grep"); err != nil {
+			t.Fatal(err)
+		}
+		stores[i] = f.store
+	}
+	base := os.Getenv("PATH")
+	for round := range rounds {
+		t.Setenv("PATH", base)
+		start := make(chan struct{})
+		failures := make(chan error, callers)
+		var wg sync.WaitGroup
+		for _, store := range stores {
+			wg.Go(func() {
+				<-start
+				if err := store.Ensure(t.Context(), "ast-grep"); err != nil {
+					failures <- err
+				}
+			})
+		}
+		close(start)
+		wg.Wait()
+		close(failures)
+		for err := range failures {
+			t.Fatal(err)
+		}
+		onPath := filepath.SplitList(os.Getenv("PATH"))
+		for i, store := range stores {
+			dir := filepath.Join(store.Dir, "ast-grep", "0.50.0+linux-amd64")
+			if !slices.Contains(onPath, dir) {
+				t.Fatalf("round %d: the entry of caller %d was lost from PATH", round, i)
+			}
+		}
 	}
 }
 
