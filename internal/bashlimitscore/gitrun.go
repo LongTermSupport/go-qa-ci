@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
 )
 
-// Git runs git in a directory and returns its standard output. This module is the nested QA
-// module and cannot import the main module's execx and gitx (go.mod there must stay free of
-// dependencies, and a local replace here is refused by the linter), so git is run here, in one
+// Git runs git in a directory and returns its standard output. The gate runs git here, in one
 // place, behind this interface.
 type Git interface {
 	Run(ctx context.Context, dir string, args ...string) (string, error)
@@ -36,6 +36,7 @@ type OSGit struct{}
 func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
+	cmd.Env = gitenv.Environ()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

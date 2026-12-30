@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
 	"github.com/LongTermSupport/go-qa-ci/internal/runners"
 	"github.com/LongTermSupport/go-qa-ci/placeholders"
 )
@@ -294,7 +295,7 @@ func scanDiffs(ctx context.Context, top, commits, work string, flags []string) (
 	// git's own record of each process it ran: gitleaks does not tell a log that ended from one
 	// that was killed or failed without a word.
 	tracePath := filepath.Join(work, "git-trace")
-	env := append(append(gitleaksSettingsCleared(os.Environ()), "GIT_TRACE2_EVENT="+tracePath), asPushed...)
+	env := append(append(gitleaksSettingsCleared(os.Environ()), "GIT_TRACE2_EVENT="+tracePath), gitenv.Overrides()...)
 	out, err := runners.CaptureEnv(ctx, top, env, scanner,
 		append(append([]string{"git"}, flags...), scanLogOpts+commits, top)...)
 	if err != nil {
@@ -386,14 +387,9 @@ func gitleaksSettingsCleared(env []string) []string {
 	return cleared
 }
 
-// asPushed has git read each commit and its parents as a push sends them: not what git replace shows
-// in a commit's place, nor the parents a graft gives it. The graft file named cannot exist, and git
-// says nothing of one that does not.
-var asPushed = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null/no-grafts"}
-
 // gitOutput is what a git command run in dir prints, trimmed; a failing command is an error.
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := runners.CaptureEnv(ctx, dir, asPushed, "git", args...)
+	out, err := runners.CaptureEnv(ctx, dir, gitenv.Overrides(), "git", args...)
 	if err != nil {
 		return "", err
 	}

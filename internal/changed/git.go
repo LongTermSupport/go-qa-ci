@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 )
 
@@ -51,6 +52,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	cmd.Dir = dir
+	cmd.Env = gitenv.Environ()
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

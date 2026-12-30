@@ -11,6 +11,7 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/config"
 	"github.com/LongTermSupport/go-qa-ci/internal/date"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
+	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 )
 
@@ -214,6 +215,7 @@ func git(dir string, args ...string) (string, bool) {
 		return "", false
 	}
 	cmd.Dir = dir
+	cmd.Env = gitenv.Environ()
 	out, err := cmd.Output()
 	if err != nil {
 		return "", false

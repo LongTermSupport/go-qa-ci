@@ -4,6 +4,13 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Fixed
+
+- **A `git replace` ref or a graft no longer takes changes out of scope.** `--base` and the record
+  and bash-limits ratchets compare with the history a push sends.
+- **`GIT_GLOB_PATHSPECS`, `GIT_LITERAL_PATHSPECS` and `GIT_NOGLOB_PATHSPECS` no longer leave Go
+  files out.** Where a module held ignored Go, fmt could be given its top-level files alone.
+
 ## v0.19.1 (2026-12-30)
 
 ### Fixed

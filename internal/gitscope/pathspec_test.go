@@ -11,7 +11,7 @@ import (
 // The environment can change how git reads a pathspec; go-qa's "*.go" must still mean every Go
 // file, however deep.
 func TestGoFilesAreEveryDepthWhateverTheEnvironmentSaysOfPathspecs(t *testing.T) {
-	for _, variable := range []string{"GIT_GLOB_PATHSPECS", "GIT_LITERAL_PATHSPECS"} {
+	for _, variable := range []string{"GIT_GLOB_PATHSPECS", "GIT_LITERAL_PATHSPECS", "GIT_NOGLOB_PATHSPECS"} {
 		t.Run(variable, func(t *testing.T) {
 			root := tree(t, map[string]string{"x.go": "package x\n", "p/p.go": "package p\n"}, true)
 			t.Setenv(variable, "1")
