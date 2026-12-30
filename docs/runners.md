@@ -86,7 +86,8 @@ A cached run fails, naming the flag, when `GOFLAGS` (including what `go env -w` 
 or `-shuffle`: the run would claim the cache and silently not use it.
 
 Every run, forced or not, fails the same way when `GOFLAGS` holds a flag that leaves tests unrun
-while `go test` still passes: `-run`, `-skip`, `-short`, `-list`, `-n`, `-c` or `-exec`. The
+while `go test` still passes: `-run`, `-skip`, `-short`, `-list`, `-n`, `-c`, `-exec` or
+`-overlay`. The
 `build` and analyzer runs pass `-n=false`, so a `-n` there cannot make them do nothing.
 
 What the cache sees, and what it cannot:
