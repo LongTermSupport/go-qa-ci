@@ -182,7 +182,7 @@ func requiredReleases(repo fs.FS) ([]release, error) {
 }
 
 func ignoredByGo(dir string) bool {
-	return dir == "testdata" || dir == "vendor" || strings.HasPrefix(dir, ".") || strings.HasPrefix(dir, "_")
+	return strings.HasPrefix(dir, ".") || strings.HasPrefix(dir, "_")
 }
 
 // releasesOf is the go-qa-ci requires of one go.mod.
