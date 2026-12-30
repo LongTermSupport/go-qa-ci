@@ -28,7 +28,8 @@ Exit 0 is clean, 1 is a finding, 2 means the scan did not run. Where the clone h
 
 Also scan once with `--all` before a first push when other local branches exist: that is the range
 CI walks. The scan reads what each commit adds to files, and what a merge adds to the automatic
-merge of its two parents (git 2.36 or later). Files git takes for binary are read as text too.
+merge of its two parents (git 2.36 or later). Files git takes for binary are read as text too, except
+where gitleaks' own default rules skip the path by its name (images, `.bin`, `.pdf` and the like).
 Commit messages are not scanned, nor what a merge of more than two parents adds itself (the verb
 warns of those), and text in a two-byte encoding is not matched. When git reports anything while
 being read, the scan did not run.
