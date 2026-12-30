@@ -28,6 +28,7 @@ func TestRulesTakesNoArguments(t *testing.T) {
 }
 
 func TestRuleDocPrintsAnAnalyzersDocumentationFromTheDriver(t *testing.T) {
+	t.Parallel()
 	r := exec("--root", module(t, ""), "rule-doc", "gqaci_test")
 	if r.code != 0 || !strings.Contains(r.out, "the fix is to call something else") || !strings.Contains(r.err, "source: analyzer help") {
 		t.Errorf("got %+v", r)
