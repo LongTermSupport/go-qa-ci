@@ -44,6 +44,10 @@ func Load(root, explicit string) (Config, error) {
 	if problems := cfg.problems(root); len(problems) > 0 {
 		return Config{}, fmt.Errorf("%s: %s", shown, strings.Join(problems, "; "))
 	}
+	// Steps and the run's scope match module directories as text.
+	for i, module := range cfg.Modules {
+		cfg.Modules[i] = path.Clean(module)
+	}
 	return cfg, nil
 }
 
