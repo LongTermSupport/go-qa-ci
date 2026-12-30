@@ -21,6 +21,10 @@ const (
 	scanner = "gitleaks"
 	// gitComplaint marks the lines gitleaks logs for what git wrote to stderr.
 	gitComplaint = "[git] "
+	// gitAborted is what gitleaks logs, at debug level only, when git log was killed or failed. It
+	// reads the output that stopped there as the whole of it.
+	gitAborted = "DBG command aborted "
+	debugLine  = " DBG "
 	// scanLogOpts is put before the range in what gitleaks passes to git log. gitleaks reads what git
 	// log prints, so the user's settings must not change it (colour, a textconv driver, the path
 	// prefixes), a file git takes for binary must show its lines, and a merge must show the lines it
@@ -236,17 +240,22 @@ func runGitleaks(ctx context.Context, top, commits string) (findings []scanFindi
 		return nil, fmt.Errorf("writing the scan configuration: %w", err)
 	}
 	out, err := runners.CaptureEnv(ctx, top, gitleaksSettingsCleared(os.Environ()), scanner,
-		"git", "--no-banner", "--redact", "--ignore-gitleaks-allow",
+		"git", "--no-banner", "--no-color", "--log-level", "debug", "--redact", "--ignore-gitleaks-allow",
 		"--gitleaks-ignore-path", ignorePath, "--config", configPath,
 		"--exit-code", fmt.Sprint(scanFoundCode), "--report-format", "json", "--report-path", "-",
 		scanLogOpts+commits, top)
 	if err != nil {
 		return nil, err
 	}
-	// gitleaks logs what git writes to stderr, stops reading and may still report nothing found.
+	// gitleaks logs what git writes to stderr, stops reading and may still report nothing found; a
+	// git log that dies without a word it only notes.
+	var said strings.Builder
 	for line := range strings.Lines(out.Stderr) {
-		if strings.Contains(line, gitComplaint) {
+		if strings.Contains(line, gitComplaint) || strings.Contains(line, gitAborted) {
 			return nil, fmt.Errorf("git failed while gitleaks was reading it: %s", strings.TrimSpace(line))
+		}
+		if !strings.Contains(line, debugLine) {
+			said.WriteString(line)
 		}
 	}
 	switch out.Code {
@@ -255,7 +264,7 @@ func runGitleaks(ctx context.Context, top, commits string) (findings []scanFindi
 	case scanFoundCode:
 		return parseScanReport(out.Stdout)
 	default:
-		return nil, fmt.Errorf("gitleaks exited with status %d: %s", out.Code, strings.TrimSpace(out.Stderr))
+		return nil, fmt.Errorf("gitleaks exited with status %d: %s", out.Code, strings.TrimSpace(said.String()))
 	}
 }
 

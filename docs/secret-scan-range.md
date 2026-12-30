@@ -32,7 +32,7 @@ merge of its two parents (git 2.36 or later). Files git takes for binary are rea
 where gitleaks' own default rules skip the path by its name (images, `.bin`, `.pdf` and the like).
 Commit messages are not scanned, nor what a merge of more than two parents adds itself (the verb
 warns of those), and text in a two-byte encoding is not matched. When git reports anything while
-being read, the scan did not run.
+being read, or its log is killed or fails without a word, the scan did not run.
 
 ## What trips the default rules
 
