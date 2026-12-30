@@ -102,7 +102,51 @@ func TestScanFollowsALinkedPackageIntoALeftOutDirectory(t *testing.T) {
 	}
 }
 
-// A replace directive holds for its own module's imports alone, unless go.work states it.
+// go applies the replace directives of the root module, and of a go.work module, to the whole
+// build: another local module's imports are read through them too.
+func TestScanAppliesAMainModulesReplaceToTheWholeBuild(t *testing.T) {
+	depMod := "module example.com/dep\n\ngo 1.26\n"
+	requireDep := "\ngo 1.26\n\nrequire example.com/dep v0.0.0\n"
+	for name, row := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"the root's": {
+			files: map[string]string{
+				"go.mod": fixtureMod + "\nrequire (\n\texample.com/dep v0.0.0\n\texample.com/tools v0.0.0\n)\n\n" +
+					"replace example.com/dep => ./testdata/dep\n\nreplace example.com/tools => ./tools\n",
+				"main.go":             importing("example.com/tools/pkg"),
+				"tools/go.mod":        "module example.com/tools\n" + requireDep,
+				"tools/pkg/pkg.go":    "package pkg\n\nimport held \"example.com/dep\"\n\nfunc Name() string { return held.Name() }\n",
+				"testdata/dep/go.mod": depMod,
+				"testdata/dep/dep.go": heldSource,
+			},
+			want: []string{"go::unchecked-import@tools/pkg/pkg.go:3"},
+		},
+		"a go.work module's": {
+			files: map[string]string{
+				"go.mod":              fixtureMod,
+				"go.work":             "go 1.26\n\nuse (\n\t.\n\t./a\n\t./b\n)\n",
+				"a/go.mod":            "module example.com/a\n" + requireDep + "\nreplace example.com/dep => ../testdata/dep\n",
+				"b/go.mod":            "module example.com/b\n" + requireDep,
+				"b/main.go":           importing("example.com/dep"),
+				"testdata/dep/go.mod": depMod,
+				"testdata/dep/dep.go": heldSource,
+			},
+			want: []string{"go::unchecked-import@b/main.go:3"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := goProject(t, row.files)
+			build(t, dir)
+			if got := reported(t, dir); !slices.Equal(got, row.want) {
+				t.Errorf("got %v, want %v", got, row.want)
+			}
+		})
+	}
+}
+
+// A replace directive of a module that is neither holds for that module's imports alone.
 func TestScanAppliesAReplaceToItsOwnModule(t *testing.T) {
 	toolsMod := "module example.com/tools\n\ngo 1.26\n\nrequire example.com/dep v0.0.0\n\n"
 	for name, row := range map[string]struct {

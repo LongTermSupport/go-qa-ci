@@ -24,7 +24,8 @@ type mount struct {
 	// prefix is empty for a go.work use entry, whose module's go.mod names it.
 	prefix, dir, base string
 	// only names the module whose files alone the mount serves, by its directory: a replace
-	// directive of a go.mod holds for that module. Empty serves every file.
+	// directive of a go.mod holds for that module, unless go builds it as a main module. Empty
+	// serves every file.
 	only string
 	// module marks the mount that a go.mod makes of its own directory.
 	module bool
@@ -112,10 +113,20 @@ func reportable(name string, scope []string) bool {
 }
 
 // namedMounts gives each go.work use entry the module path of its go.mod. An entry without a
-// readable one has none, and go builds nothing through it.
+// readable one has none, and go builds nothing through it. The replace directives of the root's
+// module and of each use entry's hold for the whole build.
 func namedMounts(top string, mounts []mount) []mount {
+	main := []string{"."}
+	for _, m := range mounts {
+		if m.prefix == "" {
+			main = append(main, filepath.ToSlash(m.dir))
+		}
+	}
 	var named []mount
 	for _, m := range mounts {
+		if slices.Contains(main, m.only) {
+			m.only = ""
+		}
 		if m.prefix == "" {
 			if data, err := os.ReadFile(filepath.Join(under(top, m.dir), moduleFile)); err == nil {
 				m.prefix = modfile.ModulePath(data)
