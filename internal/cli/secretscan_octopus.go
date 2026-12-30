@@ -47,7 +47,9 @@ func scanManyParentMerges(ctx context.Context, top, commits string, all bool) ([
 // does for a line no parent holds. Where git cannot say, the finding is kept.
 func addedByMerge(ctx context.Context, top string, f scanFinding) bool {
 	lines := fmt.Sprintf("%d,%d", f.StartLine, max(f.EndLine, f.StartLine))
-	blame, err := gitOutput(ctx, top, "blame", "--porcelain", "--no-textconv",
+	// The empty file name clears the revisions the user has blame look past, which would give the
+	// merge's line to a parent with one like it.
+	blame, err := gitOutput(ctx, top, "blame", "--porcelain", "--no-textconv", "--ignore-revs-file=",
 		"-L", lines, f.Commit, "--", f.File)
 	if err != nil {
 		return true
