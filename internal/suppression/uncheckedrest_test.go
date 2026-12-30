@@ -10,7 +10,7 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/suppression"
 )
 
-func project(t *testing.T, files map[string]string) string {
+func goProject(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	for name, text := range files {
@@ -77,7 +77,7 @@ func TestScanFollowsAModuleIntoALeftOutDirectory(t *testing.T) {
 			files["main.go"] = importing("example.com/dep")
 			files["testdata/dep/go.mod"] = "module example.com/dep\n\ngo 1.26\n"
 			files["testdata/dep/dep.go"] = heldSource
-			dir := project(t, files)
+			dir := goProject(t, files)
 			build(t, dir)
 			want := []string{"go::unchecked-import@main.go:3"}
 			if got := reported(t, dir); !slices.Equal(got, want) {
@@ -89,7 +89,7 @@ func TestScanFollowsAModuleIntoALeftOutDirectory(t *testing.T) {
 
 // A symbolic link to a left-out directory is an ordinary name that an import can use.
 func TestScanFollowsALinkedPackageIntoALeftOutDirectory(t *testing.T) {
-	dir := project(t, map[string]string{
+	dir := goProject(t, map[string]string{
 		"go.mod":                fixtureMod,
 		"main.go":               importing("example.com/fixture/shown"),
 		"testdata/real/real.go": heldSource,
@@ -104,7 +104,7 @@ func TestScanFollowsALinkedPackageIntoALeftOutDirectory(t *testing.T) {
 
 // ./... leaves out what is below a vendor directory, at any depth.
 func TestScanReportsAnImportBelowANestedVendor(t *testing.T) {
-	dir := project(t, map[string]string{
+	dir := goProject(t, map[string]string{
 		"go.mod":                fixtureMod,
 		"main.go":               importing("example.com/fixture/pkg/vendor/held"),
 		"pkg/vendor/held/in.go": heldSource,
@@ -119,7 +119,7 @@ func TestScanReportsAnImportBelowANestedVendor(t *testing.T) {
 
 // go compiles no file whose name starts with "_" or ".", so its imports take nothing in.
 func TestScanPassesOverTheImportsOfAFileGoIgnores(t *testing.T) {
-	dir := project(t, map[string]string{
+	dir := goProject(t, map[string]string{
 		"go.mod":  fixtureMod,
 		"_old.go": importing("example.com/fixture/_held"),
 		".new.go": importing("example.com/fixture/testdata/held"),
