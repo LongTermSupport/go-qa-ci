@@ -4,6 +4,8 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+## v0.19.1 (2026-12-30)
+
 ### Fixed
 
 - **`go-qa secret-scan` runs under `log.showSignature`.** It exited 2, the scan did not run, where
