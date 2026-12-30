@@ -8,6 +8,9 @@ The test steps are stricter: they can fail where they passed before.
 
 ### Fixed
 
+- **A suppression in Go code under `node_modules` is reported:** the suppression scan skipped the
+  directory, while go builds, lints and tests a package there. A `node_modules` that git does not
+  ignore is now scanned.
 - **A `GOFLAGS` that leaves tests unrun no longer passes:** with `-run`, `-skip`, `-short`,
   `-list`, `-n`, `-c` or `-exec` in `GOFLAGS` (or set with `go env -w`), the test and coverage
   steps passed having run some or none of the tests. They now fail, naming the flag. A `-n` there
