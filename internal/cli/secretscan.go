@@ -54,6 +54,7 @@ type scanFinding struct {
 	File      string
 	Commit    string
 	StartLine int
+	EndLine   int
 	// StartColumn tells two findings on one line apart.
 	StartColumn int
 }

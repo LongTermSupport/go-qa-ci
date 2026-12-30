@@ -29,7 +29,7 @@ Exit 0 is clean, 1 is a finding, 2 means the scan did not run. Where the clone h
 Also scan once with `--all` before a first push when other local branches exist: that is the range
 CI walks. The scan reads what each commit adds to files, and what a merge adds to the automatic
 merge of its two parents (git 2.36 or later). A merge of more than two parents has no automatic
-merge: what is new against every one of its parents is read. It reads each commit as a push sends
+merge: each line it holds that no parent does is read. It reads each commit as a push sends
 it, not as `git replace` or a graft shows it.
 Files git takes for binary are read as text too, except
 where gitleaks' own default rules skip the path by its name (images, `.bin`, `.pdf` and the like).
@@ -42,6 +42,7 @@ It reads three texts that are in no file, which CI does not:
 | `(tag message)`    | each annotated tag leading to a commit scanned; with `--all`, every |
 | `(note)`           | each scanned commit's notes, from every notes ref                   |
 
+A note's line number counts through all the commit's notes, whichever refs they are from.
 With `--all`, a note is read as a file of its notes ref's own commits. A range reads the notes as
 they stand, not their earlier versions, and a range with no commit reads no tag, so scan with
 `--all` before pushing a tag or notes alone.

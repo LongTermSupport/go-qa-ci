@@ -96,6 +96,28 @@ func TestSecretScanWithTheRealGitleaksReadsAMergesLineThatItsParentsDiffDiffer(t
 	wantFindings(t, root, nil, "github-pat at f.txt:3 in commit "+objectID(t, root, "HEAD"), "1 finding(s)")
 }
 
+// Which lines a merge added is git's answer, and the user can tell git to look past commits.
+func TestSecretScanWithTheRealGitleaksReadsAMergeTheUserHasBlameIgnore(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	root := scanRepo(t)
+	sideBranches(t, root)
+	writeIn(t, root, "f.txt", "a\n")
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "ours")
+	gitIn(t, root, "merge", "-q", "--no-ff", "--no-commit", "one", "two")
+	writeIn(t, root, "f.txt", madeUpToken()+"\n")
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "three parents")
+	merge, err := launchtest.Command(t, "git", "-C", root, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeIn(t, root, ".git/ignored-revisions", string(merge))
+	gitIn(t, root, "config", "blame.ignoreRevsFile", ".git/ignored-revisions")
+	wantFindings(t, root, nil, "github-pat at f.txt:1 in commit "+objectID(t, root, "HEAD"), "1 finding(s)")
+}
+
 // What one parent already held is not the merge's, though it is new against the others.
 func TestSecretScanWithTheRealGitleaksDoesNotGiveAMergeWhatAParentHeld(t *testing.T) {
 	_, err := osexec.LookPath("gitleaks")
