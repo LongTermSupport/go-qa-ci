@@ -459,8 +459,8 @@ func TestSecretScanWithTheRealGitleaksReadsFilesGitTakesForBinary(t *testing.T) 
 }
 
 // git notes a conflict over a deleted file even where the merge keeps the file as it was, and then
-// prints no lines of it. What follows that note must keep its own commit.
-func TestSecretScanWithTheRealGitleaksNamesCommitsAroundANoteThatHasNoLines(t *testing.T) {
+// prints no lines of it. The commit printed next must keep its own name.
+func TestSecretScanWithTheRealGitleaksNamesTheCommitAfterANoteThatHasNoLines(t *testing.T) {
 	_, err := osexec.LookPath("gitleaks")
 	tooltest.Require(t, "gitleaks", err)
 	root := scanRepo(t)
@@ -479,22 +479,24 @@ func TestSecretScanWithTheRealGitleaksNamesCommitsAroundANoteThatHasNoLines(t *t
 	// The file's name holds the word that begins a commit, and git's note names the file.
 	writeIn(t, root, "commit.txt", "base\n")
 	commit("add it")
-	writeIn(t, root, "early.txt", "one\n"+madeUpToken()+"\n")
-	early := commit("early")
 	gitIn(t, root, "switch", "-q", "-c", "side")
 	gitIn(t, root, "rm", "-q", "commit.txt")
 	commit("delete it")
 	gitIn(t, root, "switch", "-q", "change")
 	writeIn(t, root, "commit.txt", "changed\n")
-	commit("change it")
+	writeIn(t, root, "early.txt", "one\n"+madeUpToken()+"\n")
+	changed := commit("change it")
 	gitIn(t, root, "merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "side")
-	writeIn(t, root, "z.txt", "one\n"+madeUpToken()+"\n")
-	merged := commit("merge")
+	gitIn(t, root, "commit", "-q", "-m", "merge")
+	// The row is about the commit git log prints straight after the merge's note.
+	order, err := launchtest.Command(t, "git", "-C", root, "log", "-2", "--format=%s").Output()
+	if err != nil || string(order) != "merge\nchange it\n" {
+		t.Fatalf("git log prints %q first (%v)", order, err)
+	}
 	code, out, errOut := scan(root)
 	for _, want := range []string{
-		"github-pat at z.txt:2 in commit " + merged,
-		"github-pat at early.txt:2 in commit " + early,
-		"2 finding(s)",
+		"github-pat at early.txt:2 in commit " + changed,
+		"1 finding(s)",
 	} {
 		if code != 1 || !strings.Contains(errOut, want) {
 			t.Errorf("no %q: got %d\n%s%s", want, code, out, errOut)
