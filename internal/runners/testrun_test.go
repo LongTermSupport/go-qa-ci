@@ -134,10 +134,17 @@ func TestTheTimeoutOfThePlanIsPassedToGoTest(t *testing.T) {
 		t.Errorf("under a 1s timeout: got %q, %v, %v; want a failure naming the timeout", output, passed, err)
 	}
 	// go test names only the test running when the limit ran out, which reads as that test hanging.
-	want := "example.com/fixture hit the 1s go test limit (test.timeout), which covers all of its tests together"
-	if !strings.Contains(output, want) {
-		t.Errorf("got %q, want %q in it", output, want)
+	want := "example.com/fixture hit the 1s go test limit, which covers all of its tests together"
+	if !strings.Contains(output, want) || !strings.Contains(output, "may be only the one running") {
+		t.Errorf("got %q, want %q and a guarded word on the named test in it", output, want)
 	}
+	// A limit set in GOFLAGS is the one that ran out, so it is the one to state.
+	t.Setenv("GOFLAGS", "-timeout=1s")
+	output, passed, err = runners.Test(ctx(), dir, runners.TestPlan{Batches: []runners.Batch{{}}})
+	if err != nil || passed || !strings.Contains(output, want) {
+		t.Errorf("under -timeout=1s in GOFLAGS: got %q, %v, %v; want %q in it", output, passed, err, want)
+	}
+	t.Setenv("GOFLAGS", "")
 	output, passed, err = runners.Test(ctx(), dir, runners.TestPlan{Timeout: "1m", Batches: []runners.Batch{{}}})
 	if err != nil || !passed {
 		t.Errorf("under a 1m timeout: got %q, %v, %v; want a pass", output, passed, err)
