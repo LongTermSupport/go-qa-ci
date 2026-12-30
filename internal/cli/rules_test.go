@@ -48,6 +48,7 @@ func decodeRules(t *testing.T, r result) rulesJSON {
 }
 
 func TestRulesJSONIsMachineReadable(t *testing.T) {
+	t.Parallel()
 	value := decodeRules(t, exec("--root", module(t, ""), "rules", "--json"))
 	for id, engine := range map[string]string{
 		"errcheck":             "golangci",
@@ -74,6 +75,7 @@ func TestRulesJSONIsMachineReadable(t *testing.T) {
 // TestEveryListedDocumentationRouteResolves holds TOOLING-SPEC 5.1: each defence carries a route
 // to its full documentation, and a go-qa route is run and must print a page.
 func TestEveryListedDocumentationRouteResolves(t *testing.T) {
+	t.Parallel()
 	root := module(t, "")
 	value := decodeRules(t, exec("--root", root, "rules", "--json"))
 	const prefix = "go-qa rule-doc "
@@ -94,6 +96,7 @@ func TestEveryListedDocumentationRouteResolves(t *testing.T) {
 }
 
 func TestRulesShowsARuleAddedToTheConfigurationWithNoOtherEdit(t *testing.T) {
+	t.Parallel()
 	if decodeRules(t, exec("--root", module(t, ""), "rules", "--json")).has("examples", "stage") {
 		t.Fatal("the stage is listed before it is configured")
 	}
@@ -109,6 +112,7 @@ func TestRulesShowsARuleAddedToTheConfigurationWithNoOtherEdit(t *testing.T) {
 }
 
 func TestRulesListsTheRecordAndItsBudget(t *testing.T) {
+	t.Parallel()
 	root := module(t, "[tools]\ngolangci = false\n")
 	writeFile(t, root, "qa/record.toml", "[[exception]]\nrule = \"errcheck\"\npath = \"p.go\"\njustification = \"j\"\n")
 	value := decodeRules(t, exec("--root", root, "rules", "--json"))
@@ -121,6 +125,7 @@ func TestRulesListsTheRecordAndItsBudget(t *testing.T) {
 }
 
 func TestRulesTextShowsEachExceptionWithItsJustification(t *testing.T) {
+	t.Parallel()
 	root := module(t, "[tools]\ngolangci = false\n")
 	writeFile(t, root, "qa/record.toml", "[[exception]]\nrule = \"errcheck\"\npath = \"p.go\"\njustification = \"the fixture ignores the error on purpose\"\n")
 	r := exec("--root", root, "rules")
@@ -132,6 +137,7 @@ func TestRulesTextShowsEachExceptionWithItsJustification(t *testing.T) {
 const summaryConfig = "[summary]\nfile = \"AGENTS.md\"\n"
 
 func TestSummaryWritesTheRegionAndCheckPassesUntilTheConfigurationChanges(t *testing.T) {
+	t.Parallel()
 	root := module(t, summaryConfig)
 	writeFile(t, root, "AGENTS.md", "# Agents\n\nkeep me\n")
 	if r := exec("--root", root, "summary", "--check"); r.code != 1 || !strings.Contains(r.err, "gqaci.summary.stale") {
@@ -172,6 +178,7 @@ func TestSummaryRejectsUnknownArguments(t *testing.T) {
 }
 
 func TestSummaryToolFailsTheGateOnAStaleRegion(t *testing.T) {
+	t.Parallel()
 	root := module(t, summaryConfig)
 	writeFile(t, root, "AGENTS.md", "# Agents\n")
 	r := exec("--root", root, "run", "-t", "summary")
