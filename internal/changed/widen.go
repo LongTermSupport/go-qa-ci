@@ -29,12 +29,21 @@ func within(file, dir string) bool {
 }
 
 // ignoredByGo reports whether the go command never builds file as part of a package: it lies under
-// testdata, vendor, or a directory whose name starts with "_" or ".".
+// testdata, below vendor, or under a directory whose name starts with "_" or ".". A directory named
+// vendor that holds the file itself is a package like any other.
 func ignoredByGo(file string) bool {
-	for part := range strings.SplitSeq(path.Dir(file), "/") {
-		if part == "testdata" || part == "vendor" || strings.HasPrefix(part, "_") || (strings.HasPrefix(part, ".") && part != ".") {
+	parts := strings.Split(path.Dir(file), "/")
+	for i, part := range parts {
+		if part == "testdata" || (part == "vendor" && i < len(parts)-1) || strings.HasPrefix(part, "_") || (strings.HasPrefix(part, ".") && part != ".") {
 			return true
 		}
 	}
 	return false
+}
+
+// builtExtensions are the files other than Go source that go builds into the package of their
+// directory.
+var builtExtensions = []string{
+	".s", ".S", ".sx", ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx",
+	".m", ".f", ".F", ".for", ".f90", ".syso", ".swig", ".swigcxx",
 }
