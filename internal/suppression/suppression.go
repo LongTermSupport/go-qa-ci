@@ -150,19 +150,7 @@ func Scan(dir string, opts Options) (Result, error) {
 		if !ok {
 			return nil
 		}
-		link := entry.Type()&fs.ModeSymlink != 0
-		if !link && !entry.Type().IsRegular() {
-			return nil
-		}
-		if link && goIgnoresLink(dir, name) {
-			return nil
-		}
-		var scanned fileScan
-		if link {
-			scanned = scanLink(fsys, dir, name, scanner, opts.Ignored)
-		} else {
-			scanned, err = scanFile(fsys, name, scanner)
-		}
+		scanned, err := scanEntry(fsys, dir, name, entry, scanner, opts.Ignored)
 		if err != nil {
 			return err
 		}
@@ -186,7 +174,17 @@ func Scan(dir string, opts Options) (Result, error) {
 	return result, nil
 }
 
-func scanFile(fsys fs.FS, name string, scanner fileScanner) (fileScan, error) {
+// scanEntry scans a file of the walk. What go does not read as a file yields nothing.
+func scanEntry(fsys fs.FS, dir, name string, entry fs.DirEntry, scanner fileScanner, ignored []string) (fileScan, error) {
+	if entry.Type()&fs.ModeSymlink != 0 {
+		if goIgnoresLink(dir, name) {
+			return fileScan{}, nil
+		}
+		return scanLink(fsys, dir, name, scanner, ignored), nil
+	}
+	if !entry.Type().IsRegular() {
+		return fileScan{}, nil
+	}
 	data, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return fileScan{}, fmt.Errorf("reading %s: %w", name, err)
