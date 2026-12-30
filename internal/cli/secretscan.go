@@ -19,15 +19,17 @@ import (
 
 const (
 	scanner = "gitleaks"
+	// scanLogOpts is put before the range in what gitleaks passes to git log. gitleaks reads what git
+	// log prints, and a forced colour or a textconv driver in the user's settings would change it.
+	scanLogOpts = "--log-opts=--no-color --no-textconv "
 	// scanFoundCode is the status gitleaks is told to exit with on a finding. It gives 1 to its own
 	// failures, which must not read as a finding.
-	scanFoundCode   = 3
-	scanConfigMode  = 0o600
-	scanDirMode     = 0o700
-	shortCommit     = 12
-	originHead      = "refs/remotes/origin/HEAD"
-	allRefs         = "--all"
-	remoteRefPrefix = "refs/remotes/"
+	scanFoundCode  = 3
+	scanConfigMode = 0o600
+	scanDirMode    = 0o700
+	shortCommit    = 12
+	originHead     = "refs/remotes/origin/HEAD"
+	allRefs        = "--all"
 )
 
 // scanSuppressionFiles would let a project hide a finding; scripts/secret-scan.sh refuses them too.
@@ -125,7 +127,8 @@ func scanRange(ctx context.Context, top, revisions string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("origin names no default branch here (%w): give the commits with --range", err)
 		}
-		return strings.TrimPrefix(ref, remoteRefPrefix) + "..HEAD", nil
+		// The full name: a local branch may be called origin/main too.
+		return ref + "..HEAD", nil
 	}
 	if strings.HasPrefix(revisions, "-") || strings.ContainsFunc(revisions, unicode.IsSpace) {
 		return "", fmt.Errorf("%q is not a range: give one word such as origin/main..HEAD", revisions)
@@ -170,7 +173,7 @@ func runGitleaks(ctx context.Context, top, commits string) (findings []scanFindi
 		"git", "--no-banner", "--redact", "--ignore-gitleaks-allow",
 		"--gitleaks-ignore-path", ignorePath, "--config", configPath,
 		"--exit-code", fmt.Sprint(scanFoundCode), "--report-format", "json", "--report-path", "-",
-		"--log-opts="+commits, top)
+		scanLogOpts+commits, top)
 	if err != nil {
 		return nil, err
 	}

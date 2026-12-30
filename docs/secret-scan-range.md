@@ -27,7 +27,7 @@ Exit 0 is clean, 1 is a finding, 2 means the scan did not run. Where the clone h
 `origin/HEAD`, give `--range`.
 
 Also scan once with `--all` before a first push when other local branches exist: that is the range
-CI walks. Commit messages are scanned too, so keep them free of the shapes below.
+CI walks. The scan reads what each commit adds to files; commit messages are not scanned.
 
 ## What trips the default rules
 
