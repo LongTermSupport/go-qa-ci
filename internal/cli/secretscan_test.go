@@ -322,7 +322,8 @@ func TestSecretScanWithTheRealGitleaksReadsFilesGitTakesForBinary(t *testing.T) 
 	_, err := osexec.LookPath("gitleaks")
 	tooltest.Require(t, "gitleaks", err)
 	for name, row := range map[string]struct{ file, first string }{
-		"a NUL byte in the file":     {"dir/a.bin", "\x00one\n"},
+		// Not .bin: gitleaks' own rules skip that path, whatever it holds.
+		"a NUL byte in the file":     {"dir/a.raw", "\x00one\n"},
 		"marked -diff by attributes": {"dir/a.dat", "one\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
