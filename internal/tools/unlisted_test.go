@@ -43,6 +43,16 @@ func TestModReportsANestedModuleNothingChecks(t *testing.T) {
 	}
 }
 
+// Outside a go.work nothing checks a module of a tools.go alone.
+func TestModReportsAnUnlistedModuleOfAToolsFile(t *testing.T) {
+	t.Parallel()
+	root := fixture(t, nestedProject(map[string]string{"extra/go.mod": extraMod, "extra/tools.go": "//go:build tools\n\npackage extra\n"}))
+	outcome, stderr := runStep(t, tools.Context{Root: root}, "mod")
+	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "gqaci.mod.unlisted") {
+		t.Fatalf("got %+v\n%s", outcome, stderr)
+	}
+}
+
 // A module that is checked, that go leaves out, that holds no Go, or that the project leaves out
 // with its reason is no finding.
 func TestModPassesOverAModuleThatNeedsNoListing(t *testing.T) {
