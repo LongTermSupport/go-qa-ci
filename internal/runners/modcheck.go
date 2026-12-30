@@ -119,6 +119,11 @@ func Mod(ctx context.Context, dir string, published ...string) (problems []strin
 	default:
 		return nil, fmt.Errorf("go mod tidy -diff exited %d: %s", tidy.Code, strings.TrimSpace(tidy.Stderr))
 	}
+	vendored, err := vendorProblems(ctx, dir, tidyDir)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, vendored...)
 	verify, err := Capture(ctx, dir, goBinary, "mod", "verify")
 	if err != nil {
 		return nil, err
