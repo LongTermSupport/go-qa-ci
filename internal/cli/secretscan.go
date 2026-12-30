@@ -187,15 +187,16 @@ func mendMergeFindings(ctx context.Context, top, commits string, all bool, findi
 	if !all {
 		args = append(args, "--end-of-options")
 	}
+	// Where that fails, what the scan of the range found is still returned, with the error.
 	merges, err := gitOutput(ctx, top, append(args, commits, "--")...)
 	if err != nil {
-		return nil, err
+		return append(named, unnamed...), err
 	}
 	var attributed []scanFinding
 	for _, merge := range strings.Fields(merges) {
 		alone, err := runGitleaks(ctx, top, "--no-walk "+merge)
 		if err != nil {
-			return nil, err
+			return append(named, unnamed...), err
 		}
 		for _, f := range alone {
 			if f.Commit != "" {
