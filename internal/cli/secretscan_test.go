@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	osexec "os/exec"
@@ -325,18 +326,56 @@ func TestSecretScanWithTheRealGitleaksDoesNotPassWhenGitLogDiesSilently(t *testi
 		t.Fatal(err)
 	}
 	for name, ending := range map[string]string{
-		"killed before it writes":    `kill -9 $$`,
-		"killed after the whole log": `"` + realGit + `" "$@"; kill -9 $$`,
-		"a failure status":           `exit 1`,
+		"killed before it writes": `kill -9 $$`,
+		// The reader takes the start and goes, so git dies while writing, and the stand-in ends
+		// as if all were well.
+		"killed part-way through the log": `"` + realGit + `" "$@" | head -c 100; exit 0`,
+		"a failure status":                `exit 1`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := scanRepo(t)
+			// Far more than a pipe holds.
+			writeIn(t, root, "big.txt", strings.Repeat("a line of no interest\n", 200_000))
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "big")
 			bin := t.TempDir()
 			script := "#!/bin/sh\ncase \" $* \" in *\" log -p \"*) " + ending + " ;; esac\nexec \"" + realGit + "\" \"$@\"\n"
 			writeExecutable(t, filepath.Join(bin, "git"), script)
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			code, out, errOut := scan(root)
 			if code != 2 || !strings.Contains(errOut, "did not run") {
+				t.Errorf("got %d\n%s%s", code, out, errOut)
+			}
+		})
+	}
+}
+
+// percentEncoded is text with every byte written as %XX, which gitleaks decodes as it scans.
+func percentEncoded(text string) string {
+	var out strings.Builder
+	for i := range len(text) {
+		fmt.Fprintf(&out, "%%%02X", text[i])
+	}
+	return out.String()
+}
+
+// What a committed file says must not decide whether the scan ran, nor reach the output, however
+// gitleaks decodes it.
+func TestSecretScanWithTheRealGitleaksDoesNotTakeAFilesWordsForGitleaksOwn(t *testing.T) {
+	_, err := osexec.LookPath("gitleaks")
+	tooltest.Require(t, "gitleaks", err)
+	const word = "zzplaceholderword"
+	for name, marker := range map[string]string{
+		"git's complaint": "ERR [git] ",
+		"an aborted git":  "DBG command aborted ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := scanRepo(t)
+			writeIn(t, root, "note.txt", percentEncoded(marker+word)+"\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "note")
+			code, out, errOut := scan(root)
+			if code != 0 || strings.Contains(out+errOut, word) {
 				t.Errorf("got %d\n%s%s", code, out, errOut)
 			}
 		})
