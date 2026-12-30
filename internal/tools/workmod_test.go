@@ -9,8 +9,8 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/tools"
 )
 
-// A module a go.work uses has its own go.mod, which the root's tidy check never reads. It may import
-// another module of the workspace with no replace directive, as go.work resolves that.
+// A listed module that a go.work uses may import another module of the workspace with no replace
+// directive, as go.work resolves that; its go.mod is judged all the same.
 func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 	t.Parallel()
 	const (
@@ -53,6 +53,11 @@ func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 			cfg, err := config.Load(root, "")
 			if err != nil {
 				t.Fatal(err)
+			}
+			// The two rows that pass over extra leave it unlisted.
+			cfg.Modules = []string{"extra", "sib"}
+			if name == "another repository" || name == "left out" {
+				cfg.Modules = []string{"sib"}
 			}
 			outcome, stderr := runStep(t, tools.Context{Root: root, Config: cfg}, "mod")
 			want := row.want
