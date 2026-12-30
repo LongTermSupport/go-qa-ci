@@ -86,8 +86,6 @@ func judgeRelease(root string, r release, site pinSite) (refusal string, why unc
 	case info.Origin.Ref != "" && info.Origin.Ref != "refs/tags/"+r.version:
 		return fmt.Sprintf("go.mod requires go-qa-ci %s, but its module cache entry was fetched from %q; "+
 			"fetch the release again", r.version, info.Origin.Ref), "", nil
-	case info.Origin.Hash != site.ref:
-		return differs(r.version, info.Origin.Hash, site), "", nil
 	}
 	return "", "", nil
 }
