@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -19,6 +20,8 @@ func needsToolsTag(project fs.FS, name string) bool {
 	if readErr != nil {
 		return false
 	}
+	// go skips a byte order mark, which would otherwise count as something before the constraint.
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	files := token.NewFileSet()
 	file, parseErr := parser.ParseFile(files, name, data, parser.PackageClauseOnly|parser.ParseComments)
 	if parseErr != nil {
