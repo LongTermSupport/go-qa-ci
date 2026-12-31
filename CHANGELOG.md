@@ -2,7 +2,9 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.24.0 (2026-12-31)
+
+The coverage step, `fmt`, `golangci`, `rules` and `summary` can fail where they passed before.
 
 ### Changed
 
