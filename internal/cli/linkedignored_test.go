@@ -33,6 +33,11 @@ func TestRunReadsNoIgnoredFileThroughALink(t *testing.T) {
 			},
 			link: "sub/go.mod", target: "../local/kept",
 		},
+		// Where file names are matched without case, this spelling is .git itself.
+		"a Go file kept below .GIT": {
+			files: map[string]string{".GIT/kept.go": "package p\n\nvar _ int = \"" + quoted + "\"\n"},
+			link:  "linked.go", target: ".GIT/kept.go",
+		},
 		"a Go file kept below .git": {
 			files: map[string]string{},
 			link:  "linked.go", target: ".git/kept.go",
