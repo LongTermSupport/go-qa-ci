@@ -197,6 +197,9 @@ func golangciLinters(ctx context.Context, in Input) ([]Defence, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listing the linters: %w", err)
 	}
+	if err := golangci.RefuseLink(ctx, in.Root, in.Root); err != nil {
+		return nil, fmt.Errorf("listing the linters: %w", err)
+	}
 	configPath, cleanup, err := golangci.Config(in.Root)
 	if err != nil {
 		return nil, fmt.Errorf("listing the linters: %w", err)
