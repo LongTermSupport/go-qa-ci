@@ -2,6 +2,14 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Fixed
+
+- **A link into `.git` is not read.** A scanned file that is a link to a file below `.git` was read
+  by go and the linters, which can quote it into the log, and that directory can hold a credential.
+  It is now refused like a link to a git-ignored file.
+
 ## v0.26.0 (2026-12-31)
 
 A project that passed before can fail: `run` refuses a tree with a link the suppression scan will
