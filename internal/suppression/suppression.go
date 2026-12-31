@@ -193,7 +193,7 @@ func scanLink(fsys fs.FS, dir, name string, scanner fileScanner, ignored []strin
 	if resolved && gitscope.Under(inside, ignored) {
 		return fileScan{problem: "the symbolic link leads to a file git ignores, which is not read", unread: true}
 	}
-	if resolved && slices.Contains(strings.Split(inside, "/"), gitDir) {
+	if resolved && inGitDir(inside) {
 		return fileScan{problem: "the symbolic link leads into " + gitDir + ", which is not read", unread: true}
 	}
 	data, err := fs.ReadFile(fsys, name)
@@ -232,6 +232,12 @@ func resolvedIn(dir, name string) (string, bool) {
 	}
 	inside, err := filepath.Rel(top, target)
 	return filepath.ToSlash(inside), err == nil
+}
+
+// inGitDir reports whether the path is in or is a .git. Case is ignored: where a file system
+// ignores it, every spelling is that directory.
+func inGitDir(name string) bool {
+	return slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return strings.EqualFold(part, gitDir) })
 }
 
 func skipDir(entry fs.DirEntry) error {
