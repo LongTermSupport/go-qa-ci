@@ -48,6 +48,10 @@ func TestThePerPackageRunJudgesSlowPackagesToo(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "split the package") {
 		t.Errorf("block mode in the per-package run: %v", err)
 	}
+	// The tests passed; it is the run that did not.
+	if err != nil && strings.Contains(err.Error(), "tests failed") {
+		t.Errorf("a slow package is headed as a failing test: %v", err)
+	}
 }
 
 func TestThePerPackageRunReportsASlowPackage(t *testing.T) {
