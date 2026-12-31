@@ -19,10 +19,10 @@ func TestASuppressionInALinkedModuleIsNotPassedOver(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			root := fixture(t, nestedProject(map[string]string{"qa/go-qa.toml": "modules = [\"linked\"]\n"}))
-			real := t.TempDir()
+			dir := t.TempDir()
 			if target != "" {
-				real = filepath.Join(root, filepath.FromSlash(target))
-				if err := os.MkdirAll(real, 0o750); err != nil {
+				dir = filepath.Join(root, filepath.FromSlash(target))
+				if err := os.MkdirAll(dir, 0o750); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -30,11 +30,11 @@ func TestASuppressionInALinkedModuleIsNotPassedOver(t *testing.T) {
 				"go.mod": "module example.com/linked\n\ngo 1.26\n",
 				"a.go":   "// Package linked is reached through a link.\npackage linked\n\nvar _ = 1 //nolint\n",
 			} {
-				if err := os.WriteFile(filepath.Join(real, file), []byte(text), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err := os.Symlink(real, filepath.Join(root, "linked")); err != nil {
+			if err := os.Symlink(dir, filepath.Join(root, "linked")); err != nil {
 				t.Fatal(err)
 			}
 			cfg, err := config.Load(root, "")
