@@ -8,6 +8,10 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 - **A coverage run stopped by a slow-package block is no longer headed as failing tests.** The
   heading now reads "the run measuring coverage did not pass", with the cause in the output.
+- **A repository git refuses fails the steps that ask it what is ignored.** A directory with a
+  `.git` at or above it that git will not read (a broken configuration, an ownership it refuses)
+  was taken for a project outside git, so nothing counted as ignored and, for one, a git-ignored
+  `go.sum` passed the `ci` step's cache-key check.
 
 ## v0.24.0 (2026-12-31)
 
