@@ -41,6 +41,30 @@ func TestARunWithASlowPackageInBlockModeFailsNamingTheWaysOut(t *testing.T) {
 	}
 }
 
+// The run that measures each package on its own is one more place the tests run.
+func TestThePerPackageRunJudgesSlowPackagesToo(t *testing.T) {
+	plan := runners.TestPlan{Timeout: "3s", SlowMode: config.SlowBlock}
+	_, err := runners.MeasurePackages(ctx(), slowFixture(t), nil, plan)
+	if err == nil || !strings.Contains(err.Error(), "split the package") {
+		t.Errorf("block mode in the per-package run: %v", err)
+	}
+}
+
+func TestThePerPackageRunReportsASlowPackage(t *testing.T) {
+	var report bytes.Buffer
+	_, err := runners.MeasurePackages(ctx(), slowFixture(t), nil, runners.TestPlan{Timeout: "3s", Report: &report})
+	if err != nil || !strings.Contains(report.String(), "of the 3s limit (test.timeout)") {
+		t.Errorf("got %v\n%s", err, report.String())
+	}
+}
+
+func TestThePerPackageRunExplainsATimeOut(t *testing.T) {
+	_, err := runners.MeasurePackages(ctx(), slowFixture(t), nil, runners.TestPlan{Timeout: "1s"})
+	if err == nil || !strings.Contains(err.Error(), "covers all of its tests together") {
+		t.Errorf("got %v", err)
+	}
+}
+
 // The coverage run is the other place the tests run, and the same judgement applies there.
 func TestTheMeasuredRunJudgesSlowPackagesToo(t *testing.T) {
 	plan := runners.TestPlan{Timeout: "3s", SlowMode: config.SlowBlock}
