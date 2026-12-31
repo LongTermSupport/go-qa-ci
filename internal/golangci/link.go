@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 )
@@ -54,7 +56,8 @@ func heldByProject(ctx context.Context, project, file string) (bool, error) {
 		return false, err
 	}
 	inside, err := filepath.Rel(top, target)
-	if err != nil {
+	// What is in a .git directory is git's own, and no commit holds it either.
+	if err != nil || !filepath.IsLocal(inside) || slices.Contains(strings.Split(filepath.ToSlash(inside), "/"), ".git") {
 		return false, err
 	}
 	ignored, err := gitscope.Ignored(ctx, project)

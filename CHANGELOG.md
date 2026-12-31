@@ -7,8 +7,9 @@ Changes that alter what a consuming project sees. The version is the release tag
 ### Fixed
 
 - **A `.golangci.*` link to a file the project does not hold is refused:** one that is absolute,
-  leads out of the project or leads to a git-ignored file. golangci-lint quoted such a file into
-  the log when it could not read it, so `fmt`, `golangci` and `defences` now fail before running it.
+  leads out of the project, or leads into `.git` or to a git-ignored file. golangci-lint quoted
+  such a file into the log when it could not read it, so `fmt`, `golangci`, `rules` and `summary`
+  now fail before running it.
 
 ## v0.23.0 (2026-12-31)
 
