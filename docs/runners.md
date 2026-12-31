@@ -169,6 +169,8 @@ real v0.6.0 run it made every mutant read as killed, even with a test that asser
 - Advisory identifiers and `deadcode` have no bundled page, so `go-qa rule-doc GO-...` and
   `go-qa rule-doc deadcode` report them as dangling until their explain routes join the
   resolution order (see `docs/defences.md`).
+- `vuln` scans external `_test` packages, not tests in the package they test
+  ([golang/go#80601](https://github.com/golang/go/issues/80601)).
 - `govulncheck` fetches the vulnerability database over the network, so `vuln` cannot run offline;
   an unreachable database is an error, never a pass.
 - `govulncheck`, `deadcode` and `gremlins` are pinned in `tools.lock` and installed by

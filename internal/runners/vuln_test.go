@@ -59,7 +59,7 @@ func vulnCall(t *testing.T) error {
 	return nil
 }
 
-// Test files are code the gate runs, so they are scanned too.
+// Test files are code the gate runs, so govulncheck is asked for them.
 func TestVulnRunsGovulncheckAsJSONOverEveryPackage(t *testing.T) {
 	log := faketool.Install(t, "govulncheck", faketool.Spec{Stdout: stream})
 	dir := t.TempDir()

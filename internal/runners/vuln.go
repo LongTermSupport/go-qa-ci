@@ -107,8 +107,9 @@ func vulnFindingOf(f vulnFinding, summary string) finding.Finding {
 	return finding.Finding{Rule: f.OSV, Path: path, Line: line, Message: message.String()}
 }
 
-// Vuln runs govulncheck over the module in dir and returns the vulnerabilities its code reaches,
-// its test code included, as the gate runs that too.
+// Vuln runs govulncheck over the module in dir and returns the vulnerabilities its code reaches.
+// -test adds the external test packages; tests in the package they test are reported to stay
+// unscanned (golang/go#80601).
 func Vuln(ctx context.Context, dir string, packages ...string) ([]finding.Finding, error) {
 	if err := Locate(govulncheck); err != nil {
 		return nil, err
