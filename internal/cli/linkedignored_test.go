@@ -12,12 +12,14 @@ import (
 )
 
 // A file git ignores is in no commit, and a tool that reads it through a link quotes it into the
-// log, so no tool is run over a tree with such a link.
+// log, so no tool is run over a tree with such a link. The same holds for a file below .git.
 func TestRunReadsNoIgnoredFileThroughALink(t *testing.T) {
 	const quoted = "value-of-an-ignored-file"
 	for name, c := range map[string]struct {
 		files        map[string]string
 		link, target string
+		// inGitDir is written at target once the repository exists.
+		inGitDir string
 	}{
 		"a Go file": {
 			files: map[string]string{"local/kept.go": "package p\n\nvar _ int = \"" + quoted + "\"\n"},
@@ -31,6 +33,11 @@ func TestRunReadsNoIgnoredFileThroughALink(t *testing.T) {
 			},
 			link: "sub/go.mod", target: "../local/kept",
 		},
+		"a Go file kept below .git": {
+			files: map[string]string{},
+			link:  "linked.go", target: ".git/kept.go",
+			inGitDir: "package p\n\nvar _ int = \"" + quoted + "\"\n",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c.files[".gitignore"] = "local/\n"
@@ -41,6 +48,11 @@ func TestRunReadsNoIgnoredFileThroughALink(t *testing.T) {
 			}
 			if out, err := osexec.CommandContext(context.Background(), "git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
 				t.Fatalf("git init: %v\n%s", err, out)
+			}
+			if c.inGitDir != "" {
+				if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(c.target)), []byte(c.inGitDir), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			code, stdout, stderr := goQA(t, "--root", root, "run", "-t", "build")
 			if code != cli.ExitFailure || !strings.Contains(stderr, c.link) {
