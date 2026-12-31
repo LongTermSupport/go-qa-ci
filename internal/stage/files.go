@@ -8,12 +8,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
+	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/glob"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 	"github.com/LongTermSupport/go-qa-ci/internal/root"
@@ -132,7 +132,7 @@ func interpreter(head []byte) (string, bool) {
 // projectFiles lists the regular files of the project: git's view (tracked and untracked, minus
 // ignored) inside a work tree, every file outside the .git directory otherwise.
 func projectFiles(handle *os.Root, rootDir string) ([]string, error) {
-	inside, err := insideWorkTree(rootDir)
+	inside, err := gitscope.InsideWorkTree(context.Background(), rootDir)
 	if err != nil {
 		return nil, err
 	}
@@ -178,27 +178,6 @@ func walk(handle *os.Root) ([]string, error) {
 		return nil, fmt.Errorf("listing the project files: %w", err)
 	}
 	return files, nil
-}
-
-// insideWorkTree reports whether dir is inside a git work tree. A missing git binary is an error,
-// not a reason to treat ignored files as files to check.
-func insideWorkTree(dir string) (bool, error) {
-	cmd, err := launch.Command(context.Background(), "git", "rev-parse", "--is-inside-work-tree")
-	if err != nil {
-		return false, fmt.Errorf("git: %w; it is needed to honour .gitignore when choosing files", err)
-	}
-	cmd.Dir = dir
-	cmd.Env = gitenv.Environ()
-	out, err := cmd.Output()
-	var exitErr *exec.ExitError
-	switch {
-	case err == nil:
-		return strings.TrimSpace(string(out)) == "true", nil
-	case errors.As(err, &exitErr):
-		return false, nil
-	default:
-		return false, fmt.Errorf("git: %w; it is needed to honour .gitignore when choosing files", err)
-	}
 }
 
 func git(dir string, args ...string) (string, error) {
