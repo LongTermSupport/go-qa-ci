@@ -11,8 +11,8 @@ import (
 )
 
 // refuseUnreadLinks fails a run over a tree holding a symbolic link the suppression scan will not
-// read through: one to a git-ignored file, or out of the project. go and the linters follow it and
-// quote what they cannot accept into the log, so it is refused before any of them starts.
+// read through: one to a git-ignored file, into .git, or out of the project. go and the linters
+// follow it and quote what they cannot accept into the log, so it is refused before any of them starts.
 func refuseUnreadLinks(ctx context.Context, rootPath string, cfg config.Config) error {
 	ignored, err := gitscope.Ignored(ctx, rootPath)
 	if err != nil {
