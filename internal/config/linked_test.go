@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/config"
@@ -35,8 +36,13 @@ func TestAModuleNamedThroughALinkIsRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got, err := config.Load(root, ""); err == nil {
-				t.Errorf("loaded: modules %v, analyzers.module %q", got.Modules, got.Analyzers.Module)
+			got, err := config.Load(root, "")
+			if err == nil {
+				t.Fatalf("loaded: modules %v, analyzers.module %q", got.Modules, got.Analyzers.Module)
+			}
+			// The linked module is the one thing wrong here: the driver inside it is no link.
+			if name == "analyzers.module" && (!strings.Contains(err.Error(), "analyzers.module \"linked\" is or passes") || strings.Contains(err.Error(), "analyzers.driver")) {
+				t.Errorf("got %v", err)
 			}
 		})
 	}
