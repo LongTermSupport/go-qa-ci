@@ -2,6 +2,15 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Fixed
+
+- **`run` starts no tool over a tree with a link the suppression scan will not read.** A scanned
+  file that is a link to a git-ignored file, or out of the project, was read by go and the linters,
+  which can quote it into the log. The run now fails first, whichever tools were asked for, and a
+  repository git refuses fails it there too.
+
 ## v0.25.0 (2026-12-31)
 
 A project that passed before can fail: a repository git refuses is now an error, and so is a module
