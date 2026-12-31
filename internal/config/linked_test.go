@@ -15,6 +15,8 @@ func TestAModuleNamedThroughALinkIsRefused(t *testing.T) {
 		"modules":            "modules = [\"linked\"]\n",
 		"a part of the path": "modules = [\"through/real\"]\n",
 		"analyzers.module":   "[analyzers]\nmodule = \"linked\"\ndriver = \"./driver\"\n",
+		"analyzers.driver":   "[analyzers]\ndriver = \"./linked\"\n",
+		"driver in a module": "[analyzers]\nmodule = \"real\"\ndriver = \"./driver\"\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -28,7 +30,7 @@ func TestAModuleNamedThroughALinkIsRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for link, target := range map[string]string{"linked": "real", "through": "."} {
+			for link, target := range map[string]string{"linked": "real", "through": ".", "real/driver": "."} {
 				if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
 					t.Fatal(err)
 				}
