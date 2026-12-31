@@ -2,6 +2,13 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Fixed
+
+- **A coverage run stopped by a slow-package block is no longer headed as failing tests.** The
+  heading now reads "the run measuring coverage did not pass", with the cause in the output.
+
 ## v0.24.0 (2026-12-31)
 
 The coverage step, `fmt`, `golangci`, `rules` and `summary` can fail where they passed before.
