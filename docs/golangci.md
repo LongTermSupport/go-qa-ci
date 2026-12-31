@@ -47,7 +47,9 @@ Identifiers are printed as the tools emit them (TOOLING-SPEC 4.4): the linter na
 - Configuration: a project `.golangci.{yml,yaml,toml,json}` is used as it is. Without one, the
   strict baseline `configs/golangci.yml` is used. The file is looked for in the module's own
   directory only: a nested module without a file of its own gets the baseline, even when a parent
-  directory holds a `.golangci.yml` that golangci-lint's own discovery would pick. A project file's
+  directory holds a `.golangci.yml` that golangci-lint's own discovery would pick. A file that is a
+  symbolic link is refused when the link is absolute, leads out of the project, or leads into
+  `.git` or to a git-ignored file: golangci-lint quotes what it cannot read. A project file's
   exclusion paths and presets, `issues.new-from-*`, a `*.disable-all` and a narrowed
   `linters.default` can drop findings, so the `suppression` tool reads the file and requires a
   record entry for each; a `linters.exclusions.rules` entry fails as

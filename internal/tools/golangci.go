@@ -79,6 +79,9 @@ func displayModule(module string) string {
 func (e Executor) forEachModule(fn func(module, dir, configPath string) error) error {
 	for _, module := range e.modules() {
 		dir := filepath.Join(e.Ctx.Root, filepath.FromSlash(module))
+		if err := golangci.RefuseLink(context.Background(), e.Ctx.Root, dir); err != nil {
+			return fmt.Errorf("configuration for %s: %w", displayModule(module), err)
+		}
 		configPath, cleanup, err := golangci.Config(dir)
 		if err != nil {
 			return fmt.Errorf("configuration for %s: %w", displayModule(module), err)
