@@ -9,7 +9,7 @@ an error, never a skipped check.
 
 | Tool                  | Command                                                                                               | Fails when                                                                         |
 | --------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `vuln`                | `govulncheck -format json ./...`                                                                      | the code calls a vulnerable symbol the record does not license                     |
+| `vuln`                | `govulncheck -format json -test ./...`                                                                | the code calls a vulnerable symbol the record does not license                     |
 | `mod`                 | `go mod tidy -diff`, then `go mod verify`                                                             | `go.mod` or `go.sum` is not tidy, a dependency does not match its recorded hash, or `vendor/` is not what go writes; a listed module that a `go.work` uses may import its siblings without a `replace` |
 | `build`               | `go build -o /dev/null ./...` (read-only, see below)                                                | a package does not compile without its test files (see below)                      |
 | `test`                | `go test -race [-covermode=atomic -coverprofile] ./...` (cacheable; see "Test cache")                 | a test fails or the code does not build                                            |
@@ -169,6 +169,8 @@ real v0.6.0 run it made every mutant read as killed, even with a test that asser
 - Advisory identifiers and `deadcode` have no bundled page, so `go-qa rule-doc GO-...` and
   `go-qa rule-doc deadcode` report them as dangling until their explain routes join the
   resolution order (see `docs/defences.md`).
+- `vuln` scans external `_test` packages, not tests in the package they test
+  ([golang/go#80601](https://github.com/golang/go/issues/80601)).
 - `govulncheck` fetches the vulnerability database over the network, so `vuln` cannot run offline;
   an unreachable database is an error, never a pass.
 - `govulncheck`, `deadcode` and `gremlins` are pinned in `tools.lock` and installed by

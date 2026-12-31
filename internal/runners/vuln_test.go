@@ -59,6 +59,7 @@ func vulnCall(t *testing.T) error {
 	return nil
 }
 
+// Test files are code the gate runs, so govulncheck is asked for them.
 func TestVulnRunsGovulncheckAsJSONOverEveryPackage(t *testing.T) {
 	log := faketool.Install(t, "govulncheck", faketool.Spec{Stdout: stream})
 	dir := t.TempDir()
@@ -67,7 +68,7 @@ func TestVulnRunsGovulncheckAsJSONOverEveryPackage(t *testing.T) {
 		t.Fatalf("got %v, %v", got, err)
 	}
 	calls := faketool.Calls(t, log)
-	if len(calls) != 1 || !strings.HasSuffix(calls[0], "\t-format json ./...") {
+	if len(calls) != 1 || !strings.HasSuffix(calls[0], "\t-format json -test ./...") {
 		t.Errorf("calls: %q", calls)
 	}
 }
