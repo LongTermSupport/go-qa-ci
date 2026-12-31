@@ -195,11 +195,25 @@ func (c Config) problems(root string) []string {
 		switch {
 		case !filepath.IsLocal(module):
 			problems = append(problems, fmt.Sprintf("modules entry %q must be a relative path inside the root", module))
+		case linked(root, module):
+			problems = append(problems, fmt.Sprintf("modules entry %q is or passes through a symbolic link, which the scans do not follow; name the module's own directory", module))
 		case !isFile(filepath.Join(root, module, "go.mod")):
 			problems = append(problems, fmt.Sprintf("modules entry %q has no go.mod", module))
 		}
 	}
 	return append(problems, c.leftOutProblems()...)
+}
+
+// linked reports whether dir, a local path below root, is or passes through a symbolic link. The
+// root itself may be one. A part that cannot be read is left to the check for go.mod.
+func linked(root, dir string) bool {
+	for at := filepath.Clean(dir); at != "."; at = filepath.Dir(at) {
+		info, err := os.Lstat(filepath.Join(root, at))
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // leftOutProblems checks that every module left out is named by a pattern that parses, with its
@@ -228,6 +242,8 @@ func (c Config) analyzerProblems(root string) []string {
 	case module == "":
 	case !filepath.IsLocal(module):
 		problems = append(problems, fmt.Sprintf("analyzers.module %q must be a relative path inside the root", module))
+	case linked(root, module):
+		problems = append(problems, fmt.Sprintf("analyzers.module %q is or passes through a symbolic link, which the scans do not follow; name the module's own directory", module))
 	case !isFile(filepath.Join(root, module, "go.mod")):
 		problems = append(problems, fmt.Sprintf("analyzers.module %q has no go.mod", module))
 	case c.Analyzers.Driver == "":
