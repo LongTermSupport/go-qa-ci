@@ -8,7 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/gitenv"
@@ -48,7 +51,7 @@ func Under(name string, entries []string) bool {
 }
 
 func lsFiles(ctx context.Context, dir string, args ...string) ([]string, error) {
-	inside, err := insideWorkTree(ctx, dir)
+	inside, err := InsideWorkTree(ctx, dir)
 	if err != nil || !inside {
 		return nil, err
 	}
@@ -65,17 +68,65 @@ func lsFiles(ctx context.Context, dir string, args ...string) ([]string, error) 
 	return names, nil
 }
 
-func insideWorkTree(ctx context.Context, dir string) (bool, error) {
+// InsideWorkTree reports whether dir is inside a git work tree. It is not where git finds no
+// repository and there is none to find. A repository git will not read (a broken configuration, an
+// ownership it refuses) is an error: read as no repository, nothing would be ignored.
+func InsideWorkTree(ctx context.Context, dir string) (bool, error) {
 	out, err := git(ctx, dir, "rev-parse", "--is-inside-work-tree")
 	var exitErr *exec.ExitError
 	switch {
 	case err == nil:
 		return strings.TrimSpace(out) == "true", nil
-	case errors.As(err, &exitErr):
-		return false, nil
-	default:
+	case !errors.As(err, &exitErr):
 		return false, err
 	}
+	found, findErr := repositoryAt(dir)
+	if findErr != nil {
+		return false, findErr
+	}
+	if found != "" {
+		return false, fmt.Errorf("%s is there and git does not read it, so what it ignores is unknown: %w: %s",
+			found, err, strings.TrimSpace(string(exitErr.Stderr)))
+	}
+	return false, nil
+}
+
+// repositoryAt is the .git at dir or the nearest above it, or "" where there is none. A .git
+// directory with no HEAD is no repository; a .git file points at one.
+func repositoryAt(dir string) (string, error) {
+	at, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolving %s: %w", dir, err)
+	}
+	if at, err = filepath.EvalSymlinks(at); err != nil {
+		return "", fmt.Errorf("resolving %s: %w", dir, err)
+	}
+	for {
+		name := filepath.Join(at, ".git")
+		found, err := isRepository(name)
+		if err != nil {
+			return "", fmt.Errorf("looking for a repository: %w", err)
+		}
+		if found {
+			return name, nil
+		}
+		parent := filepath.Dir(at)
+		if parent == at {
+			return "", nil
+		}
+		at = parent
+	}
+}
+
+func isRepository(name string) (bool, error) {
+	info, err := os.Stat(name)
+	if err == nil && info.IsDir() {
+		_, err = os.Lstat(filepath.Join(name, "HEAD"))
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
