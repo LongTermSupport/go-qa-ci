@@ -15,22 +15,40 @@ import (
 // log, so no tool is run over a tree with such a link.
 func TestRunReadsNoIgnoredFileThroughALink(t *testing.T) {
 	const quoted = "value-of-an-ignored-file"
-	root := writeModule(t, map[string]string{
-		".gitignore":    "local/\n",
-		"p.go":          "// Package p is a fixture.\npackage p\n",
-		"local/kept.go": "package p\n\nvar _ int = \"" + quoted + "\"\n",
-	})
-	if err := os.Symlink(filepath.Join("local", "kept.go"), filepath.Join(root, "linked.go")); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := osexec.CommandContext(context.Background(), "git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v\n%s", err, out)
-	}
-	code, stdout, stderr := goQA(t, "--root", root, "run", "-t", "build")
-	if code != cli.ExitFailure || !strings.Contains(stderr, "linked.go") {
-		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
-	}
-	if strings.Contains(stdout+stderr, quoted) {
-		t.Errorf("the ignored file is quoted:\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
+	for name, c := range map[string]struct {
+		files        map[string]string
+		link, target string
+	}{
+		"a Go file": {
+			files: map[string]string{"local/kept.go": "package p\n\nvar _ int = \"" + quoted + "\"\n"},
+			link:  "linked.go", target: "local/kept.go",
+		},
+		"the go.mod of a module below the root": {
+			files: map[string]string{
+				"local/kept":    "module example.com/sub\n\n" + quoted + "\n",
+				"sub/p.go":      "// Package p is a fixture.\npackage p\n",
+				"qa/go-qa.toml": "modules = [\".\", \"sub\"]\n",
+			},
+			link: "sub/go.mod", target: "../local/kept",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.files[".gitignore"] = "local/\n"
+			c.files["p.go"] = "// Package p is a fixture.\npackage p\n"
+			root := writeModule(t, c.files)
+			if err := os.Symlink(filepath.FromSlash(c.target), filepath.Join(root, c.link)); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := osexec.CommandContext(context.Background(), "git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v\n%s", err, out)
+			}
+			code, stdout, stderr := goQA(t, "--root", root, "run", "-t", "build")
+			if code != cli.ExitFailure || !strings.Contains(stderr, c.link) {
+				t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+			}
+			if strings.Contains(stdout+stderr, quoted) {
+				t.Errorf("the ignored file is quoted:\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
+			}
+		})
 	}
 }

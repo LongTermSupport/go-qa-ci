@@ -144,7 +144,8 @@ func Scan(dir string, opts Options) (Result, error) {
 			return err
 		}
 		mounts = append(mounts, scanned.mounts...)
-		if scanned.problem != "" && reportable(name, opts.Scope) {
+		// A link that was not read is said wherever it is: go reads a go.mod below the root too.
+		if scanned.problem != "" && (scanned.unread || reportable(name, opts.Scope)) {
 			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: scanned.problem, Unread: scanned.unread})
 		}
 		result.Suppressions = append(result.Suppressions, scanned.found...)
