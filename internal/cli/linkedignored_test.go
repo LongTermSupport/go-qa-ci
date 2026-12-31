@@ -3,7 +3,7 @@ package cli_test
 import (
 	"context"
 	"os"
-	"os/exec"
+	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,7 +23,7 @@ func TestRunReadsNoIgnoredFileThroughALink(t *testing.T) {
 	if err := os.Symlink(filepath.Join("local", "kept.go"), filepath.Join(root, "linked.go")); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.CommandContext(context.Background(), "git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+	if out, err := osexec.CommandContext(context.Background(), "git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
 	code, stdout, stderr := goQA(t, "--root", root, "run", "-t", "vet")
