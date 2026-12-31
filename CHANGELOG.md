@@ -2,7 +2,9 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.23.0 (2026-12-31)
+
+The mod, suppression, vuln and ci steps, and `run --changed`, can fail where they passed before.
 
 ### Changed
 
