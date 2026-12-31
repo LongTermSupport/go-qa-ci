@@ -2,7 +2,10 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.26.0 (2026-12-31)
+
+A project that passed before can fail: `run` refuses a tree with a link the suppression scan will
+not read, whichever tools are asked for.
 
 ### Fixed
 
