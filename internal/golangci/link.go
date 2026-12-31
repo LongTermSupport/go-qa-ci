@@ -54,7 +54,7 @@ func heldByProject(ctx context.Context, project, file string) (bool, error) {
 		return false, err
 	}
 	inside, err := filepath.Rel(top, target)
-	if err != nil || !filepath.IsLocal(inside) {
+	if err != nil {
 		return false, err
 	}
 	ignored, err := gitscope.Ignored(ctx, project)

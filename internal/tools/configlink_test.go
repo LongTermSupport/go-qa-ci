@@ -21,8 +21,14 @@ func TestGolangciDoesNotReadAConfigurationThroughALinkToAFileGitDoesNotHold(t *t
 		refused  bool
 		location string
 	}{
-		"to an ignored file": {config: unreadable, location: "local/golangci.yml", target: func(string) string { return "local/golangci.yml" }, refused: true},
-		"absolute":           {config: unreadable, location: "shared/golangci.yml", target: func(root string) string { return filepath.Join(root, "shared", "golangci.yml") }, refused: true},
+		"to an ignored file":       {config: unreadable, location: "local/golangci.yml", target: func(string) string { return "local/golangci.yml" }, refused: true},
+		"absolute":                 {config: unreadable, location: "shared/golangci.yml", target: func(root string) string { return filepath.Join(root, "shared", "golangci.yml") }, refused: true},
+		"into git's own directory": {config: "", location: "c/unused", target: func(string) string { return ".git/config" }, refused: true},
+		"relative, out of the project": {
+			config: "", location: "c/unused", refused: true,
+			// The directory above the fixture is the test's own.
+			target: func(root string) string { return filepath.Join("..", filepath.Base(root)+".yml") },
+		},
 		"to a committed file": {
 			config: "version: \"2\"\n", location: "shared/golangci.yml",
 			target: func(string) string { return "shared/golangci.yml" },
@@ -35,7 +41,13 @@ func TestGolangciDoesNotReadAConfigurationThroughALinkToAFileGitDoesNotHold(t *t
 				".gitignore": "local/\n",
 				row.location: row.config,
 			})
-			if err := os.Symlink(row.target(root), filepath.Join(root, ".golangci.yml")); err != nil {
+			target := row.target(root)
+			if strings.HasPrefix(target, "..") {
+				if err := os.WriteFile(filepath.Join(root, target), []byte(unreadable), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(target, filepath.Join(root, ".golangci.yml")); err != nil {
 				t.Fatal(err)
 			}
 			outcome, stderr := runStep(t, tools.Context{Root: root}, "golangci")
