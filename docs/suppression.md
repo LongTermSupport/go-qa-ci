@@ -9,7 +9,7 @@ never shown, so the toolchain does not leave the detectors' own escape hatches o
 are not walked, nor is what is below a `vendor` directory, and `scan_exclude` globs and
 git-ignored paths are left out. What go builds is scanned: a committed `node_modules`, a package
 whose own directory is named `vendor`, and a file that is a symbolic link. A link is reported and not
-read when it is absolute, leads out of the project, or leads to a git-ignored file; one that does
+read when it is absolute, leads out of the project, or leads to a git-ignored file or into `.git`; one that does
 not parse is reported without the parser's text. `-p` limits the scan to the named paths. A link
 that is not read is reported even so for a `go.mod` or `go.work`, and `go-qa run` refuses to start
 any tool over a tree that holds one, whichever tools are asked for.

@@ -109,7 +109,10 @@ type Options struct {
 
 // skippedDirs are never walked: the go tool's ./... leaves out testdata, and .git holds no project
 // code. node_modules is walked, since ./... takes a package there like any other.
-var skippedDirs = []string{".git", "testdata"}
+var skippedDirs = []string{gitDir, "testdata"}
+
+// gitDir holds a repository's own files, no part of any commit.
+const gitDir = ".git"
 
 // vendorDir holds third-party code in the directories below it, which ./... leaves out. A package
 // whose own directory has this name is project code that ./... takes, so its files are read.
@@ -185,9 +188,13 @@ func scanEntry(fsys fs.FS, dir, name string, entry fs.DirEntry, scanner fileScan
 // scanLink is scanEntry for a symbolic link, where what cannot or must not be read is a problem
 // of the file and not of the scan.
 func scanLink(fsys fs.FS, dir, name string, scanner fileScanner, ignored []string) fileScan {
-	if leadsToIgnored(dir, name, ignored) {
-		// What is found there would be quoted in the log, and no commit holds the file.
+	inside, resolved := resolvedIn(dir, name)
+	// What is found in either would be quoted in the log, and no commit holds the file.
+	if resolved && gitscope.Under(inside, ignored) {
 		return fileScan{problem: "the symbolic link leads to a file git ignores, which is not read", unread: true}
+	}
+	if resolved && slices.Contains(strings.Split(inside, "/"), gitDir) {
+		return fileScan{problem: "the symbolic link leads into " + gitDir + ", which is not read", unread: true}
 	}
 	data, err := fs.ReadFile(fsys, name)
 	if err != nil {
@@ -215,16 +222,16 @@ func goIgnoresLink(dir, name string) bool {
 	return err == nil && info.IsDir()
 }
 
-// leadsToIgnored reports whether the link resolves to an entry under dir that git ignores. A link
-// that does not resolve leads to nothing that could be read.
-func leadsToIgnored(dir, name string, ignored []string) bool {
+// resolvedIn is the slash path under dir of the entry the link resolves to. A link that does not
+// resolve leads to nothing that could be read.
+func resolvedIn(dir, name string) (string, bool) {
 	top, topErr := filepath.EvalSymlinks(dir)
 	target, targetErr := filepath.EvalSymlinks(filepath.Join(dir, filepath.FromSlash(name)))
 	if topErr != nil || targetErr != nil {
-		return false
+		return "", false
 	}
 	inside, err := filepath.Rel(top, target)
-	return err == nil && gitscope.Under(filepath.ToSlash(inside), ignored)
+	return filepath.ToSlash(inside), err == nil
 }
 
 func skipDir(entry fs.DirEntry) error {
