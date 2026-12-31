@@ -2,7 +2,10 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.25.0 (2026-12-31)
+
+A project that passed before can fail: a repository git refuses is now an error, and so is a module
+named through a symbolic link.
 
 ### Fixed
 
