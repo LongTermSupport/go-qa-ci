@@ -23,6 +23,7 @@ func MeasurePackages(ctx context.Context, dir string, measured []string, plan Te
 	}
 	figures := map[string]float64{}
 	var combined strings.Builder
+	var timings Timings
 	passed := true
 	for _, b := range batches {
 		own := Batch{Packages: b.Packages}
@@ -33,7 +34,12 @@ func MeasurePackages(ctx context.Context, dir string, measured []string, plan Te
 		parsed := ParseTestJSON(out.Stdout)
 		combined.WriteString(parsed.Text + out.Stderr)
 		maps.Copy(figures, parsed.Coverage)
+		timings.add(parsed.Timings)
 		passed = passed && out.Code == 0
+	}
+	passed, err := plan.finish(timings, &combined, passed)
+	if err != nil {
+		return nil, err
 	}
 	if !passed {
 		return nil, &TestsFailedError{Output: combined.String()}

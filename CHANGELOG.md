@@ -2,6 +2,14 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## Unreleased
+
+### Changed
+
+- **The run that measures each package on its own judges slow packages too** and explains a
+  package that hits the go test limit, as the test and coverage runs do. With
+  `test.slow_packages = "block"` it can fail where it passed before.
+
 ## v0.23.0 (2026-12-31)
 
 The mod, suppression, vuln and ci steps, and `run --changed`, can fail where they passed before.
