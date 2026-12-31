@@ -26,7 +26,7 @@ func TestRunReadsNoIgnoredFileThroughALink(t *testing.T) {
 	if out, err := osexec.CommandContext(context.Background(), "git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
-	code, stdout, stderr := goQA(t, "--root", root, "run", "-t", "vet")
+	code, stdout, stderr := goQA(t, "--root", root, "run", "-t", "build")
 	if code != cli.ExitFailure || !strings.Contains(stderr, "linked.go") {
 		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
