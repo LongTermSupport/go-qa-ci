@@ -174,6 +174,9 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 	if err != nil {
 		return emit(stderr, ExitUsage, "go-qa: %v", err)
 	}
+	if err = refuseUnreadLinks(context.Background(), rootPath, cfg); err != nil {
+		return emit(stderr, ExitFailure, "go-qa: %v", err)
+	}
 	if err = ensureTools(context.Background(), newToolchain, tools.Needs(steps, cfg), stderr); err != nil {
 		return emit(stderr, ExitFailure, "go-qa: %v", err)
 	}

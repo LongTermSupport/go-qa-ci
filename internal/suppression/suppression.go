@@ -83,6 +83,8 @@ type Unparseable struct {
 	Path string
 	// Message is the parser's complaint.
 	Message string
+	// Unread is set for a symbolic link the scan would not or could not read through.
+	Unread bool
 }
 
 // Result is what a scan found.
@@ -143,7 +145,7 @@ func Scan(dir string, opts Options) (Result, error) {
 		}
 		mounts = append(mounts, scanned.mounts...)
 		if scanned.problem != "" && reportable(name, opts.Scope) {
-			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: scanned.problem})
+			result.Unparseable = append(result.Unparseable, Unparseable{Path: name, Message: scanned.problem, Unread: scanned.unread})
 		}
 		result.Suppressions = append(result.Suppressions, scanned.found...)
 		imports = append(imports, scanned.imports...)
@@ -184,12 +186,12 @@ func scanEntry(fsys fs.FS, dir, name string, entry fs.DirEntry, scanner fileScan
 func scanLink(fsys fs.FS, dir, name string, scanner fileScanner, ignored []string) fileScan {
 	if leadsToIgnored(dir, name, ignored) {
 		// What is found there would be quoted in the log, and no commit holds the file.
-		return fileScan{problem: "the symbolic link leads to a file git ignores, which is not read"}
+		return fileScan{problem: "the symbolic link leads to a file git ignores, which is not read", unread: true}
 	}
 	data, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		// go follows the link even where this scan cannot, out of the project for one.
-		return fileScan{problem: "cannot read through the symbolic link: " + err.Error()}
+		return fileScan{problem: "cannot read through the symbolic link: " + err.Error(), unread: true}
 	}
 	scanned := scanner(name, data)
 	if scanned.problem != "" {
@@ -253,6 +255,7 @@ func skipped(name string, entry fs.DirEntry, exclude []string) bool {
 // failure of it.
 type fileScan struct {
 	problem string
+	unread  bool
 	found   []Suppression
 	imports []goImport
 	mounts  []mount
