@@ -15,7 +15,8 @@ Changes that alter what a consuming project sees. The version is the release tag
   too.
 - **A module reached through a symbolic link is refused.** A `modules` or `analyzers.module` entry
   that is a link, or passes through one, was built and tested while the scans, which follow no
-  link, did not read it. Name the module's own directory.
+  link, did not read it. Name the module's own directory. The same holds for `analyzers.driver`,
+  the driver package inside that module.
 
 ## v0.24.0 (2026-12-31)
 
