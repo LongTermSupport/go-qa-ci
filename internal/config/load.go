@@ -242,6 +242,8 @@ func (c Config) analyzerProblems(root string) []string {
 	case module == "":
 	case !filepath.IsLocal(module):
 		problems = append(problems, fmt.Sprintf("analyzers.module %q must be a relative path inside the root", module))
+	case linked(root, module):
+		problems = append(problems, fmt.Sprintf("analyzers.module %q is or passes through a symbolic link, which the scans do not follow; name the module's own directory", module))
 	case !isFile(filepath.Join(root, module, "go.mod")):
 		problems = append(problems, fmt.Sprintf("analyzers.module %q has no go.mod", module))
 	case c.Analyzers.Driver == "":
