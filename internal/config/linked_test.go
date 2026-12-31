@@ -31,7 +31,11 @@ func TestAModuleNamedThroughALinkIsRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for link, target := range map[string]string{"linked": "real", "through": ".", "real/driver": "."} {
+			links := map[string]string{"linked": "real", "through": "."}
+			if name == "driver in a module" {
+				links["real/driver"] = "."
+			}
+			for link, target := range links {
 				if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
 					t.Fatal(err)
 				}

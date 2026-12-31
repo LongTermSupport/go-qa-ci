@@ -239,7 +239,7 @@ func (c Config) analyzerProblems(root string) []string {
 	case driver == "":
 	case !strings.HasPrefix(driver, "./") || !filepath.IsLocal(driver):
 		problems = append(problems, fmt.Sprintf("analyzers.driver %q must be a package inside the module (the root when analyzers.module is unset), written like ./internal/qa/vetdriver", driver))
-	case (module == "" || filepath.IsLocal(module)) && linked(filepath.Join(root, module), driver):
+	case (module == "" || filepath.IsLocal(module)) && linked(root, filepath.Join(module, driver)):
 		problems = append(problems, fmt.Sprintf("analyzers.driver %q is or passes through a symbolic link, which the scans do not follow; name the package's own directory", driver))
 	}
 	switch {
