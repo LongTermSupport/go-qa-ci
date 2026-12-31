@@ -11,7 +11,7 @@ import (
 )
 
 // golangci-lint quotes a configuration it cannot read, and a link may lead to a file no commit
-// holds: such a configuration is refused before the tool runs.
+// holds: such a configuration is refused before the tool runs. A link within the project stays.
 func TestGolangciDoesNotReadAConfigurationThroughALinkToAFileGitDoesNotHold(t *testing.T) {
 	t.Parallel()
 	const unreadable = "quotable: [\n"
