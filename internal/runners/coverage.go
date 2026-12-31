@@ -18,15 +18,16 @@ const (
 	zeroCoverage = 0.0
 )
 
-// TestsFailedError is returned by MeasureCoverage when the tests it ran did not pass, so no coverage
-// was measured.
+// TestsFailedError is returned by MeasureCoverage and MeasurePackages when their test run did not
+// pass, so no coverage was measured. A test failed, or in block mode a package was too slow.
 type TestsFailedError struct {
-	// Output is everything go test printed.
+	// Output is everything go test printed, with the reason for a slow-package block after it.
 	Output string
 }
 
+// Error heads the output with what is true of both causes; the output names which it was.
 func (e *TestsFailedError) Error() string {
-	return "the tests failed while measuring coverage:\n" + e.Output
+	return "the run measuring coverage did not pass:\n" + e.Output
 }
 
 // Coverage is the statement coverage of a module.
