@@ -9,7 +9,8 @@ Changes that alter what a consuming project sees. The version is the release tag
 - **`run` starts no tool over a tree with a link the suppression scan will not read.** A scanned
   file that is a link to a git-ignored file, or out of the project, was read by go and the linters,
   which can quote it into the log. The run now fails first, whichever tools were asked for, and a
-  repository git refuses fails it there too.
+  repository git refuses fails it there too. A project that passed can now fail: one with the
+  `suppression` tool off, a run of a narrow `-t`, and one with an absolute link inside the project.
 
 ## v0.25.0 (2026-12-31)
 
