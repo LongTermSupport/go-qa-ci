@@ -91,7 +91,8 @@ func InsideWorkTree(ctx context.Context, dir string) (bool, error) {
 	return false, nil
 }
 
-// repositoryAt is the .git at dir or the nearest above it, or "" where there is none.
+// repositoryAt is the .git at dir or the nearest above it, or "" where there is none. A .git
+// directory with no HEAD is no repository; a .git file points at one.
 func repositoryAt(dir string) (string, error) {
 	at, err := filepath.Abs(dir)
 	if err != nil {
@@ -102,12 +103,12 @@ func repositoryAt(dir string) (string, error) {
 	}
 	for {
 		name := filepath.Join(at, ".git")
-		_, err := os.Lstat(name)
-		switch {
-		case err == nil:
-			return name, nil
-		case !errors.Is(err, fs.ErrNotExist):
+		found, err := isRepository(name)
+		if err != nil {
 			return "", fmt.Errorf("looking for a repository: %w", err)
+		}
+		if found {
+			return name, nil
 		}
 		parent := filepath.Dir(at)
 		if parent == at {
@@ -115,6 +116,17 @@ func repositoryAt(dir string) (string, error) {
 		}
 		at = parent
 	}
+}
+
+func isRepository(name string) (bool, error) {
+	info, err := os.Stat(name)
+	if err == nil && info.IsDir() {
+		_, err = os.Lstat(filepath.Join(name, "HEAD"))
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
