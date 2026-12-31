@@ -15,6 +15,7 @@ import (
 
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
+	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/runners"
 )
 
@@ -40,7 +41,11 @@ type uncompared string
 // judgeReleases compares the release each go.mod of root requires with the commit that site names.
 // A release whose commit cannot be known without the network is listed as not checked.
 func judgeReleases(root string, site pinSite) (findings []finding.Finding, notChecked []string, err error) {
-	releases, err := requiredReleases(os.DirFS(root))
+	ignored, err := gitscope.Ignored(context.Background(), root)
+	if err != nil {
+		return nil, nil, fmt.Errorf("finding what git ignores: %w", err)
+	}
+	releases, err := requiredReleases(os.DirFS(root), ignored)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -156,20 +161,21 @@ func cachedInfo(root, version string) (info moduleInfo, why uncompared, err erro
 }
 
 // requiredReleases is the go-qa-ci requires of every go.mod the go command would build from:
-// none under testdata, vendor, or a directory whose name starts with a dot or an underscore.
-func requiredReleases(repo fs.FS) ([]release, error) {
+// none under testdata, vendor, or a directory whose name starts with a dot or an underscore. Nor
+// one git ignores, as no other checkout holds it.
+func requiredReleases(repo fs.FS, ignored []string) ([]release, error) {
 	var releases []release
 	err := fs.WalkDir(repo, ".", func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if d.IsDir() {
-			if p != "." && ignoredByGo(d.Name()) {
+			if p != "." && (ignoredByGo(d.Name()) || gitscope.Under(p, ignored)) {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if d.Name() != "go.mod" {
+		if d.Name() != "go.mod" || gitscope.Under(p, ignored) {
 			return nil
 		}
 		found, err := releasesOf(repo, p)

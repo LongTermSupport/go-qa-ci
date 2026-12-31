@@ -19,7 +19,8 @@ func needsToolsTag(project fs.FS, name string) bool {
 	if readErr != nil {
 		return false
 	}
-	file, parseErr := parser.ParseFile(token.NewFileSet(), name, data, parser.PackageClauseOnly|parser.ParseComments)
+	files := token.NewFileSet()
+	file, parseErr := parser.ParseFile(files, name, data, parser.PackageClauseOnly|parser.ParseComments)
 	if parseErr != nil {
 		return false
 	}
@@ -28,7 +29,10 @@ func needsToolsTag(project fs.FS, name string) bool {
 			break
 		}
 		for _, comment := range group.List {
-			if strings.TrimSpace(comment.Text) == toolsConstraint {
+			// go reads no constraint that shares its line with something before it.
+			at := files.PositionFor(comment.Pos(), false)
+			alone := strings.TrimSpace(string(data[at.Offset-at.Column+1:at.Offset])) == ""
+			if alone && strings.TrimSpace(comment.Text) == toolsConstraint {
 				return true
 			}
 		}

@@ -16,6 +16,8 @@ import (
 const (
 	vendorDir  = "vendor"
 	vendorList = vendorDir + "/modules.txt"
+	// workspaceList starts the modules.txt `go work vendor` writes.
+	workspaceList = "## workspace"
 )
 
 // vendorProblems compares dir's vendor/ with what go vendoring writes for the module in modDir,
@@ -40,7 +42,7 @@ func vendorProblems(ctx context.Context, dir, modDir string) (problems []string,
 	}()
 	fresh := filepath.Join(temp, vendorDir)
 	command, env := "mod", []string{"GOWORK=off"}
-	if bytes.HasPrefix(list, []byte("## workspace")) {
+	if bytes.HasPrefix(list, []byte(workspaceList)) {
 		command, env = "work", nil
 	}
 	written, err := CaptureEnv(ctx, modDir, env, goBinary, command, "vendor", "-o", fresh)
@@ -76,7 +78,37 @@ func WorkspaceVendor(ctx context.Context, root, workspace string, published []st
 		sourceRoot = copyDir
 	}
 	relative := filepath.FromSlash(workspace)
+	left, err := leftByModVendor(os.DirFS(filepath.Join(root, relative)))
+	if err != nil {
+		return nil, err
+	}
+	if left {
+		return []string{"vendor/ was not written by `go work vendor`; delete it, or run `go work vendor` and commit the result"}, nil
+	}
 	return vendorProblems(ctx, filepath.Join(root, relative), filepath.Join(sourceRoot, relative))
+}
+
+// leftByModVendor reports a vendor/ that `go mod vendor` wrote in a directory that is no longer a
+// module, where go cannot run it again.
+func leftByModVendor(dir fs.FS) (bool, error) {
+	list, err := fs.ReadFile(dir, vendorList)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading %s: %w", vendorList, err)
+	}
+	if bytes.HasPrefix(list, []byte(workspaceList)) {
+		return false, nil
+	}
+	_, err = fs.Stat(dir, "go.mod")
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading go.mod: %w", err)
+	}
+	return false, nil
 }
 
 // differingFiles names, under vendor/, every file that only one of the trees holds or that the two
