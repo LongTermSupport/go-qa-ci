@@ -36,7 +36,7 @@ func TestModChecksTheGoModOfAUsedModule(t *testing.T) {
 		"only a tools.go, untidy":    {extraGoMod: extraMod + unused, failed: true, modules: []string{"sib"}, add: map[string]string{"extra/tools.go": toolsFile}},
 		"a file beside the tools.go": {extraGoMod: extraMod, source: plain, failed: true, want: "gqaci.mod.unlisted", modules: []string{"sib"}, add: map[string]string{"extra/tools.go": toolsFile}},
 		// go reads no constraint that shares its line with a comment before it.
-		"a tools tag go ignores": {extraGoMod: extraMod, failed: true, want: "gqaci.mod.unlisted", modules: []string{"sib"}, add: map[string]string{"extra/tools.go": "/* c */ " + toolsFile}},
+		"a tools tag go ignores": {extraGoMod: extraMod, failed: true, want: "gqaci.mod.unlisted", modules: []string{"sib"}, add: map[string]string{"extra/tools.go": "// Package extra pins tools.\n\n/* c */ //go:build tools\n\npackage extra\n"}},
 		// Neither the module's own path nor one no module of the workspace has is a sibling's.
 		"an own path mistyped":      {extraGoMod: extraMod, source: "package extra\n\nimport _ \"example.com/extra/nope\"\n", failed: true, want: "extra: go mod tidy failed"},
 		"an unknown import":         {extraGoMod: extraMod, source: "package extra\n\nimport _ \"example.com/nowhere\"\n", failed: true, want: "extra: go mod tidy failed"},
