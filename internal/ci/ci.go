@@ -3,6 +3,7 @@
 package ci
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
+	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 )
 
 const (
@@ -85,7 +87,7 @@ func Scan(root string, opts Options) ([]finding.Finding, error) {
 				continue
 			}
 			if repoFiles == nil {
-				if repoFiles, err = listFiles(repo); err != nil {
+				if repoFiles, err = publishedFiles(root, repo); err != nil {
 					return nil, err
 				}
 			}
@@ -188,6 +190,20 @@ func patternLines(value string) []string {
 		}
 	}
 	return lines
+}
+
+// publishedFiles is the files of the repository at root that another checkout would hold: those of
+// listFiles that git does not ignore.
+func publishedFiles(root string, repo fs.FS) ([]string, error) {
+	ignored, err := gitscope.Ignored(context.Background(), root)
+	if err != nil {
+		return nil, fmt.Errorf("finding what git ignores: %w", err)
+	}
+	files, err := listFiles(repo)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(files, func(file string) bool { return gitscope.Under(file, ignored) }), nil
 }
 
 // listFiles is every file of the repository, slash-separated, but those under .git.

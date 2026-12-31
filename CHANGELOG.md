@@ -36,6 +36,8 @@ Changes that alter what a consuming project sees. The version is the release tag
   file of a package whose directory is named `vendor`, and a change to only the assembly, C or
   header files of a package.
 - **A narrowed run no longer skips a module listed as `./x` or `x/`** under `modules`.
+- **The `ci` step judges only what git would hold:** an ignored `go.mod` no longer names a go-qa-ci
+  release, and an ignored `go.sum` no longer counts as a `setup-go` cache key.
 - **The `vuln` step scans external test packages (`package x_test`),** so it can fail where it
   passed before. Tests in the package they test are not scanned: `govulncheck -test` is reported
   to drop them ([golang/go#80601](https://github.com/golang/go/issues/80601)).

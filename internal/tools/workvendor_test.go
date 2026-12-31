@@ -12,6 +12,27 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/tools"
 )
 
+// `go work vendor` did not write what `go mod vendor` left above the modules, and go cannot run
+// `go mod vendor` there again, so the finding says what to do.
+func TestModSaysWhatToDoWithALeftoverVendorOfAWorkspaceThatIsNoModule(t *testing.T) {
+	t.Parallel()
+	root := fixture(t, nestedProject(map[string]string{
+		"svc/go.work":            "go 1.26\n\nuse ./app\n",
+		"svc/app/go.mod":         "module example.com/app\n\ngo 1.26\n",
+		"svc/app/a.go":           "package app\n",
+		"svc/vendor/modules.txt": "# example.com/dep v0.0.0\n## explicit\n",
+		"qa/go-qa.toml":          "modules = [\"svc/app\"]\n",
+	}))
+	cfg, err := config.Load(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome, stderr := runStep(t, tools.Context{Root: root, Config: cfg}, "mod")
+	if outcome.Kind != pipeline.KindFailed || !strings.Contains(stderr, "svc: vendor/ was not written by `go work vendor`") {
+		t.Fatalf("got %+v\n%s", outcome, stderr)
+	}
+}
+
 // A go.work above its modules holds their vendor/, which no module's own directory shows, and the
 // build compiles it.
 func TestModComparesTheVendorOfAWorkspaceThatIsNoModule(t *testing.T) {
