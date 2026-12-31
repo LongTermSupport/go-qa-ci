@@ -11,6 +11,7 @@ Changes that alter what a consuming project sees. The version is the release tag
   which can quote it into the log. The run now fails first, whichever tools were asked for, and a
   repository git refuses fails it there too. A project that passed can now fail: one with the
   `suppression` tool off, a run of a narrow `-t`, and one with an absolute link inside the project.
+  This covers a linked `go.mod` or `go.work` below the root.
 
 ## v0.25.0 (2026-12-31)
 
