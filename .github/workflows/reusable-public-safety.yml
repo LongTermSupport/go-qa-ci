@@ -199,6 +199,12 @@ jobs:
         run: |
           set -euo pipefail
           {
+          # A go-qa-ci-ref from before require-private-terms has a script that ignores it and passes.
+          if [[ "${DENYLIST_REQUIRED:-}" == "true" ]] &&
+            ! grep -q DENYLIST_REQUIRED .go-qa-ci/.github/scripts/write-denylist.sh; then
+            echo "::error::require-private-terms needs a go-qa-ci-ref that knows it: this one's script would ignore it"
+            exit 1
+          fi
           .go-qa-ci/.github/scripts/write-denylist.sh
           # No list is written for an empty secret, and the script has warned: nothing to scan with.
           if [[ ! -f "${RUNNER_TEMP}/public-safety-denylist" ]]; then
