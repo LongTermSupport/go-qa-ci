@@ -124,8 +124,9 @@ jobs:
       expect-failure: true
       expected-message: "needs a go-qa-ci-ref that knows it"
     secrets:
-      # Not a secret: a term nothing here holds, so only the ref can fail the job.
-      PRIVATE_TERMS: zzqx-absent-term
+      # Not a secret: a pattern that matches nothing here, this line included, so only the ref
+      # can fail the job.
+      PRIVATE_TERMS: zzqx[-]absent[-]term
 
   release-key:
     name: a throwaway release key
