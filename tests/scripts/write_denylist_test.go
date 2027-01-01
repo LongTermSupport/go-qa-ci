@@ -111,7 +111,7 @@ func exitCode(t *testing.T, err error) int {
 // withRuntime is the environment of a run on a runner: its temp directory and GITHUB_ENV file,
 // then the entries the test decides.
 func withRuntime(dirs runtimeDirs, env ...string) []string {
-	drop := []string{"DENYLIST", "RUNNER_TEMP", "GITHUB_ENV"}
+	drop := []string{"DENYLIST", "DENYLIST_REQUIRED", "RUNNER_TEMP", "GITHUB_ENV"}
 	return append(baseEnv(drop...),
 		append([]string{"RUNNER_TEMP=" + dirs.temp, "GITHUB_ENV=" + dirs.githubEnv}, env...)...)
 }
@@ -194,16 +194,99 @@ func TestADenylistWithoutTermsIsStillWrittenForTheScanToRefuse(t *testing.T) {
 	}
 }
 
+func assertFailsAndWritesNoList(t *testing.T, dirs runtimeDirs, out string, code int) {
+	t.Helper()
+	if code == 0 || !strings.Contains(out, "::error::") ||
+		!strings.Contains(out, "is required and is empty or not set") {
+		t.Errorf("exit %d, want a failure that says the list is required, got\n%s", code, out)
+	}
+	if strings.Contains(readFile(t, dirs.githubEnv), "GQACI_DENYLIST") {
+		t.Errorf("a later step is told of a list that was not written")
+	}
+}
+
+func TestARequiredDenylistThatIsEmptyFails(t *testing.T) {
+	dirs := newRuntimeDirs(t)
+	out, code := writeDenylist(t, dirs, "DENYLIST=", "DENYLIST_REQUIRED=true")
+	assertFailsAndWritesNoList(t, dirs, out, code)
+}
+
+func TestARequiredDenylistThatIsUnsetFails(t *testing.T) {
+	dirs := newRuntimeDirs(t)
+	out, code := writeDenylist(t, dirs, "DENYLIST_REQUIRED=true")
+	assertFailsAndWritesNoList(t, dirs, out, code)
+}
+
+// pin: passes before and after. Saying the list is not required is the same as saying nothing.
+func TestAnEmptyDenylistThatIsNotRequiredWarnsAndPasses(t *testing.T) {
+	dirs := newRuntimeDirs(t)
+	out, code := writeDenylist(t, dirs, "DENYLIST=", "DENYLIST_REQUIRED=false")
+	assertWarnsAndWritesNoList(t, dirs, out, code)
+}
+
+// pin: passes before and after.
+func TestARequiredDenylistThatIsPresentIsWritten(t *testing.T) {
+	dirs := newRuntimeDirs(t)
+	out, code := writeDenylist(t, dirs, "DENYLIST="+listContent, "DENYLIST_REQUIRED=true")
+	if code != 0 || !strings.Contains(readFile(t, dirs.githubEnv), "GQACI_DENYLIST=") {
+		t.Errorf("exit %d, want 0 and a named list\n%s", code, out)
+	}
+}
+
+// A value that is neither true nor false is not read as false.
+func TestARequirementThatIsNeitherTrueNorFalseFails(t *testing.T) {
+	dirs := newRuntimeDirs(t)
+	out, code := writeDenylist(t, dirs, "DENYLIST="+listContent, "DENYLIST_REQUIRED=yes")
+	if code == 0 || !strings.Contains(out, "::error::") {
+		t.Errorf("exit %d, want a failure\n%s", code, out)
+	}
+}
+
 // reusableWorkflow is the parts of the reusable public safety workflow the tests read.
 type reusableWorkflow struct {
+	On struct {
+		WorkflowCall struct {
+			Inputs map[string]struct {
+				Type    string `yaml:"type"`
+				Default any    `yaml:"default"`
+			} `yaml:"inputs"`
+		} `yaml:"workflow_call"`
+	} `yaml:"on"`
 	Jobs map[string]struct {
 		If    string `yaml:"if"`
 		Steps []struct {
-			ID  string `yaml:"id"`
-			If  string `yaml:"if"`
-			Run string `yaml:"run"`
+			ID  string            `yaml:"id"`
+			If  string            `yaml:"if"`
+			Run string            `yaml:"run"`
+			Env map[string]string `yaml:"env"`
 		} `yaml:"steps"`
 	} `yaml:"jobs"`
+}
+
+func TestRequiringTheListIsAnInputThatIsOffByDefaultAndReachesTheGate(t *testing.T) {
+	workflow := loadReusableWorkflow(t)
+	input, declared := workflow.On.WorkflowCall.Inputs["require-private-terms"]
+	if !declared || input.Type != "boolean" || input.Default != false {
+		t.Errorf("input require-private-terms = %+v (declared %v), want a boolean, default false",
+			input, declared)
+	}
+	for _, step := range workflow.Jobs["denylist"].Steps {
+		if step.ID == "gate" {
+			if got := step.Env["DENYLIST_REQUIRED"]; got != "${{ inputs.require-private-terms }}" {
+				t.Errorf("the gate step's DENYLIST_REQUIRED is %q, want the input", got)
+			}
+			return
+		}
+	}
+	t.Fatal("the denylist job has no step with the id gate")
+}
+
+func TestTheGateStepWithARequiredEmptyListFailsAndRunsNoScan(t *testing.T) {
+	run := runGate(t, "DENYLIST=", "DENYLIST_REQUIRED=true")
+	if run.code == 0 || len(run.calls) != 0 ||
+		!strings.Contains(run.out, "is required and is empty or not set") {
+		t.Errorf("exit %d, scans %v, want a failure and no scan\n%s", run.code, run.calls, run.out)
+	}
 }
 
 func loadReusableWorkflow(t *testing.T) reusableWorkflow {

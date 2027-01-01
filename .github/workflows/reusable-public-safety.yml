@@ -46,6 +46,13 @@ on:
           exemption by editing the file alone. A file with no list is refused.
         type: string
         default: ""
+      require-private-terms:
+        description: >-
+          Fail the denylist job when the PRIVATE_TERMS secret is empty or not set, where the default
+          warns and passes. Pull requests from forks, and Dependabot's, receive no secrets, so with
+          this on they fail.
+        type: boolean
+        default: false
       expect-failure:
         description: Pass the denylist job only when it fails (proves the gate on a planted defect).
         type: boolean
