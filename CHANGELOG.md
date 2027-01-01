@@ -4,6 +4,14 @@ Changes that alter what a consuming project sees. The version is the release tag
 
 ## Unreleased
 
+### Added
+
+- **`require-private-terms` on the reusable public-safety workflow** (default `false`, so nothing
+  changes). With `true`, an empty or unset `PRIVATE_TERMS` secret fails the denylist job instead of
+  warning. A pull request from a fork receives no secrets and still warns and passes, with its
+  private names not checked. Dependabot's pull requests receive no Actions secrets and fail, unless
+  the list is also set as a Dependabot secret.
+
 ### Fixed
 
 - **A link into `.git` is not read.** A scanned file that is a link to a file below `.git`, however that is cased, was read

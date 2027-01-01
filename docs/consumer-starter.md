@@ -216,6 +216,7 @@ Inputs of the reusable workflows:
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
 | public safety  | `go-qa-ci-ref`   | required                          | the go-qa-ci commit, the same as after the `@` of `uses:`                  |
 |                | `require-signed-commits` | `true`                    | fails a pull request or push that adds a commit GitHub does not verify (a merge commit too); `false` is the explicit opt-out |
+|                | `require-private-terms` | `false`                    | `true` fails a run whose `PRIVATE_TERMS` is empty or not set, except a pull request from a fork |
 | release        | `module-dir`     | `.`                               | the module                                                                 |
 |                | `commands`       | empty                             | one `./cmd/tool` or `name=./cmd/tool` per line; empty ships the source archive (a library) |
 |                | `platforms`      | `linux/amd64 linux/arm64`         | GOOS/GOARCH pairs                                                          |
@@ -275,7 +276,8 @@ Two repository secrets, and nothing else in the settings:
 - `PRIVATE_TERMS`: the denylist, one extended regular expression per line (`docs/denylist.example`
   shows the format). It never enters the repository or a log. A run with no such secret, or an empty
   one, **warns and passes** without the denylist scan: no private name is checked. A secret that is
-  not empty but holds no pattern is refused.
+  not empty but holds no pattern is refused. A repository that has a list and means it to be applied
+  sets `require-private-terms: true`, and a missing or mistyped secret then **fails**.
 - `RELEASE_SIGNING_KEY`: an unencrypted OpenSSH private key. A release with no key fails: a release
   is signed or it is not made. A release also fails when its tag does not point at the commit being
   built, so it runs on the pushed tag, not on a branch with a `tag` input.
@@ -283,6 +285,10 @@ Two repository secrets, and nothing else in the settings:
 Pull requests from forks, and Dependabot's, receive no repository secrets, so `PRIVATE_TERMS` is
 empty there and they are not checked for private names until a run that has the list sees them. Add
 the secret under Dependabot's secrets too if those should be checked.
+
+With `require-private-terms: true`, a fork's pull request still warns and passes, so that outside
+contributions are not all refused. Dependabot's pull requests fail unless the list is also set as a
+Dependabot secret.
 
 ## What this does not include
 
