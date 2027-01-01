@@ -114,6 +114,19 @@ jobs:
       expect-failure: true
       expected-message: "PRIVATE_TERMS is required and is empty or not set"
 
+  public-safety-required-older-ref:
+    name: public safety, requiring the list of a go-qa-ci-ref that cannot require it fails
+    uses: ./.github/workflows/reusable-public-safety.yml
+    with:
+      # v0.26.0, whose script does not know the requirement.
+      go-qa-ci-ref: 35a220a82abdad5b0f8992b685099f704d78bd31
+      require-private-terms: true
+      expect-failure: true
+      expected-message: "needs a go-qa-ci-ref that knows it"
+    secrets:
+      # Not a secret: a term nothing here holds, so only the ref can fail the job.
+      PRIVATE_TERMS: zzqx-absent-term
+
   release-key:
     name: a throwaway release key
     # Generated on both architectures (ssh-keygen is the tool the release signs with); whichever

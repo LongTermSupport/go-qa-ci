@@ -390,6 +390,12 @@ type gateRun struct {
 
 func runGate(t *testing.T, env ...string) gateRun {
 	t.Helper()
+	return runGateWith(t, readFile(t, repoFile(t, ".github/scripts/write-denylist.sh")), env...)
+}
+
+// runGateWith is runGate over another script, as a go-qa-ci-ref of another age would bring.
+func runGateWith(t *testing.T, listScript string, env ...string) gateRun {
+	t.Helper()
 	dirs := newRuntimeDirs(t)
 	work := t.TempDir()
 	calls := filepath.Join(dirs.temp, "scan-calls")
@@ -397,7 +403,7 @@ func runGate(t *testing.T, env ...string) gateRun {
 	writeExecutable(t, filepath.Join(work, ".go-qa-ci", ".github", "scripts", "new-commits-range.sh"),
 		rangeStub)
 	writeExecutable(t, filepath.Join(work, ".go-qa-ci", ".github", "scripts", "write-denylist.sh"),
-		readFile(t, repoFile(t, ".github/scripts/write-denylist.sh")))
+		listScript)
 	cmd := launchtest.Command(t, "bash", "-c", gateStep(t))
 	cmd.Dir = work
 	cmd.Env = withRuntime(dirs, append([]string{
@@ -420,6 +426,25 @@ func TestTheGateStepWithAnEmptyListWarnsAndRunsNoScan(t *testing.T) {
 	run := runGate(t, "DENYLIST=")
 	if run.code != 0 || !strings.Contains(run.out, warningText) || len(run.calls) != 0 {
 		t.Errorf("exit %d, scans %v, want 0, a warning, no scan\n%s", run.code, run.calls, run.out)
+	}
+}
+
+// olderListScript stands for the script of a go-qa-ci-ref from before the list could be required.
+const olderListScript = "#!/usr/bin/env bash\necho '::warning::no list, so no scan'\n"
+
+func TestRequiringTheListOfARefThatCannotRequireItFails(t *testing.T) {
+	run := runGateWith(t, olderListScript, "DENYLIST=", "DENYLIST_REQUIRED=true")
+	if run.code == 0 || len(run.calls) != 0 ||
+		!strings.Contains(run.out, "needs a go-qa-ci-ref that knows it") {
+		t.Errorf("exit %d, scans %v, want a failure naming the ref\n%s", run.code, run.calls, run.out)
+	}
+}
+
+// pin: passes before and after. A caller that requires nothing may use an older ref.
+func TestAnOlderRefStillRunsWhereTheListIsNotRequired(t *testing.T) {
+	run := runGateWith(t, olderListScript, "DENYLIST=", "DENYLIST_REQUIRED=false")
+	if run.code != 0 {
+		t.Errorf("exit %d, want 0\n%s", run.code, run.out)
 	}
 }
 
