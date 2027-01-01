@@ -10,7 +10,8 @@ Changes that alter what a consuming project sees. The version is the release tag
   changes). With `true`, an empty or unset `PRIVATE_TERMS` secret fails the denylist job instead of
   warning. A pull request from a fork receives no secrets and still warns and passes, with its
   private names not checked. Dependabot's pull requests receive no Actions secrets and fail, unless
-  the list is also set as a Dependabot secret.
+  the list is also set as a Dependabot secret. With the input on, a `go-qa-ci-ref` from before it
+  fails the job.
 
 ### Fixed
 
