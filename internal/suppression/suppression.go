@@ -163,6 +163,7 @@ func Scan(dir string, opts Options) (Result, error) {
 		return Result{}, fmt.Errorf("scan %s: %w", dir, closeErr)
 	}
 	result.Suppressions = append(result.Suppressions, uncheckedImports(dir, imports, mounts)...)
+	result.Unparseable = append(result.Unparseable, linkedImports(dir, imports, mounts, opts.Ignored)...)
 	sortResult(&result)
 	return result, nil
 }
@@ -275,9 +276,11 @@ type fileScan struct {
 	mounts  []mount
 }
 
-// goImport is one import of a Go file that is not a test, with the suppression it would be.
+// goImport is one import of a Go file that go compiles, with the suppression it would be.
 type goImport struct {
 	path string
+	// test is set for an import of a test file, which compiles nothing into the program.
+	test bool
 	as   Suppression
 }
 

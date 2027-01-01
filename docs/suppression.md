@@ -10,7 +10,9 @@ are not walked, nor is what is below a `vendor` directory, and `scan_exclude` gl
 git-ignored paths are left out. What go builds is scanned: a committed `node_modules`, a package
 whose own directory is named `vendor`, and a file that is a symbolic link. A link is reported and not
 read when it is absolute, leads out of the project, or leads to a git-ignored file or into `.git`; one that does
-not parse is reported without the parser's text. `-p` limits the scan to the named paths. A link
+not parse is reported without the parser's text. An import that go reads through a link, of a
+directory or of a file the walk does not reach, into what git ignores, into `.git` or out of the
+project is reported in the same way, naming the importing file. `-p` limits the scan to the named paths. A link
 that is not read is reported even so for a `go.mod` or `go.work`, and `go-qa run` refuses to start
 any tool over a tree that holds one, whichever tools are asked for.
 
