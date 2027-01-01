@@ -2,7 +2,9 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
-## Unreleased
+## v0.27.0 (2027-01-01)
+
+A project that passed before can fail: a scanned file that is a link into `.git` is now refused.
 
 ### Added
 
