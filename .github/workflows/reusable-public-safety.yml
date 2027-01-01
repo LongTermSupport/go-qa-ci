@@ -8,7 +8,7 @@ name: Public safety (reusable)
 # red scheduled run is the report and nothing waits on it. The denylist is the PRIVATE_TERMS secret,
 # one extended regular expression per line (docs/denylist.example). A run with no such secret, or an
 # empty one, warns and passes without the denylist scan, so no private name is checked: a pull
-# request from a fork is such a run.
+# request from a fork is such a run. require-private-terms makes every other such run fail.
 #
 # The scripts come from go-qa-ci itself: go-qa-ci-ref must be the commit this workflow is called at
 # (the ref after the @ in `uses:`), so the scan that runs is the one that was reviewed.
@@ -46,6 +46,14 @@ on:
           exemption by editing the file alone. A file with no list is refused.
         type: string
         default: ""
+      require-private-terms:
+        description: >-
+          Fail the denylist job when the PRIVATE_TERMS secret is empty or not set, where the default
+          warns and passes. A pull request from a fork receives no secrets, so it still warns and
+          passes, and its private names are not checked. Dependabot's pull requests receive no
+          Actions secrets either and fail, unless the list is also set as a Dependabot secret.
+        type: boolean
+        default: false
       expect-failure:
         description: Pass the denylist job only when it fails (proves the gate on a planted defect).
         type: boolean
@@ -171,6 +179,9 @@ jobs:
         env:
           DENYLIST: ${{ secrets.PRIVATE_TERMS }}
           DENYLIST_SECRET_NAME: PRIVATE_TERMS
+          DENYLIST_REQUIRED: ${{ inputs.require-private-terms }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
