@@ -111,7 +111,10 @@ func exitCode(t *testing.T, err error) int {
 // withRuntime is the environment of a run on a runner: its temp directory and GITHUB_ENV file,
 // then the entries the test decides.
 func withRuntime(dirs runtimeDirs, env ...string) []string {
-	drop := []string{"DENYLIST", "DENYLIST_REQUIRED", "RUNNER_TEMP", "GITHUB_ENV"}
+	drop := []string{
+		"DENYLIST", "DENYLIST_REQUIRED", "RUNNER_TEMP", "GITHUB_ENV",
+		"EVENT_NAME", "PR_HEAD_REPO", "PR_BASE_REPO",
+	}
 	return append(baseEnv(drop...),
 		append([]string{"RUNNER_TEMP=" + dirs.temp, "GITHUB_ENV=" + dirs.githubEnv}, env...)...)
 }
@@ -233,6 +236,41 @@ func TestARequiredDenylistThatIsPresentIsWritten(t *testing.T) {
 	}
 }
 
+// requiredRun is a run that requires the list and has none, for an event between two repositories.
+func requiredRun(t *testing.T, event, head, base string) (runtimeDirs, string, int) {
+	t.Helper()
+	dirs := newRuntimeDirs(t)
+	out, code := writeDenylist(t, dirs, "DENYLIST=", "DENYLIST_REQUIRED=true",
+		"EVENT_NAME="+event, "PR_HEAD_REPO="+head, "PR_BASE_REPO="+base)
+	return dirs, out, code
+}
+
+// A pull request from a fork receives no secrets, so requiring the list cannot apply to it.
+func TestAPullRequestFromAForkWarnsAndPassesThoughTheListIsRequired(t *testing.T) {
+	for name, head := range map[string]string{"a fork": "other/repo", "a deleted fork": ""} {
+		t.Run(name, func(t *testing.T) {
+			dirs, out, code := requiredRun(t, "pull_request", head, "owner/repo")
+			assertWarnsAndWritesNoList(t, dirs, out, code)
+		})
+	}
+}
+
+// pin: everything that is not a fork's pull request fails. Dependabot's pull requests come from the
+// repository itself, and pull_request_target receives the secrets.
+func TestARunThatIsNotAForksPullRequestFailsWithoutTheRequiredList(t *testing.T) {
+	for name, run := range map[string]struct{ event, head, base string }{
+		"a pull request within the repository": {"pull_request", "owner/repo", "owner/repo"},
+		"pull_request_target from a fork":      {"pull_request_target", "other/repo", "owner/repo"},
+		"a push":                               {"push", "", ""},
+		"no base repository to compare with":   {"pull_request", "other/repo", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dirs, out, code := requiredRun(t, run.event, run.head, run.base)
+			assertFailsAndWritesNoList(t, dirs, out, code)
+		})
+	}
+}
+
 // A value that is neither true nor false is not read as false.
 func TestARequirementThatIsNeitherTrueNorFalseFails(t *testing.T) {
 	dirs := newRuntimeDirs(t)
@@ -272,8 +310,15 @@ func TestRequiringTheListIsAnInputThatIsOffByDefaultAndReachesTheGate(t *testing
 	}
 	for _, step := range workflow.Jobs["denylist"].Steps {
 		if step.ID == "gate" {
-			if got := step.Env["DENYLIST_REQUIRED"]; got != "${{ inputs.require-private-terms }}" {
-				t.Errorf("the gate step's DENYLIST_REQUIRED is %q, want the input", got)
+			for name, want := range map[string]string{
+				"DENYLIST_REQUIRED": "${{ inputs.require-private-terms }}",
+				"EVENT_NAME":        "${{ github.event_name }}",
+				"PR_HEAD_REPO":      "${{ github.event.pull_request.head.repo.full_name }}",
+				"PR_BASE_REPO":      "${{ github.event.pull_request.base.repo.full_name }}",
+			} {
+				if got := step.Env[name]; got != want {
+					t.Errorf("the gate step's %s is %q, want %q", name, got, want)
+				}
 			}
 			return
 		}

@@ -7,8 +7,22 @@
 set -euo pipefail
 
 name="${DENYLIST_SECRET_NAME:-GQACI_DENYLIST}"
+required="${DENYLIST_REQUIRED:-false}"
+
+case "${required}" in
+    true | false) ;;
+    *)
+        echo "::error::DENYLIST_REQUIRED must be true or false, not '${required}'"
+        exit 2
+        ;;
+esac
 
 if [[ -z "${DENYLIST:-}" ]]; then
+    if [[ "${required}" == "true" ]]; then
+        echo "::error::${name} is required and is empty or not set," \
+            "so private names cannot be checked"
+        exit 1
+    fi
     echo "::warning::${name} is empty or not set; the denylist scan does not run," \
         "so private names are not checked"
     exit 0
