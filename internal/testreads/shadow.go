@@ -100,6 +100,17 @@ func (l *locals) end(fn *ast.FuncDecl) token.Pos {
 	return fn.End()
 }
 
+// at is where the scope of the innermost declaration holding name begins.
+func (l locals) at(name *ast.Ident) (token.Pos, bool) {
+	from := token.NoPos
+	for _, held := range l.spans[name.Name] {
+		if name.Pos() >= held.from && name.Pos() < held.to && held.from > from {
+			from = held.from
+		}
+	}
+	return from, from.IsValid()
+}
+
 // own reports whether name, written there, is one of the function's own.
 func (l locals) own(name *ast.Ident) bool {
 	for _, at := range l.spans[name.Name] {
