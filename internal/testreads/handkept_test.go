@@ -1,6 +1,8 @@
 package testreads_test
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -40,5 +42,51 @@ func TestATreeAPackageGitIgnoresOpensIsNotReported(t *testing.T) {
 	}).Undeclared
 	if len(got) != 0 {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// A package whose files are all links holds no published regular file, and git does not ignore
+// it: its name is in the repository.
+func TestAPackageOfLinkedFilesAloneIsNamed(t *testing.T) {
+	dir := project(t, source("func TestX(t *testing.T) {}"))
+	for _, made := range []string{"shared", "tests/linked"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(made)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shared", "x_test.go.txt"), []byte(source(runtimeBase)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../shared/x_test.go.txt", filepath.Join(dir, "tests", "linked", "x_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	result, err := testreads.Check(t.Context(), testreads.Options{
+		Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml",
+		Reads: []changed.Read{{Files: []string{"scripts/**"}, Packages: []string{"tests/..."}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []testreads.HandKept{{Package: "tests/linked", Source: "a path built on os.Getwd", Files: []string{"scripts/**"}}}
+	if !reflect.DeepEqual(result.HandKept, want) {
+		t.Fatalf("got %+v", result.HandKept)
+	}
+}
+
+// TestMain's change of directory is known in TestMain and not in the tests it runs.
+func TestATreeCallAfterTestMainMovesIsReportedOutsideTestMainOnly(t *testing.T) {
+	const moves = "func TestMain(m *testing.M) {\n\tdir, _ := os.MkdirTemp(\"\", \"x\")\n\t_ = os.Chdir(dir)\n"
+	for name, row := range map[string]struct {
+		decls string
+		want  int
+	}{
+		"in a test":   {moves + "\tm.Run()\n}\n\nfunc TestX(t *testing.T) { _ = os.DirFS(\"..\") }", 1},
+		"in TestMain": {moves + "\t_ = os.DirFS(\"..\")\n\tm.Run()\n}", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := check(t, source(row.decls)).Undeclared; len(got) != row.want {
+				t.Fatalf("got %v", got)
+			}
+		})
 	}
 }
