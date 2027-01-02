@@ -2,6 +2,16 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.29.1 (2027-01-02)
+
+### Fixed
+
+- **`gqaci.testreads.undeclared` reports less that a change already selects.** A package's own or an
+  imported package's embedded and C files, and its own testdata other than Go files, written with
+  `..` are no longer reported. A declaration added for one of them can stay.
+- **An ignored link under a rule directory that is itself a link is passed over,** as in any other
+  rule directory.
+
 ## v0.29.0 (2027-01-02)
 
 A project that passed before can fail: the `analyzers` step now reports a test that writes out a
