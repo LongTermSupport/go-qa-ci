@@ -25,6 +25,34 @@ func widens(file string, extraFiles, extraDirs []string) bool {
 // Widens reports whether a change to a file of this name always runs the whole project.
 func Widens(file string) bool { return widens(file, nil, nil) }
 
+// Built reports whether go builds a file of this name, Go source aside, into the package of its
+// directory.
+func Built(file string) bool { return slices.Contains(builtExtensions, path.Ext(file)) }
+
+// TestdataOwner is the directory of the package whose tests a change of file runs because file lies
+// under testdata: the nearest one at or above the directory holding that testdata.
+func TestdataOwner(file string, isPackage func(dir string) bool) (string, bool) {
+	dir := path.Dir(file)
+	for {
+		parent, last := path.Split(dir)
+		parent = path.Clean(parent)
+		if last == "testdata" {
+			for owner := parent; ; owner = path.Dir(owner) {
+				if isPackage(owner) {
+					return owner, true
+				}
+				if owner == "." || owner == "/" {
+					return "", false
+				}
+			}
+		}
+		if parent == dir || dir == "." {
+			return "", false
+		}
+		dir = parent
+	}
+}
+
 // within reports whether file lies inside dir; "." and "" are the whole project.
 func within(file, dir string) bool {
 	dir = path.Clean(dir)

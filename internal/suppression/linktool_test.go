@@ -77,6 +77,18 @@ func TestScanPassesOverAnIgnoredLinkAmongTheRules(t *testing.T) {
 	}
 }
 
+// Under a rule directory that is itself a link, git lists what it ignores by the directory's real
+// name, not by the one sgconfig.yml writes.
+func TestScanPassesOverAnIgnoredLinkUnderALinkedRuleDirectory(t *testing.T) {
+	dir := goProject(t, map[string]string{"sgconfig.yml": ruleProject, "local/held": "not for the log\n"})
+	linkTo(t, dir, "local/held", "config/rules/mine.yml")
+	linkTo(t, dir, "config/rules", "rules")
+	got := unread(t, dir, suppression.Options{Ignored: []string{"local/", "config/rules/mine.yml"}})
+	if len(got) != 0 {
+		t.Errorf("got %v, want nothing", got)
+	}
+}
+
 // A sgconfig.yml that is a link into what git ignores is not loaded: the link is the finding, and
 // nothing it names is.
 func TestScanDoesNotLoadALinkedProjectFile(t *testing.T) {

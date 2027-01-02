@@ -48,13 +48,16 @@ type Result struct {
 }
 
 type listed struct {
-	ImportPath   string
-	Dir          string
-	TestGoFiles  []string
-	XTestGoFiles []string
-	Imports      []string
-	TestImports  []string
-	XTestImports []string
+	ImportPath      string
+	Dir             string
+	TestGoFiles     []string
+	XTestGoFiles    []string
+	Imports         []string
+	TestImports     []string
+	XTestImports    []string
+	EmbedFiles      []string
+	TestEmbedFiles  []string
+	XTestEmbedFiles []string
 }
 
 // pkg is a package of the workspace with its root-relative directory.
@@ -85,13 +88,10 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 		}
 		packages = append(packages, found...)
 	}
-	dirOf := map[string]string{}
-	for _, p := range packages {
-		dirOf[p.ImportPath] = p.rel
-	}
+	index := indexOf(packages)
 	var result Result
 	for _, p := range packages {
-		found, checkErr := undeclared(opts, project, dirOf, p)
+		found, checkErr := undeclared(opts, project, index, p)
 		if checkErr != nil {
 			return Result{}, checkErr
 		}
@@ -101,12 +101,34 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 	return result, nil
 }
 
+// workspace is what the packages say about which of them a changed file selects.
+type workspace struct {
+	// dirOf is each package's directory by import path.
+	dirOf map[string]string
+	// isPackage holds every package directory.
+	isPackage map[string]bool
+	// embeddedBy is the directory of the package embedding a file.
+	embeddedBy map[string]string
+}
+
+func indexOf(packages []pkg) workspace {
+	index := workspace{dirOf: map[string]string{}, isPackage: map[string]bool{}, embeddedBy: map[string]string{}}
+	for _, p := range packages {
+		index.dirOf[p.ImportPath] = p.rel
+		index.isPackage[p.rel] = true
+		for _, name := range slices.Concat(p.EmbedFiles, p.TestEmbedFiles, p.XTestEmbedFiles) {
+			index.embeddedBy[path.Join(p.rel, filepath.ToSlash(name))] = p.rel
+		}
+	}
+	return index
+}
+
 // undeclared is one finding for each file or directory the package's tests name outside it.
-func undeclared(opts Options, project tree, dirOf map[string]string, p pkg) ([]finding.Finding, error) {
-	// A Go file of the package or of one it imports selects the package already.
+func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.Finding, error) {
+	// The packages a change of which runs this one: itself and those it imports.
 	selected := map[string]bool{p.rel: true}
 	for _, imported := range slices.Concat(p.Imports, p.TestImports, p.XTestImports) {
-		if dir, ok := dirOf[imported]; ok {
+		if dir, ok := index.dirOf[imported]; ok {
 			selected[dir] = true
 		}
 	}
@@ -121,7 +143,7 @@ func undeclared(opts Options, project tree, dirOf map[string]string, p pkg) ([]f
 		for _, written := range constantPaths(file) {
 			target := path.Join(p.rel, written.path)
 			isFile, isDir := project.files[target], project.dirs[target]
-			if seen[target] || (!isFile && !isDir) || selectedAnyway(p.rel, target, isDir, selected) || covered(opts.Reads, target, isDir, p.rel) {
+			if seen[target] || (!isFile && !isDir) || selectedAnyway(index, p.rel, target, isDir, selected) || covered(opts.Reads, target, isDir, p.rel) {
 				continue
 			}
 			seen[target] = true
@@ -144,20 +166,33 @@ func undeclared(opts Options, project tree, dirOf map[string]string, p pkg) ([]f
 var escapeGlob = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`)
 
 // selectedAnyway reports whether target needs no declaration: a change of it runs the package in
-// dir anyway (a Go file of the package or of one it imports, a file that widens the run), or it is
-// a directory the package lies in.
-func selectedAnyway(dir, target string, isDir bool, selected map[string]bool) bool {
-	switch {
-	case within(target, dir):
+// dir anyway, or it is a directory the package lies in. It follows the order selection does: a file
+// that widens the run, Go source, an embedded file, testdata, a file go builds from its directory.
+func selectedAnyway(index workspace, dir, target string, isDir bool, selected map[string]bool) bool {
+	isPackage := func(at string) bool { return index.isPackage[at] }
+	if within(target, dir) {
 		// A directory at or above the package, which is a base for paths.
 		return true
-	case changed.Widens(target):
-		return true
-	case isDir:
-		return false
-	default:
-		return path.Ext(target) == ".go" && selected[path.Dir(target)]
 	}
+	if changed.Widens(target) {
+		return true
+	}
+	if isDir {
+		// A directory of testdata: any file of it selects the testdata's owner.
+		owner, ok := changed.TestdataOwner(path.Join(target, "file"), isPackage)
+		return ok && owner == dir
+	}
+	if path.Ext(target) == ".go" {
+		return selected[path.Dir(target)]
+	}
+	if embedder, ok := index.embeddedBy[target]; ok {
+		return selected[embedder]
+	}
+	if owner, ok := changed.TestdataOwner(target, isPackage); ok {
+		// Testdata runs its owner's tests and no importer's.
+		return owner == dir
+	}
+	return changed.Built(target) && selected[path.Dir(target)]
 }
 
 // within reports whether name is dir or lies below it; "." holds everything.
@@ -286,7 +321,7 @@ func listFiles(root string) (tree, error) {
 
 func listPackages(ctx context.Context, root, module string) ([]pkg, error) {
 	dir := filepath.Join(root, filepath.FromSlash(module))
-	out, err := output(ctx, dir, "go", "list", "-json=ImportPath,Dir,TestGoFiles,XTestGoFiles,Imports,TestImports,XTestImports", "./...")
+	out, err := output(ctx, dir, "go", "list", "-json=ImportPath,Dir,TestGoFiles,XTestGoFiles,Imports,TestImports,XTestImports,EmbedFiles,TestEmbedFiles,XTestEmbedFiles", "./...")
 	if err != nil {
 		return nil, err
 	}

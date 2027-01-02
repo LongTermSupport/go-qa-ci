@@ -86,6 +86,59 @@ func TestTheNamedDeclarationMatchesAFileWithWildcardCharacters(t *testing.T) {
 	}
 }
 
+// checkWith is a check of the project with files added to it.
+func checkWith(t *testing.T, source string, files map[string]string) testreads.Result {
+	t.Helper()
+	dir := project(t, source)
+	for name, content := range files {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := testreads.Check(t.Context(), testreads.Options{Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+// A change of these selects the package with no declaration, however the test writes their path.
+func TestAFileAChangeAlreadySelectsIsNotReported(t *testing.T) {
+	embedding := func(name string) string {
+		return "package " + name + "\n\nimport _ \"embed\"\n\n//go:embed held.txt\nvar Held string\n"
+	}
+	for name, c := range map[string]struct {
+		body    string
+		imports []string
+		files   map[string]string
+	}{
+		"its testdata":              {`t.Log("../reads/testdata/golden")`, nil, map[string]string{"tests/reads/testdata/golden": "g\n"}},
+		"its testdata directory":    {`t.Log("../reads/testdata")`, nil, map[string]string{"tests/reads/testdata/golden": "g\n"}},
+		"its embedded file":         {`t.Log("../reads/held.txt")`, nil, map[string]string{"tests/reads/reads.go": embedding("reads"), "tests/reads/held.txt": "h\n"}},
+		"an import's embedded file": {`t.Log("../../leaf/held.txt")`, []string{"example.com/m/leaf"}, map[string]string{"leaf/leaf.go": embedding("leaf"), "leaf/held.txt": "h\n"}},
+		"its header":                {`t.Log("../reads/x.h")`, nil, map[string]string{"tests/reads/x.h": "\n"}},
+		"an import's header":        {`t.Log("../../leaf/x.h")`, []string{"example.com/m/leaf"}, map[string]string{"leaf/x.h": "\n"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := checkWith(t, testOf(c.body, c.imports...), c.files).Undeclared; len(got) != 0 {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+}
+
+// Another file of the package's directory selects nothing when it changes.
+func TestAFileInThePackageThatSelectsNothingIsReported(t *testing.T) {
+	got := checkWith(t, testOf(`t.Log("../reads/x.json")`), map[string]string{"tests/reads/x.json": "{}\n"}).Undeclared
+	if !slices.Equal(rules(got), []string{builtin.TestReadsUndeclared}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
 func check(t *testing.T, source string, reads ...changed.Read) testreads.Result {
 	t.Helper()
 	result, err := testreads.Check(t.Context(), testreads.Options{
