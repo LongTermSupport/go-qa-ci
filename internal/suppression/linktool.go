@@ -78,6 +78,10 @@ func linkedUnder(top, dir string, ignored []string, report func(name, why string
 	if err != nil {
 		return err
 	}
+	realTop, err := filepath.EvalSymlinks(top)
+	if err != nil {
+		return err
+	}
 	return filepath.WalkDir(resolved, func(current string, entry fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) {
 			return fs.SkipDir
@@ -94,7 +98,12 @@ func linkedUnder(top, dir string, ignored []string, report func(name, why string
 			return fmt.Errorf("naming %s: %w", current, relErr)
 		}
 		name := path.Join(path.Clean(dir), filepath.ToSlash(below))
-		if gitscope.Under(name, ignored) {
+		// git lists what it ignores by the real name, which differs under a linked directory.
+		actual, relErr := filepath.Rel(realTop, current)
+		if relErr != nil {
+			return fmt.Errorf("naming %s: %w", current, relErr)
+		}
+		if gitscope.Under(name, ignored) || gitscope.Under(filepath.ToSlash(actual), ignored) {
 			return nil
 		}
 		if why := withheld(top, filepath.Join(top, filepath.FromSlash(name)), ignored); why != "" {

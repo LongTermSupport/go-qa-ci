@@ -141,7 +141,7 @@ func (s packageSet) affectedBy(goFiles, otherFiles, named []string) (affected, c
 			queue = append(queue, pkg.importPath)
 		} else if pkg := s.testdataOwner(file); pkg != nil {
 			direct = append(direct, pkg.importPath)
-		} else if pkg, ok := s.byDir[path.Dir(file)]; ok && slices.Contains(builtExtensions, path.Ext(file)) {
+		} else if pkg, ok := s.byDir[path.Dir(file)]; ok && Built(file) {
 			queue = append(queue, pkg.importPath)
 		} else {
 			unread = append(unread, file)
@@ -238,23 +238,9 @@ func (s packageSet) byModule(importPaths []string) map[string][]string {
 
 // testdataOwner is the package whose directory holds the testdata directory that contains file.
 func (s packageSet) testdataOwner(file string) *goPackage {
-	dir := path.Dir(file)
-	for {
-		parent, last := path.Split(dir)
-		parent = path.Clean(parent)
-		if last == "testdata" {
-			for owner := parent; ; owner = path.Dir(owner) {
-				if pkg, ok := s.byDir[owner]; ok {
-					return pkg
-				}
-				if owner == "." || owner == "/" {
-					return nil
-				}
-			}
-		}
-		if parent == dir || dir == "." {
-			return nil
-		}
-		dir = parent
+	dir, ok := TestdataOwner(file, func(dir string) bool { return s.byDir[dir] != nil })
+	if !ok {
+		return nil
 	}
+	return s.byDir[dir]
 }
