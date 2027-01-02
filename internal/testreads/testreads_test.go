@@ -87,7 +87,7 @@ func TestTheNamedDeclarationMatchesAFileWithWildcardCharacters(t *testing.T) {
 }
 
 // checkWith is a check of the project with files added to it.
-func checkWith(t *testing.T, source string, files map[string]string) testreads.Result {
+func checkWith(t *testing.T, source string, files map[string]string, reads ...changed.Read) testreads.Result {
 	t.Helper()
 	dir := project(t, source)
 	for name, content := range files {
@@ -99,7 +99,7 @@ func checkWith(t *testing.T, source string, files map[string]string) testreads.R
 			t.Fatal(err)
 		}
 	}
-	result, err := testreads.Check(t.Context(), testreads.Options{Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml"})
+	result, err := testreads.Check(t.Context(), testreads.Options{Root: dir, Modules: []string{""}, Reads: reads, ConfigFile: "qa/go-qa.toml"})
 	if err != nil {
 		t.Fatal(err)
 	}

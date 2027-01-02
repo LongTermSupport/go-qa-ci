@@ -2,6 +2,8 @@ package tools
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"path"
 	"path/filepath"
 
@@ -66,6 +68,9 @@ func (e Executor) runAnalyzers() pipeline.Outcome {
 	if err != nil {
 		return e.fail("test reads: %v", err)
 	}
+	if err := e.noteHandKept(reads.HandKept); err != nil {
+		return e.fail("test reads: %v", err)
+	}
 	found := reads.Undeclared
 	if e.wholeProject() {
 		found = append(found, reads.Stale...)
@@ -87,4 +92,19 @@ func (e Executor) runAnalyzers() pipeline.Outcome {
 		reported = append(reported, matcher.StaleFindingsOf(names, e.Ctx.Config.Record.Path)...)
 	}
 	return e.reportAll(reported)
+}
+
+// noteHandKept says which packages rest on a declaration kept by hand, whatever the scope of
+// the run. Nothing fails. A --changed run says it in its summary instead, which is printed
+// also when no package is selected and this step is skipped.
+func (e Executor) noteHandKept(packages []testreads.HandKept) error {
+	if e.Ctx.Diff != nil {
+		return nil
+	}
+	for _, kept := range packages {
+		if _, err := io.WriteString(e.Stderr, kept.Note()); err != nil {
+			return fmt.Errorf("writing the note: %w", err)
+		}
+	}
+	return nil
 }
