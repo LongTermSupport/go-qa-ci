@@ -2,6 +2,17 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.30.1 (2027-01-02)
+
+### Fixed
+
+- **A function's own variable, parameter, field or method is not the helper it is named after,** so
+  `gqaci.testreads.undeclared` no longer reports a package for it.
+- **A change to a temporary directory made in a helper counts:** `os.Getwd` after it is not reported.
+- **A closure's parameter no longer hides the base of the same name outside it,** where that base is
+  set before the closure.
+- **A bare return in a function with an empty result list no longer crashes the step.**
+
 ## v0.30.0 (2027-01-02)
 
 A project that passed before can fail: `gqaci.testreads.undeclared` now follows a path base held by
