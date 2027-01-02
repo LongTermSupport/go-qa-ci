@@ -76,10 +76,12 @@ func TestGovulncheckReachesTheCallsOfTests(t *testing.T) {
 	})
 }
 
-// The upstream report's shape in full: the vulnerable package is of a required module, and only a
-// test in the package it tests imports it. The module is served from a directory, so nothing is
-// fetched.
-func TestGovulncheckReachesAModuleOnlyAnInPackageTestImports(t *testing.T) {
+// The upstream report's shape in full (golang/go#80601): the vulnerable package is of a required
+// module, and only a test in the package it tests imports it. govulncheck does not reach it; the
+// row holds that gap, which docs/runners.md states, so an upstream fix turns it red. The control
+// imports the module from an external test too, and shows the database and the module are read.
+// The module is served from a directory, so nothing is fetched.
+func TestGovulncheckMissesAModuleOnlyAnInPackageTestImports(t *testing.T) {
 	_, lookErr := exec.LookPath("govulncheck")
 	tooltest.Require(t, "govulncheck", lookErr)
 	const id = "GO-2000-0004"
@@ -116,7 +118,16 @@ func TestGovulncheckReachesAModuleOnlyAnInPackageTestImports(t *testing.T) {
 		"held.go":          "package held\n",
 		"internal_test.go": "package held\n\nimport (\n\t\"testing\"\n\n\t\"example.com/dep\"\n)\n\nfunc TestInPackage(*testing.T) { dep.Do() }\n",
 	})
-	wantReached(t, fileURL(database), fixture, id)
+	t.Run("imported by an in-package test alone", func(t *testing.T) {
+		wantReached(t, fileURL(database), fixture)
+	})
+	external := "package held_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/dep\"\n)\n\nfunc TestExternal(*testing.T) { dep.Do() }\n"
+	if err := os.WriteFile(filepath.Join(fixture, "external_test.go"), []byte(external), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("imported by an external test too", func(t *testing.T) {
+		wantReached(t, fileURL(database), fixture, id)
+	})
 }
 
 func fileURL(dir string) string {
