@@ -205,7 +205,7 @@ func scanLink(fsys fs.FS, dir, name string, scanner fileScanner, ignored []strin
 	scanned := scanner(name, data)
 	if scanned.problem != "" {
 		// The parser quotes what it read, and a link may lead to a file git ignores.
-		return fileScan{problem: "what the symbolic link leads to does not parse"}
+		return fileScan{problem: "what the symbolic link leads to does not parse", imports: scanned.imports}
 	}
 	return scanned
 }
