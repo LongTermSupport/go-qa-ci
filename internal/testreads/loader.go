@@ -81,11 +81,11 @@ func (l *loader) imports(files []*ast.File) (map[string]*unit, error) {
 			if err != nil {
 				return nil, fmt.Errorf("reading an import of %s: %w", file.Name.Name, err)
 			}
-			imported, err := l.unit(importPath)
+			imported, ok, err := l.unit(importPath)
 			if err != nil {
 				return nil, err
 			}
-			if imported == nil {
+			if !ok {
 				continue
 			}
 			name := imported.name
@@ -98,19 +98,20 @@ func (l *loader) imports(files []*ast.File) (map[string]*unit, error) {
 	return found, nil
 }
 
-// unit reads the files other than tests of a package of the module; nil for any other package.
-func (l *loader) unit(importPath string) (*unit, error) {
+// unit reads the files other than tests of a package of the module. It gives none for any other
+// package, and for one still being read.
+func (l *loader) unit(importPath string) (*unit, bool, error) {
 	if known, ok := l.units[importPath]; ok {
-		return known, nil
+		return known, known != nil, nil
 	}
 	p, ok := l.byImport[importPath]
 	if !ok {
-		return nil, nil
+		return nil, false, nil
 	}
 	l.units[importPath] = nil
 	own, err := l.parse(p, slices.Concat(p.GoFiles, p.CgoFiles))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	files := make([]*ast.File, len(own))
 	for i, file := range own {
@@ -118,8 +119,8 @@ func (l *loader) unit(importPath string) (*unit, error) {
 	}
 	imports, err := l.imports(files)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	l.units[importPath] = newUnit(files, imports)
-	return l.units[importPath], nil
+	return l.units[importPath], true, nil
 }

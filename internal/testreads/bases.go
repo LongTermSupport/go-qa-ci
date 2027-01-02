@@ -222,13 +222,11 @@ func (s *scope) statement(node ast.Node) {
 	case *ast.FuncLit:
 		s.unknownFields(n.Type.Params)
 	case *ast.AssignStmt:
-		switch n.Tok {
-		case token.ASSIGN, token.DEFINE:
+		if n.Tok == token.ASSIGN || n.Tok == token.DEFINE {
 			s.assign(n.Lhs, n.Rhs)
-		case token.ADD_ASSIGN:
-			if name, ok := n.Lhs[0].(*ast.Ident); ok {
-				s.names[name.Name] = added(s.eval(n.Lhs[0]), s.eval(n.Rhs[0]))
-			}
+		}
+		if name, ok := n.Lhs[0].(*ast.Ident); ok && n.Tok == token.ADD_ASSIGN {
+			s.names[name.Name] = added(s.eval(n.Lhs[0]), s.eval(n.Rhs[0]))
 		}
 	case *ast.RangeStmt:
 		over := s.eval(n.X)
