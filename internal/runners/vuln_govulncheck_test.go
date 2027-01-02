@@ -1,6 +1,7 @@
 package runners_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"net/url"
 	"os"
@@ -8,9 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-
-	modversion "golang.org/x/mod/module"
-	"golang.org/x/mod/zip"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/runners"
 	"github.com/LongTermSupport/go-qa-ci/internal/tooltest"
@@ -85,18 +83,13 @@ func TestGovulncheckMissesAModuleOnlyAnInPackageTestImports(t *testing.T) {
 	_, lookErr := exec.LookPath("govulncheck")
 	tooltest.Require(t, "govulncheck", lookErr)
 	const id = "GO-2000-0004"
-	dep := modversion.Version{Path: "example.com/dep", Version: "v1.0.0"}
 	const manifest = "module example.com/dep\n\ngo 1.26\n"
-	source := writeFiles(t, map[string]string{"go.mod": manifest, "dep.go": "package dep\n\nfunc Do() {}\n"})
-	var archive bytes.Buffer
-	if err := zip.CreateFromDir(&archive, dep, source); err != nil {
-		t.Fatal(err)
-	}
+	archive := moduleZip(t, "example.com/dep@v1.0.0", map[string]string{"go.mod": manifest, "dep.go": "package dep\n\nfunc Do() {}\n"})
 	proxy := writeFiles(t, map[string]string{
-		"example.com/dep/@v/list":        dep.Version + "\n",
+		"example.com/dep/@v/list":        "v1.0.0\n",
 		"example.com/dep/@v/v1.0.0.info": `{"Version":"v1.0.0","Time":"2000-01-01T00:00:00Z"}`,
 		"example.com/dep/@v/v1.0.0.mod":  manifest,
-		"example.com/dep/@v/v1.0.0.zip":  archive.String(),
+		"example.com/dep/@v/v1.0.0.zip":  archive,
 	})
 	database := writeFiles(t, map[string]string{
 		"index/db.json":      `{"modified":"2000-01-01T00:00:00Z"}`,
@@ -128,6 +121,26 @@ func TestGovulncheckMissesAModuleOnlyAnInPackageTestImports(t *testing.T) {
 	t.Run("imported by an external test too", func(t *testing.T) {
 		wantReached(t, fileURL(database), fixture, id)
 	})
+}
+
+// moduleZip is a module as a proxy serves it: every file under the module's path and version.
+func moduleZip(t *testing.T, prefix string, files map[string]string) string {
+	t.Helper()
+	var out bytes.Buffer
+	archive := zip.NewWriter(&out)
+	for name, text := range files {
+		file, err := archive.Create(prefix + "/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write([]byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
 }
 
 func fileURL(dir string) string {
