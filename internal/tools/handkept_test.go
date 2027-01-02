@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/changed"
 	"github.com/LongTermSupport/go-qa-ci/internal/config"
 	"github.com/LongTermSupport/go-qa-ci/internal/pipeline"
 	"github.com/LongTermSupport/go-qa-ci/internal/tools"
@@ -37,6 +38,37 @@ func TestAnalyzersSaysNothingOfADeclarationItCanCheck(t *testing.T) {
 	cfg.Test.Reads = []config.TestRead{{Files: []string{"data/**"}, Packages: []string{"p"}}}
 	outcome, stderr := runStep(t, tools.Context{Root: root, Config: cfg}, "analyzers")
 	if outcome.Kind != pipeline.KindPassed || stderr != "" {
+		t.Errorf("got %+v\n%s", outcome, stderr)
+	}
+}
+
+// A narrowed run's summary carries the note, so the step does not say it a second time.
+func TestAnalyzersLeavesTheNoteToTheSummaryOfANarrowedRun(t *testing.T) {
+	t.Parallel()
+	root := fixture(t, map[string]string{"p/p.go": cleanSource, "p/p_test.go": runtimeBaseTest, "data/x.txt": "x\n"})
+	cfg := config.Default()
+	cfg.Test.Reads = []config.TestRead{{Files: []string{"data/**"}, Packages: []string{"p"}}}
+	plan := &changed.Plan{Packages: map[string][]string{"": {"./p"}}}
+	outcome, stderr := runStep(t, tools.Context{Root: root, Config: cfg, Diff: plan}, "analyzers")
+	if outcome.Kind != pipeline.KindPassed || strings.Contains(stderr, "note[testreads]") {
+		t.Errorf("got %+v\n%s", outcome, stderr)
+	}
+}
+
+func TestAnalyzersNamesAHandKeptPackageOfAFurtherModule(t *testing.T) {
+	t.Parallel()
+	root := fixture(t, map[string]string{
+		"p/p.go":             cleanSource,
+		"nested/go.mod":      "module example.com/nested\n\ngo 1.26\n",
+		"nested/n/p.go":      cleanSource,
+		"nested/n/p_test.go": runtimeBaseTest,
+		"data/x.txt":         "x\n",
+	})
+	cfg := config.Default()
+	cfg.Modules = []string{"nested"}
+	cfg.Test.Reads = []config.TestRead{{Files: []string{"data/**"}, Packages: []string{"nested/n"}}}
+	outcome, stderr := runStep(t, tools.Context{Root: root, Config: cfg}, "analyzers")
+	if outcome.Kind != pipeline.KindPassed || !strings.Contains(stderr, "note[testreads]: nested/n: ") {
 		t.Errorf("got %+v\n%s", outcome, stderr)
 	}
 }

@@ -3,10 +3,9 @@ package tools
 import (
 	"context"
 	"fmt"
+	"io"
 	"path"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
@@ -96,15 +95,14 @@ func (e Executor) runAnalyzers() pipeline.Outcome {
 }
 
 // noteHandKept says which packages rest on a declaration kept by hand, whatever the scope of
-// the run: a narrowed run is the one that depends on it. Nothing fails.
+// the run. Nothing fails. A --changed run says it in its summary instead, which is printed
+// also when no package is selected and this step is skipped.
 func (e Executor) noteHandKept(packages []testreads.HandKept) error {
+	if e.Ctx.Diff != nil {
+		return nil
+	}
 	for _, kept := range packages {
-		files := make([]string, len(kept.Files))
-		for i, file := range kept.Files {
-			files[i] = strconv.Quote(file)
-		}
-		if _, err := fmt.Fprintf(e.Stderr, "note[testreads]: %s: %s is answered by a hand-kept declaration only, which this check cannot tell is complete: files = [%s]\n",
-			kept.Package, kept.Source, strings.Join(files, ", ")); err != nil {
+		if _, err := io.WriteString(e.Stderr, kept.Note()); err != nil {
 			return fmt.Errorf("writing the note: %w", err)
 		}
 	}

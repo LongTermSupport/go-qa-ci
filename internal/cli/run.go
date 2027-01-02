@@ -19,6 +19,7 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/date"
 	"github.com/LongTermSupport/go-qa-ci/internal/pipeline"
 	"github.com/LongTermSupport/go-qa-ci/internal/root"
+	"github.com/LongTermSupport/go-qa-ci/internal/testreads"
 	"github.com/LongTermSupport/go-qa-ci/internal/tools"
 )
 
@@ -250,7 +251,7 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 	if _, err := io.WriteString(stderr, timed.Summary()); err != nil || timed.Err() != nil {
 		return emit(stderr, ExitFailure, "go-qa: writing stage times: %v", errors.Join(err, timed.Err()))
 	}
-	if _, err := io.WriteString(stdout, renderRunSummary(report, scope, diff)); err != nil {
+	if _, err := io.WriteString(stdout, renderRunSummary(report, scope, diff, handKeptNotes(rootPath, configPath, cfg, diff))); err != nil {
 		return emit(stderr, ExitFailure, "go-qa: %v", err)
 	}
 	if !report.Passed {
@@ -276,12 +277,33 @@ func absDirs(dirs ...string) ([]string, error) {
 	return out, nil
 }
 
+// handKeptNotes names, for a --changed run, the packages that rest on a declaration kept by
+// hand: the run that selects no package is the one an incomplete list hurts. Without a
+// declaration there is none to name.
+func handKeptNotes(rootPath, configPath string, cfg config.Config, diff *changed.Plan) string {
+	if diff == nil || len(cfg.Test.Reads) == 0 {
+		return ""
+	}
+	reads, err := testreads.Check(context.Background(), testreads.Options{
+		Root: rootPath, Modules: cfg.TestModules(), Reads: cfg.Test.ChangedReads(), ConfigFile: configPath,
+	})
+	if err != nil {
+		return fmt.Sprintf("note[testreads]: could not tell which packages rest on a hand-kept declaration: %v\n", err)
+	}
+	var out strings.Builder
+	for _, kept := range reads.HandKept {
+		out.WriteString(kept.Note())
+	}
+	return out.String()
+}
+
 // renderRunSummary renders the run summary table, the stop notice and, on failure, the DBF pointer.
-func renderRunSummary(report pipeline.Report, scope []string, diff *changed.Plan) string {
+func renderRunSummary(report pipeline.Report, scope []string, diff *changed.Plan, notes string) string {
 	var out strings.Builder
 	out.WriteString("\ngo-qa summary:\n")
 	if diff != nil {
 		out.WriteString(diff.Describe())
+		out.WriteString(notes)
 	}
 	if len(scope) > 0 {
 		fmt.Fprintf(&out, "scope: %s\n", strings.Join(scope, ", "))
