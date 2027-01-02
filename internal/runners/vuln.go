@@ -108,8 +108,8 @@ func vulnFindingOf(f vulnFinding, summary string) finding.Finding {
 }
 
 // Vuln runs govulncheck over the module in dir and returns the vulnerabilities its code reaches.
-// -test adds the external test packages; tests in the package they test are reported to stay
-// unscanned (golang/go#80601).
+// -test adds the tests. A module that only in-package tests import stays unscanned
+// (golang/go#80601; docs/runners.md).
 func Vuln(ctx context.Context, dir string, packages ...string) ([]finding.Finding, error) {
 	if err := Locate(govulncheck); err != nil {
 		return nil, err
