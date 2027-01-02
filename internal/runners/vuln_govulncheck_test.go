@@ -39,7 +39,8 @@ func writeFiles(t *testing.T, files map[string]string) string {
 }
 
 // The vulnerable calls are made from tests alone: one from the external test package, and two from
-// a test in the package it tests, one of them into a package that nothing else imports.
+// a test in the package it tests, one of them into a package that nothing else imports. The second
+// row is the upstream report's shape (golang/go#80601): no external test.
 func TestGovulncheckReachesTheCallsOfTests(t *testing.T) {
 	_, lookErr := exec.LookPath("govulncheck")
 	tooltest.Require(t, "govulncheck", lookErr)
@@ -54,16 +55,28 @@ func TestGovulncheckReachesTheCallsOfTests(t *testing.T) {
 		"ID/" + inPackage + ".json": advisory(inPackage, "strings", "ToLower"),
 		"ID/" + alone + ".json":     advisory(alone, "encoding/ascii85", "MaxEncodedLen"),
 	})
-	module := writeFiles(t, map[string]string{
+	sources := map[string]string{
 		"go.mod":  "module example.com/fixture\n\ngo 1.26\n",
 		"held.go": "package held\n\nfunc Name() string { return \"held\" }\n",
 		"external_test.go": "package held_test\n\nimport (\n\t\"strings\"\n\t\"testing\"\n)\n\n" +
 			"func TestExternal(t *testing.T) { t.Log(strings.ToUpper(\"a\")) }\n",
 		"internal_test.go": "package held\n\nimport (\n\t\"encoding/ascii85\"\n\t\"strings\"\n\t\"testing\"\n)\n\n" +
 			"func TestInPackage(t *testing.T) { t.Log(strings.ToLower(Name()), ascii85.MaxEncodedLen(1)) }\n",
-	})
+	}
 	location := url.URL{Scheme: "file", Path: filepath.ToSlash(database)}
-	cmd := exec.CommandContext(t.Context(), "govulncheck", "-db", location.String(), "-format", "json", "-test", "./...")
+	t.Run("beside an external test", func(t *testing.T) {
+		wantReached(t, location.String(), writeFiles(t, sources), external, inPackage, alone)
+	})
+	delete(sources, "external_test.go")
+	t.Run("in-package tests alone", func(t *testing.T) {
+		wantReached(t, location.String(), writeFiles(t, sources), inPackage, alone)
+	})
+}
+
+// wantReached runs govulncheck over the module and holds it to the advisories it should reach.
+func wantReached(t *testing.T, database, module string, want ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "govulncheck", "-db", database, "-format", "json", "-test", "./...")
 	cmd.Dir = module
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -80,7 +93,7 @@ func TestGovulncheckReachesTheCallsOfTests(t *testing.T) {
 		got = append(got, f.Rule)
 	}
 	slices.Sort(got)
-	if got = slices.Compact(got); !slices.Equal(got, []string{external, inPackage, alone}) {
-		t.Errorf("reached %v, want every call of both tests", got)
+	if got = slices.Compact(got); !slices.Equal(got, want) {
+		t.Errorf("reached %v, want %v", got, want)
 	}
 }
