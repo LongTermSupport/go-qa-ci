@@ -14,7 +14,11 @@ not parse is reported without the parser's text. An import that go reads through
 directory or of a file the walk does not reach, into what git ignores, into `.git` or out of the
 project is reported in the same way, naming the importing file. The imports followed are those of
 the files the scan reads: not those of a file under `testdata`, a vendor tree or a `scan_exclude`
-glob (Recorded gaps). `-p` limits the scan to the named paths. A link
+glob (Recorded gaps). So is such a link among the other files the tools read: the other kinds go
+builds from, `go.sum`, `go.work.sum`, `sgconfig.yml`, and the rules, rule tests and utility rules it
+names. Those under `testdata`, a vendor tree or a `scan_exclude` glob are not judged unless an import
+or `sgconfig.yml` reaches them. A C, assembly or Fortran file is judged even where no Go package is,
+since cgo's `#include` can reach it. `-p` limits the scan to the named paths. A link
 that is not read is reported even so for a `go.mod` or `go.work`, and `go-qa run` refuses to start
 any tool over a tree that holds one, whichever tools are asked for.
 
