@@ -124,12 +124,6 @@ func indexOf(packages []pkg) workspace {
 	return index
 }
 
-// parsed is a test file of a package.
-type parsed struct {
-	name string
-	file *ast.File
-}
-
 // undeclared is one finding for each file or directory the package's tests name outside it, and
 // one for the package if they build a path on a base that cannot be followed.
 func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.Finding, error) {
