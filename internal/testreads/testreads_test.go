@@ -228,3 +228,99 @@ func TestADeclarationThatNamesNothingIsStale(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+// source is a test file of package reads_test with the declarations decls.
+func source(decls string) string {
+	return "package reads_test\n\nimport (\n\t\"os\"\n\t\"path/filepath\"\n\t\"runtime\"\n\t\"testing\"\n)\n\n" + decls + "\n"
+}
+
+// A base held by name, resolved in the package, makes a path like any written one.
+func TestAPathOnABaseTheCheckCanFollowIsReported(t *testing.T) {
+	for name, decls := range map[string]string{
+		"a local variable": `func TestX(t *testing.T) { root := filepath.Join("..", ".."); t.Log(filepath.Join(root, "scripts", "x.bash")) }`,
+		"a constant": `const root = "../.."
+
+func TestX(t *testing.T) { t.Log(filepath.Join(root, "scripts", "x.bash")) }`,
+		"a helper": `func repo(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestX(t *testing.T) { t.Log(filepath.Join(repo(t), "scripts", "x.bash")) }`,
+		"joined by +": `func TestX(t *testing.T) { root := "../.."; t.Log(root + "/scripts/x.bash") }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := check(t, source(decls)).Undeclared
+			if !slices.ContainsFunc(got, func(f finding.Finding) bool { return strings.Contains(f.Message, `files = ["scripts/x.bash"]`) }) {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+}
+
+const unfollowed = `func TestX(t *testing.T) {
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(filepath.Join(dir, "a"), filepath.Join(dir, "b"))
+}`
+
+// A base found at run time cannot be followed: the package is reported once, until a declaration
+// names it.
+func TestABaseTheCheckCannotFollowIsReportedOncePerPackage(t *testing.T) {
+	for name, decls := range map[string]string{
+		"the working directory": unfollowed,
+		"the caller's file": `func TestX(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	t.Log(filepath.Join(filepath.Dir(file), "a"), filepath.Join(filepath.Dir(file), "b"))
+}`,
+		"a search for go.mod": `func moduleRoot(t *testing.T) string {
+	dir, err := filepath.Abs(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+func TestX(t *testing.T) { t.Log(filepath.Join(moduleRoot(t), "a")) }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := check(t, source(decls)).Undeclared
+			if !slices.Equal(rules(got), []string{builtin.TestReadsUndeclared}) || !strings.Contains(got[0].Message, "cannot follow") {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+}
+
+func TestADeclarationNamingThePackageAnswersForABaseNotFollowed(t *testing.T) {
+	got := check(t, source(unfollowed), changed.Read{Files: []string{"**"}, Packages: []string{"tests/reads"}}).Undeclared
+	if len(got) != 0 {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestABaseThatLeavesNothingToDeclareIsNotReported(t *testing.T) {
+	for name, decls := range map[string]string{
+		"a temporary directory":                    `func TestX(t *testing.T) { dir := t.TempDir(); t.Log(filepath.Join(dir, "scripts", "x.bash")) }`,
+		"the working directory, joined to nothing": `func TestX(t *testing.T) { dir, _ := os.Getwd(); t.Chdir(dir) }`,
+		"its own testdata":                         `func TestX(t *testing.T) { dir, _ := os.Getwd(); t.Log(filepath.Join(dir, "testdata", "x")) }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := check(t, source(decls)).Undeclared
+			if len(got) != 0 {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+}

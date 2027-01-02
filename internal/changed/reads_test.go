@@ -55,6 +55,14 @@ func TestADeclarationNamingNoPackageIsAnError(t *testing.T) {
 	}
 }
 
+// A package that reads the whole module is declared with "**", which any changed file matches.
+func TestAMatchAllDeclarationNamesEveryFileAndTheRootPackage(t *testing.T) {
+	read := changed.Read{Files: []string{"**"}, Packages: []string{"."}}
+	if !read.Matches("top") || !read.Matches("a/b/c") || !read.Names(".") {
+		t.Fatalf("%v", read)
+	}
+}
+
 // With no declaration nothing says who reads the script, and the summary names it.
 func TestAChangedFileNoPackageIsKnownToReadIsNamed(t *testing.T) {
 	plan := computeWith(t, scripted(t), changed.Options{})
