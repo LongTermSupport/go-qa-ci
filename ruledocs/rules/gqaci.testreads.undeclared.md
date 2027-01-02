@@ -4,7 +4,9 @@
 
 A test file that writes out a relative path to a file or directory of the project outside its
 package, `"../x"` or `filepath.Join("..", "x")`, with no `[[test.reads]]` declaration that covers
-it. Reported by the `analyzers` step.
+it; or that opens or walks a directory above its package (`os.DirFS`, `os.OpenRoot`,
+`filepath.Walk`, `filepath.WalkDir`), with no declaration naming the package. Reported by the
+`analyzers` step.
 
 ## Why
 
@@ -32,6 +34,12 @@ leading arguments are string literals starting `".."`), or built with `Join` or 
 value the module gives: a constant, a variable (also one set in `init` or `TestMain`), or what a
 function returns, in the package or in a package of the module it imports.
 
+`os.DirFS`, `os.OpenRoot`, `filepath.Walk` and `filepath.WalkDir` on a directory above the
+package, written out or on a followed base, read everything below it: the finding asks for a
+declaration of that tree, `**` for the whole project. Any declaration naming the package answers
+it, as it does for a base found at run time; one that does not cover the tree is a list kept by
+hand, and the `note[testreads]` line names the package.
+
 A base found while the test runs, from `os.Getwd`, `runtime.Caller`, `filepath.Abs(".")` or a
 search built on one of them, cannot be followed. A function returning a string that calls or hands
 on one of these, itself or through what it calls, gives such a base. `os.Getwd` after a change to a
@@ -46,7 +54,10 @@ declaration is complete. Each package that rests on one is named, with its patte
 the run's summary. A package that reads anywhere in the module can declare
 `files = ["**"]`.
 
-Not seen: a path from the environment, from a method or from a package outside the module, a read
+Not seen: a base found while the test runs and passed to one of those four calls as it is, with
+nothing joined to it; a change of the working directory into `testdata` or another directory of
+the project, after which a relative directory is still read from the package's own;
+a path from the environment, from a method or from a package outside the module, a read
 inside a helper of another package or of a file that is not `_test.go`, a file a script reads in
 turn, and a file of the package's own directory named in a literal without `..`.
 Declare those by hand. A written path through a symbolic link is reported as the file or

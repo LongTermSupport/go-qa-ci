@@ -61,6 +61,11 @@ packages = ["internal/config"]
 files = ["docs/astgrep.md"]
 packages = ["internal/astgrep"]
 
+# The project driver its tests build compiles these from the checkout, through a replace.
+[[test.reads]]
+files = ["analyzers/**", "driver/**"]
+packages = ["internal/vet"]
+
 [tools]
 # Mutation testing is off: gremlins is pinned in tools.lock, but no mutation run of this
 # repository has been held to a threshold yet (docs/CONFORMANCE.md, 8.2).

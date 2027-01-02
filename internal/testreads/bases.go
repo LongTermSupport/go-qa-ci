@@ -693,6 +693,8 @@ type built struct {
 	paths []writtenPath
 	// unfollowed is the first on a base found at run time.
 	unfollowed *writtenBase
+	// trees are the directories opened or walked.
+	trees []writtenPath
 }
 
 type writtenBase struct {
@@ -712,10 +714,28 @@ func based(top *scope, file *ast.File) built {
 			if base, rest, pos := baseOf(node); base != nil {
 				out.judge(in, base, rest, pos)
 			}
+			if call, ok := node.(*ast.CallExpr); ok {
+				out.opened(in, call)
+			}
 			return true
 		})
 	}
 	return out
+}
+
+// treeCalls open a directory, or walk it, so that whatever lies below it is read.
+var treeCalls = []string{"os.DirFS", "os.OpenRoot", "filepath.Walk", "filepath.WalkDir"}
+
+// opened records the relative directory a call opens or walks, where its value is known. After a
+// change to a temporary directory it is no place of the project.
+func (b *built) opened(in *scope, call *ast.CallExpr) {
+	name := qualified(call)
+	if !slices.Contains(treeCalls, name) || len(call.Args) == 0 || in.temporary.covers(call.Pos()) {
+		return
+	}
+	if v := in.eval(call.Args[0]); v.kind == constant && !path.IsAbs(v.text) {
+		b.trees = append(b.trees, writtenPath{path: path.Clean(v.text), pos: call.Pos(), call: name})
+	}
 }
 
 // judge records the path built on base with rest after it.
