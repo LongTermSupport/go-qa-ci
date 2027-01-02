@@ -3,7 +3,7 @@
 ## What it flags
 
 A `[[test.reads]]` declaration with a `files` pattern that matches no file of the project, or a
-`packages` entry that names no package. Reported by the `analyzers` step on a run over the whole
+`packages` entry that names no package. A symbolic link git would publish counts as a file. Reported by the `analyzers` step on a run over the whole
 project.
 
 ## Why
