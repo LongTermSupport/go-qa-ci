@@ -237,7 +237,7 @@ func TestTestFailureFailsTestWithItsOutput(t *testing.T) {
 	exec, stderr := executorFor(t, "")
 	project(t, exec, map[string]string{"go.mod": fixtureMod, "f.go": libSource, "f_test.go": failingTest})
 	out := exec.Run(stepNamed(t, "test"))
-	if out.Kind != pipeline.KindFailed || !strings.Contains(stderr.String(), "error[test]: the tests failed in .") || !strings.Contains(stderr.String(), "deliberate failure") {
+	if out.Kind != pipeline.KindFailed || !strings.Contains(stderr.String(), "error[test]: the test run did not pass in .") || !strings.Contains(stderr.String(), "deliberate failure") {
 		t.Errorf("got %+v, %q", out, stderr)
 	}
 }
