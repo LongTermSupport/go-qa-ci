@@ -181,7 +181,7 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 	answered := slices.ContainsFunc(opts.Reads, func(read changed.Read) bool { return read.Names(p.rel) })
 	seen := map[string]bool{}
 	var found []finding.Finding
-	trees := &openedTrees{opts: opts, dir: p.rel, declared: answered, seen: map[string]bool{}}
+	trees := &openedTrees{opts: opts, dir: p.rel, declared: answered, ignored: p.rel != "." && !project.dirs[p.rel], seen: map[string]bool{}}
 	var unfollowed *writtenBase
 	for _, f := range files {
 		report := func(pos token.Pos, message string) {
@@ -294,7 +294,10 @@ type openedTrees struct {
 	dir  string
 	// declared is whether a declaration names the package.
 	declared bool
-	seen     map[string]bool
+	// ignored is whether the package is one git ignores, which go list reports all the same.
+	// A finding would name it and ask for a declaration of a package the project lacks.
+	ignored bool
+	seen    map[string]bool
 	// answered is the first tree only part of which the declarations cover.
 	answered string
 }
@@ -304,7 +307,7 @@ type openedTrees struct {
 func (o *openedTrees) report(trees []writtenPath, report func(token.Pos, string)) {
 	for _, opened := range trees {
 		tree, above := aboveThePackage(o.dir, opened.path)
-		if !above || o.seen[opened.call+" "+tree] || covered(o.opts.Reads, tree, true, o.dir) {
+		if o.ignored || !above || o.seen[opened.call+" "+tree] || covered(o.opts.Reads, tree, true, o.dir) {
 			continue
 		}
 		if o.declared {
