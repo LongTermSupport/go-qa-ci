@@ -51,10 +51,12 @@ type scope struct {
 	names map[string]held
 	outer *scope
 	of    *unit
-	// tempFrom is where the function changes to a temporary directory.
-	tempFrom token.Pos
-	// closures are the parameters of the function's closures, each its own within its closure.
-	closures locals
+	// temporary is where the function's working directory is a temporary one.
+	temporary move
+	// closures are the parameters of the function's closures, each its own within its closure,
+	// and inClosure what each closure assigns to them.
+	closures  locals
+	inClosure map[token.Pos]*scope
 }
 
 // newUnit reads the declarations of the files of one package. imports are the module's packages
@@ -120,7 +122,7 @@ func (u *unit) setUp(specs []*ast.ValueSpec, setups []*ast.FuncDecl) {
 		inner := u.top.function(fn)
 		ast.Inspect(fn, func(node ast.Node) bool {
 			if assign, ok := node.(*ast.AssignStmt); ok && assign.Tok == token.ASSIGN {
-				given := &scope{names: map[string]held{}, outer: inner, of: u, closures: inner.closures}
+				given := &scope{names: map[string]held{}, outer: inner, of: u, closures: inner.closures, inClosure: inner.inClosure}
 				given.assign(assign.Lhs, assign.Rhs)
 				for name, v := range given.names {
 					if variables[name] {
@@ -159,6 +161,19 @@ func (s *scope) bind(name string, v held) {
 	}
 }
 
+// holding is where what name is given is recorded: the scope itself, or for a closure's own
+// parameter one of that closure's, since the name outside it keeps what it holds.
+func (s *scope) holding(name *ast.Ident) *scope {
+	at, own := s.closures.at(name)
+	if !own {
+		return s
+	}
+	if s.inClosure[at] == nil {
+		s.inClosure[at] = &scope{names: map[string]held{}, of: s.of}
+	}
+	return s.inClosure[at]
+}
+
 func (s *scope) spec(spec *ast.ValueSpec) {
 	names := make([]ast.Expr, len(spec.Names))
 	for i, name := range spec.Names {
@@ -173,12 +188,12 @@ func (s *scope) assign(left, right []ast.Expr) {
 	}
 	for i, target := range left {
 		name, ok := target.(*ast.Ident)
-		// A closure's own parameter is not the name outside it, which keeps what it holds.
-		if !ok || s.closures.own(name) {
+		if !ok {
 			continue
 		}
+		into := s.holding(name)
 		if len(right) == len(left) {
-			s.bind(name.Name, s.eval(right[i]))
+			into.bind(name.Name, s.eval(right[i]))
 			continue
 		}
 		// One call filling several names: its first result is the value, and every result of a
@@ -187,13 +202,13 @@ func (s *scope) assign(left, right []ast.Expr) {
 		if i > 0 && v.kind != atRunTime {
 			v = held{}
 		}
-		s.bind(name.Name, v)
+		into.bind(name.Name, v)
 	}
 }
 
 // function is the scope inside fn.
 func (s *scope) function(fn *ast.FuncDecl) *scope {
-	inner := &scope{names: map[string]held{}, outer: s, of: s.of, tempFrom: s.of.move(fn).from, closures: closureNames(fn)}
+	inner := &scope{names: map[string]held{}, outer: s, of: s.of, temporary: s.of.move(fn), closures: closureNames(fn), inClosure: map[token.Pos]*scope{}}
 	inner.unknownFields(fn.Recv)
 	inner.unknownFields(fn.Type.Params)
 	if fn.Body == nil {
@@ -232,8 +247,8 @@ func (s *scope) statement(node ast.Node) {
 		if n.Tok == token.ASSIGN || n.Tok == token.DEFINE {
 			s.assign(n.Lhs, n.Rhs)
 		}
-		if name, ok := n.Lhs[0].(*ast.Ident); ok && n.Tok == token.ADD_ASSIGN && !s.closures.own(name) {
-			s.names[name.Name] = added(s.eval(n.Lhs[0]), s.eval(n.Rhs[0]))
+		if name, ok := n.Lhs[0].(*ast.Ident); ok && n.Tok == token.ADD_ASSIGN {
+			s.holding(name).names[name.Name] = added(s.eval(n.Lhs[0]), s.eval(n.Rhs[0]))
 		}
 	case *ast.RangeStmt:
 		over := s.eval(n.X)
@@ -242,7 +257,7 @@ func (s *scope) statement(node ast.Node) {
 		}
 		for _, target := range []ast.Expr{n.Key, n.Value} {
 			if name, ok := target.(*ast.Ident); ok {
-				s.bind(name.Name, over)
+				s.holding(name).bind(name.Name, over)
 			}
 		}
 	case *ast.ValueSpec:
@@ -257,6 +272,14 @@ type move struct {
 	from token.Pos
 	// lasts is set where the directory is still the temporary one when the function returns.
 	lasts bool
+	// subtests are the changes made in a subtest, each to that subtest's end: its parent is not
+	// taken to have moved.
+	subtests []span
+}
+
+// covers reports whether the working directory at pos is a temporary one.
+func (m move) covers(pos token.Pos) bool {
+	return m.from.IsValid() && pos > m.from || slices.ContainsFunc(m.subtests, func(s span) bool { return pos > s.from && pos < s.to })
 }
 
 // move reads where fn changes to a temporary directory. A helper's change counts only where it
@@ -276,6 +299,7 @@ func (u *unit) move(fn *ast.FuncDecl) move {
 	}
 	var result move
 	var changes []token.Pos
+	subtests := subtestSpans(fn)
 	back := false
 	ast.Inspect(fn, func(node ast.Node) bool {
 		switch n := node.(type) {
@@ -284,19 +308,54 @@ func (u *unit) move(fn *ast.FuncDecl) move {
 				temporary[name.Name] = true
 			}
 		case *ast.CallExpr:
+			if method(n) == "Cleanup" {
+				// What it is given runs when the test ends: it changes nothing back before that.
+				return false
+			}
 			chdir := method(n) == "Chdir" && len(n.Args) == 1
 			back = back || chdir && !isTemporary(n.Args[0])
 			if chdir && isTemporary(n.Args[0]) || u.changesInside(n) {
-				changes = append(changes, n.Pos())
+				if end := endOfSubtest(subtests, n.Pos()); end.IsValid() {
+					result.subtests = append(result.subtests, span{from: n.Pos(), to: end})
+				} else {
+					changes = append(changes, n.Pos())
+				}
 			}
 		}
 		return true
 	})
 	if len(changes) > 0 {
-		result = move{from: changes[0], lasts: !back && anyAlways(fn.Body, changes)}
+		result.from, result.lasts = changes[0], !back && anyAlways(fn.Body, changes)
 	}
 	u.moves[fn] = result
 	return result
+}
+
+// subtestSpans are the closures the function runs as subtests.
+func subtestSpans(fn *ast.FuncDecl) []span {
+	var found []span
+	ast.Inspect(fn, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok && method(call) == "Run" {
+			for _, arg := range call.Args {
+				if closure, isClosure := arg.(*ast.FuncLit); isClosure {
+					found = append(found, span{from: closure.Pos(), to: closure.End()})
+				}
+			}
+		}
+		return true
+	})
+	return found
+}
+
+// endOfSubtest is where the innermost subtest holding pos ends; invalid where none does.
+func endOfSubtest(subtests []span, pos token.Pos) token.Pos {
+	var innermost span
+	for _, s := range subtests {
+		if pos >= s.from && pos < s.to && s.from > innermost.from {
+			innermost = s
+		}
+	}
+	return innermost.to
 }
 
 // anyAlways reports whether one of the positions is in what every run of the body evaluates: a
@@ -377,7 +436,7 @@ func (u *unit) reach(fn *ast.FuncDecl) string {
 		return source
 	}
 	u.reaches[fn] = ""
-	reading := search{unit: u, fn: fn, own: localNames(fn), temporary: u.move(fn).from}
+	reading := search{unit: u, fn: fn, own: localNames(fn), temporary: u.move(fn)}
 	ast.Inspect(fn, reading.visit)
 	u.reaches[fn] = reading.source
 	return reading.source
@@ -388,7 +447,7 @@ type search struct {
 	unit      *unit
 	fn        *ast.FuncDecl
 	own       locals
-	temporary token.Pos
+	temporary move
 	source    string
 }
 
@@ -433,7 +492,7 @@ func (f *search) selected(n *ast.SelectorExpr) {
 		return
 	}
 	switch full := pkg.Name + "." + n.Sel.Name; {
-	case full == "runtime.Caller" || (full == "os.Getwd" && (!f.temporary.IsValid() || n.Pos() < f.temporary)):
+	case full == "runtime.Caller" || (full == "os.Getwd" && !f.temporary.covers(n.Pos())):
 		f.source = full
 	case f.unit.imports[pkg.Name] != nil && !f.own.own(pkg):
 		f.through(f.unit.imports[pkg.Name], n.Sel.Name)
@@ -499,11 +558,15 @@ func (s *scope) eval(expr ast.Expr) held {
 			return held{kind: constant, text: text}
 		}
 	case *ast.Ident:
-		// A closure's parameter holds nothing that can be told.
-		if s.closures.own(e) {
-			return held{}
+		var v held
+		// A closure's parameter holds what the closure assigns it; what a call passes is not told.
+		if at, own := s.closures.at(e); own {
+			if within := s.inClosure[at]; within != nil {
+				v = within.names[e.Name]
+			}
+		} else {
+			v = s.lookup(e.Name)
 		}
-		v := s.lookup(e.Name)
 		v.named = true
 		return v
 	case *ast.SelectorExpr:
@@ -555,7 +618,7 @@ func (s *scope) call(call *ast.CallExpr) held {
 	name := qualified(call)
 	switch name {
 	case "os.Getwd":
-		if s.tempFrom.IsValid() && call.Pos() > s.tempFrom {
+		if s.temporary.covers(call.Pos()) {
 			return held{}
 		}
 		return held{kind: atRunTime, source: name}

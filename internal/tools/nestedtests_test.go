@@ -29,7 +29,7 @@ func TestTestStepRunsTheTestsOfTheNestedAnalyzersModule(t *testing.T) {
 	})
 	out := exec.Run(stepNamed(t, "test"))
 	got := stderr.String()
-	if out.Kind != pipeline.KindFailed || !strings.Contains(got, "error[test]: the tests failed in qa") || !strings.Contains(got, "rule table drifted") {
+	if out.Kind != pipeline.KindFailed || !strings.Contains(got, "error[test]: the test run did not pass in qa") || !strings.Contains(got, "rule table drifted") {
 		t.Errorf("a failing test in the nested analyzers module must fail the gate: %+v, %q", out, got)
 	}
 }

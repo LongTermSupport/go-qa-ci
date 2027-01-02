@@ -292,7 +292,7 @@ func (e Executor) runTest() pipeline.Outcome {
 			return nil
 		}
 		failed = true
-		if _, writeErr := fmt.Fprintf(e.Stderr, "error[test]: the tests failed in %s\n%s\n", displayModule(module), strings.TrimSpace(output)); writeErr != nil {
+		if _, writeErr := fmt.Fprintf(e.Stderr, "error[test]: the test run did not pass in %s\n%s\n", displayModule(module), strings.TrimSpace(output)); writeErr != nil {
 			return fmt.Errorf("writing the output: %w", writeErr)
 		}
 		return nil
