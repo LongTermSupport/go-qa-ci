@@ -12,7 +12,9 @@ import (
 	"go/ast"
 	"go/token"
 	"io"
+	"io/fs"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -100,6 +102,9 @@ type tree struct {
 	// published are the directories holding something git would publish, a link included; nil
 	// outside git, where nothing is ignored.
 	published map[string]bool
+	// links are the symbolic links git would publish, which a declaration may match like a
+	// file.
+	links []string
 }
 
 // publishes reports whether the repository holds the directory's name, or would.
@@ -125,7 +130,7 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 		packages = append(packages, found...)
 	}
 	index := indexOf(packages)
-	project.published, err = publishedDirs(ctx, opts.Root)
+	project.published, project.links, err = publishedIn(ctx, opts.Root)
 	if err != nil {
 		return Result{}, err
 	}
@@ -194,7 +199,7 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 	answered := slices.ContainsFunc(opts.Reads, func(read changed.Read) bool { return read.Names(p.rel) })
 	seen := map[string]bool{}
 	var found []finding.Finding
-	trees := &openedTrees{opts: opts, dir: p.rel, declared: answered, ignored: p.rel != "." && !project.dirs[p.rel], seen: map[string]bool{}}
+	trees := &openedTrees{opts: opts, dir: p.rel, declared: answered, ignored: !project.publishes(p.rel), seen: map[string]bool{}}
 	var unfollowed *writtenBase
 	for _, f := range files {
 		report := func(pos token.Pos, message string) {
@@ -301,7 +306,8 @@ type openedTrees struct {
 	dir  string
 	// declared is whether a declaration names the package.
 	declared bool
-	// ignored is whether the package is one git ignores, which go list reports all the same.
+	// ignored is whether git would publish nothing of the package, which go list reports all the
+	// same.
 	// A finding would name it and ask for a declaration of a package the project lacks.
 	ignored bool
 	seen    map[string]bool
@@ -482,7 +488,7 @@ func stale(opts Options, project tree, packages []pkg) []finding.Finding {
 	report := func(format string, args ...any) {
 		found = append(found, finding.Finding{Rule: builtin.TestReadsStale, Path: opts.ConfigFile, Message: fmt.Sprintf(format, args...)})
 	}
-	files := slices.Sorted(maps.Keys(project.files))
+	files := slices.Concat(slices.Sorted(maps.Keys(project.files)), project.links)
 	for _, read := range opts.Reads {
 		for _, pattern := range read.Files {
 			one := changed.Read{Files: []string{pattern}}
@@ -499,28 +505,66 @@ func stale(opts Options, project tree, packages []pkg) []finding.Finding {
 	return found
 }
 
-// publishedDirs is every directory under root holding something git would publish, nil where root
-// is in no git work tree.
-func publishedDirs(ctx context.Context, root string) (map[string]bool, error) {
+// publishedIn is what git would publish under root: every directory holding something, and the
+// symbolic links. Outside a git work tree the directories are nil and every link is one.
+func publishedIn(ctx context.Context, root string) (map[string]bool, []string, error) {
 	inside, err := gitscope.InsideWorkTree(ctx, root)
-	if err != nil || !inside {
-		return nil, err
+	if err != nil {
+		return nil, nil, err
+	}
+	if !inside {
+		links, walkErr := linksUnder(root)
+		return nil, links, walkErr
 	}
 	names, err := gitscope.Files(ctx, root)
 	if err != nil {
-		return nil, fmt.Errorf("listing what git would publish: %w", err)
+		return nil, nil, fmt.Errorf("listing what git would publish: %w", err)
 	}
-	found := map[string]bool{}
+	dirs := map[string]bool{}
+	var links []string
 	for _, name := range names {
 		// A repository inside this one is listed as a directory: no file of this one.
 		if strings.HasSuffix(name, "/") {
 			continue
 		}
 		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
-			found[dir] = true
+			dirs[dir] = true
+		}
+		info, statErr := os.Lstat(filepath.Join(root, filepath.FromSlash(name)))
+		switch {
+		case errors.Is(statErr, fs.ErrNotExist):
+			// A deleted tracked file is still listed.
+		case statErr != nil:
+			return nil, nil, fmt.Errorf("reading what git would publish: %w", statErr)
+		case info.Mode()&fs.ModeSymlink != 0:
+			links = append(links, name)
 		}
 	}
-	return found, nil
+	return dirs, links, nil
+}
+
+// linksUnder is every symbolic link under root, outside .git.
+func linksUnder(root string) ([]string, error) {
+	var links []string
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.IsDir() && entry.Name() == ".git":
+			return filepath.SkipDir
+		case entry.Type()&fs.ModeSymlink != 0:
+			rel, relErr := filepath.Rel(root, name)
+			if relErr != nil {
+				return relErr
+			}
+			links = append(links, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing the project's links: %w", err)
+	}
+	return links, nil
 }
 
 // listFiles is the project's files and the directories holding them.
