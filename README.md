@@ -112,6 +112,15 @@ entry that names no package is a usage error, so a stale name never quietly runs
 statements did not change, so coverage does not count them, and their tests run without `-race`.
 The scope line counts them: `scope: 1 changed file, 2 named packages; packages: ...`.
 
+A test that reads a file of another directory is declared once in the configuration, as
+`[[test.reads]]` (Configuration): a changed file that matches runs its packages and their
+importers. The `analyzers` step reports a relative path a test writes out that leaves its package
+and is not declared (`gqaci.testreads.undeclared`), and a declaration that names nothing
+(`gqaci.testreads.stale`). A path on a base that is a variable or a constant, as in
+`filepath.Join(root, "x")`, is not seen, nor is one built at run time or a file of the package's
+own directory named without `..`: declare those by hand. The summary of a narrowed run names the
+changed files that no package is known to read.
+
 A change to `go.mod`, `go.sum`, `go.work`, the tool lock, a golangci configuration, the project
 record, the configuration file or a rule source widens the run to everything, and the summary says
 why. A rule source is whatever the configuration names: `sgconfig.yml`, its rule and test
@@ -284,6 +293,11 @@ timeout = ""                 # go test -timeout for the test and coverage steps,
 package_parallelism = 0      # go test -p (packages at once) for the test and coverage steps; 0 keeps go's default (GOMAXPROCS)
 test_parallelism = 0         # go test -parallel (tests of one package at once); 0 keeps go's default
 slow_packages = "report"     # a package whose tests take over a third of the go test limit: report prints it, block fails the run
+# Files outside a package that its tests read, so that run --changed runs it when they change
+# (Diff mode). One table for each group:
+# [[test.reads]]
+# files = ["scripts/*.bash"]      # path patterns from the root; ** for any depth
+# packages = ["tests/scripts"]    # package directories from the root; /... for every package below
 
 [mutants]
 mode = "off"                 # off | diff | full

@@ -203,6 +203,7 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		{"test timeout of zero", "[test]\ntimeout = \"0s\"\n", []string{"test.timeout"}},
 		{"negative package parallelism", "[test]\npackage_parallelism = -1\n", []string{"test.package_parallelism"}},
 		{"negative test parallelism", "[test]\ntest_parallelism = -2\n", []string{"test.test_parallelism"}},
+		{"a read pattern with ./", "[[test.reads]]\nfiles = [\"./README.md\"]\npackages = [\"x\"]\n", []string{"test.reads files"}},
 		{"unknown slow packages mode", "[test]\nslow_packages = \"warn\"\n", []string{"test.slow_packages", "warn", "report", "block"}},
 		{"empty slow packages mode", "[test]\nslow_packages = \"\"\n", []string{"test.slow_packages"}},
 		{"package parallelism that is no integer", "[test]\npackage_parallelism = \"four\"\n", []string{"PackageParallelism"}},

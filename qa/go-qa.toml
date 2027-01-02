@@ -23,6 +23,44 @@ file = "AGENTS.md"
 # (#122).
 slow_packages = "block"
 
+# The files tests read outside their packages, so that run --changed runs them. Most of these tests
+# build their paths on a root, which the check does not see, so the list is kept by hand.
+[[test.reads]]
+files = [".github/**", "scripts/**"]
+packages = ["tests/ci", "tests/scripts"]
+
+[[test.reads]]
+files = ["LICENSE", "README.md", ".golangci.yml", "qa/**"]
+packages = ["tests/ci"]
+
+[[test.reads]]
+files = ["placeholders/**"]
+packages = ["tests/scripts"]
+
+[[test.reads]]
+files = ["README.md", "defence-before-fix.toml", "docs/**"]
+packages = ["tests/conformance"]
+
+[[test.reads]]
+files = ["README.md", "docs/**"]
+packages = ["tests/pack"]
+
+[[test.reads]]
+files = [".github/**", ".golangci.yml", "configs/**", "docs/**", "qa/**"]
+packages = ["tests/selfgate"]
+
+[[test.reads]]
+files = ["tests/fixtures/**"]
+packages = ["tests/consumer"]
+
+[[test.reads]]
+files = ["README.md"]
+packages = ["internal/config"]
+
+[[test.reads]]
+files = ["docs/astgrep.md"]
+packages = ["internal/astgrep"]
+
 [tools]
 # Mutation testing is off: gremlins is pinned in tools.lock, but no mutation run of this
 # repository has been held to a threshold yet (docs/CONFORMANCE.md, 8.2).

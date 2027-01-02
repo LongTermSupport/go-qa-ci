@@ -114,11 +114,11 @@ func displayModule(module string) string {
 // Files that are no Go source of the package still decide its result: an embedded file, or an
 // assembly, C or header file of its directory (removed ones too), changes the package and so its
 // importers; a file under testdata changes only the tests of the package that owns the directory.
-// Each is mapped to its package; a file that belongs to none is ignored.
+// Each is mapped to its package; a file that belongs to none is returned as unread.
 //
 // named are the import paths of packages the caller asks to run as if changed: they and their
 // importers are affected, and none of them is changed unless a file of its own changed.
-func (s packageSet) affectedBy(goFiles, otherFiles, named []string) (affected, changed map[string][]string, orphan string) {
+func (s packageSet) affectedBy(goFiles, otherFiles, named []string) (affected, changed map[string][]string, unread []string, orphan string) {
 	importers := map[string][]string{}
 	for importPath, pkg := range s.byImport {
 		for _, imported := range pkg.imports {
@@ -131,7 +131,7 @@ func (s packageSet) affectedBy(goFiles, otherFiles, named []string) (affected, c
 	for _, file := range goFiles {
 		pkg, ok := s.byDir[path.Dir(file)]
 		if !ok {
-			return nil, nil, file
+			return nil, nil, nil, file
 		}
 		queue = append(queue, pkg.importPath)
 	}
@@ -143,6 +143,8 @@ func (s packageSet) affectedBy(goFiles, otherFiles, named []string) (affected, c
 			direct = append(direct, pkg.importPath)
 		} else if pkg, ok := s.byDir[path.Dir(file)]; ok && slices.Contains(builtExtensions, path.Ext(file)) {
 			queue = append(queue, pkg.importPath)
+		} else {
+			unread = append(unread, file)
 		}
 	}
 	changed = s.byModule(slices.DeleteFunc(slices.Concat(direct, queue), func(importPath string) bool {
@@ -162,7 +164,7 @@ func (s packageSet) affectedBy(goFiles, otherFiles, named []string) (affected, c
 		seen[importPath] = true
 		queue = append(queue, importers[importPath]...)
 	}
-	return s.byModule(slices.Collect(maps.Keys(seen))), changed, ""
+	return s.byModule(slices.Collect(maps.Keys(seen))), changed, unread, ""
 }
 
 // named resolves the package directories of Options.Also to import paths, sorted and without
@@ -188,6 +190,35 @@ func (s packageSet) named(dirs []string) ([]string, error) {
 	}
 	slices.Sort(importPaths)
 	return slices.Compact(importPaths), nil
+}
+
+// checkReads refuses a declaration whose packages entry names no package, which would otherwise
+// select nothing and count its files as read.
+func (s packageSet) checkReads(reads []Read) error {
+	for _, read := range reads {
+		for _, entry := range read.Packages {
+			named := false
+			for dir := range s.byDir {
+				named = named || NamesDir(entry, dir)
+			}
+			if !named {
+				return fmt.Errorf("test.reads packages entry %q names no package of the workspace", entry)
+			}
+		}
+	}
+	return nil
+}
+
+// declared resolves the packages entries of declared reads to import paths.
+func (s packageSet) declared(entries []string) []string {
+	var importPaths []string
+	for dir, pkg := range s.byDir {
+		if slices.ContainsFunc(entries, func(entry string) bool { return NamesDir(entry, dir) }) {
+			importPaths = append(importPaths, pkg.importPath)
+		}
+	}
+	slices.Sort(importPaths)
+	return importPaths
 }
 
 // byModule groups the patterns of the packages with the given import paths by module, sorted and

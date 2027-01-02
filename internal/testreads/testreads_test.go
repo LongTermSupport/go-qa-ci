@@ -1,0 +1,177 @@
+package testreads_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
+	"github.com/LongTermSupport/go-qa-ci/internal/changed"
+	"github.com/LongTermSupport/go-qa-ci/internal/finding"
+	"github.com/LongTermSupport/go-qa-ci/internal/launch/launchtest"
+	"github.com/LongTermSupport/go-qa-ci/internal/testreads"
+)
+
+// project is a git module with files, whose package tests/reads has the test file source.
+func project(t *testing.T, source string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"go.mod":                    "module example.com/m\n\ngo 1.26\n",
+		"leaf/leaf.go":              "package leaf\n",
+		"leaf/testdata/golden":      "golden\n",
+		"scripts/x.bash":            "exit 0\n",
+		"tests/reads/reads_test.go": source,
+	} {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := launchtest.Command(t, "git", "init", "-q")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	return dir
+}
+
+// A project that is no git work tree has the same files to read as one that is.
+func TestOutsideAGitWorkTreeTheFilesAreStillThere(t *testing.T) {
+	dir := project(t, testOf(`t.Log("../../scripts/x.bash", "../../leaf/testdata/golden")`))
+	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	result, err := testreads.Check(t.Context(), testreads.Options{
+		Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml",
+		Reads: []changed.Read{{Files: []string{"scripts/*.bash"}, Packages: []string{"tests/reads"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Stale) != 0 || !slices.Equal(rules(result.Undeclared), []string{builtin.TestReadsUndeclared}) {
+		t.Fatalf("stale %v, undeclared %v", result.Stale, result.Undeclared)
+	}
+}
+
+// The declaration a finding names covers the file it names, whatever characters the name holds.
+func TestTheNamedDeclarationMatchesAFileWithWildcardCharacters(t *testing.T) {
+	dir := project(t, testOf(`t.Log("../../data/[id].json")`))
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data", "[id].json"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts := testreads.Options{Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml"}
+	found, err := testreads.Check(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found.Undeclared) != 1 || !strings.Contains(found.Undeclared[0].Message, `files = ["data/\\[id].json"]`) {
+		t.Fatalf("got %v", found.Undeclared)
+	}
+	opts.Reads = []changed.Read{{Files: []string{`data/\[id].json`}, Packages: []string{"tests/reads"}}}
+	declared, err := testreads.Check(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(declared.Undeclared) != 0 || len(declared.Stale) != 0 {
+		t.Fatalf("got %v, stale %v", declared.Undeclared, declared.Stale)
+	}
+}
+
+func check(t *testing.T, source string, reads ...changed.Read) testreads.Result {
+	t.Helper()
+	result, err := testreads.Check(t.Context(), testreads.Options{
+		Root: project(t, source), Modules: []string{""}, Reads: reads, ConfigFile: "qa/go-qa.toml",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+func testOf(body string, imports ...string) string {
+	var out strings.Builder
+	out.WriteString("package reads_test\n\nimport (\n\t\"testing\"\n")
+	for _, path := range imports {
+		out.WriteString("\t\"" + path + "\"\n")
+	}
+	out.WriteString(")\n\nfunc TestReads(t *testing.T) {\n\t" + body + "\n}\n")
+	return out.String()
+}
+
+func rules(found []finding.Finding) []string {
+	var ids []string
+	for _, f := range found {
+		ids = append(ids, f.Rule)
+	}
+	return ids
+}
+
+func TestAPathThatLeavesThePackageIsReportedWithItsDeclaration(t *testing.T) {
+	for name, c := range map[string]struct{ body, pattern string }{
+		"literal":        {`t.Log("../../scripts/x.bash")`, `files = ["scripts/x.bash"]`},
+		"join":           {`t.Log(filepath.Join("..", "..", "scripts", "x.bash"))`, `files = ["scripts/x.bash"]`},
+		"join, partly":   {`t.Log(filepath.Join("..", "..", "scripts", t.Name()))`, `files = ["scripts/**"]`},
+		"other testdata": {`t.Log("../../leaf/testdata/golden")`, `files = ["leaf/testdata/golden"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := check(t, testOf(c.body, "path/filepath")).Undeclared
+			if !slices.Equal(rules(got), []string{builtin.TestReadsUndeclared}) {
+				t.Fatalf("got %v", got)
+			}
+			for _, want := range []string{c.pattern, `packages = ["tests/reads"]`, "qa/go-qa.toml"} {
+				if !strings.Contains(got[0].Message, want) {
+					t.Errorf("message lacks %q: %s", want, got[0].Message)
+				}
+			}
+		})
+	}
+}
+
+func TestAPathThatNeedsNoDeclarationIsNotReported(t *testing.T) {
+	for name, body := range map[string]string{
+		"a base above the package": `t.Log(filepath.Join("..", ".."))`,
+		"no such file":             `t.Log("../../scripts/none.bash")`,
+		"out of the project":       `t.Log("../../../x")`,
+		"a file that widens":       `t.Log("../../go.mod")`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := check(t, testOf(body, "path/filepath")).Undeclared; len(got) != 0 {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+}
+
+func TestADeclarationCoversItsPackagesAlone(t *testing.T) {
+	source := testOf(`t.Log("../../scripts/x.bash")`)
+	for name, c := range map[string]struct {
+		read changed.Read
+		want int
+	}{
+		"the file and the package": {changed.Read{Files: []string{"scripts/*.bash"}, Packages: []string{"tests/..."}}, 0},
+		"another package":          {changed.Read{Files: []string{"scripts/*.bash"}, Packages: []string{"leaf"}}, 1},
+		"another file":             {changed.Read{Files: []string{"leaf/**"}, Packages: []string{"tests/reads"}}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := check(t, source, c.read).Undeclared; len(got) != c.want {
+				t.Fatalf("got %v, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+func TestADeclarationThatNamesNothingIsStale(t *testing.T) {
+	got := check(t, testOf(``), changed.Read{Files: []string{"none/**"}, Packages: []string{"nosuch"}}).Stale
+	if !slices.Equal(rules(got), []string{builtin.TestReadsStale, builtin.TestReadsStale}) {
+		t.Fatalf("got %v", got)
+	}
+}
