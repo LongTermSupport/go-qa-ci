@@ -39,10 +39,10 @@ type unit struct {
 	imports map[string]*unit
 	top     *scope
 	// results caches what each function gives, reaches how it finds a place at run time, and
-	// temporary where it changes to a temporary directory.
-	results   map[*ast.FuncDecl]held
-	reaches   map[*ast.FuncDecl]string
-	temporary map[*ast.FuncDecl]token.Pos
+	// moves where it changes to a temporary directory.
+	results map[*ast.FuncDecl]held
+	reaches map[*ast.FuncDecl]string
+	moves   map[*ast.FuncDecl]move
 }
 
 // scope is what the names of a unit, or of one function of it, hold.
@@ -52,6 +52,8 @@ type scope struct {
 	of    *unit
 	// tempFrom is where the function changes to a temporary directory.
 	tempFrom token.Pos
+	// closures are the parameters of the function's closures, each its own within its closure.
+	closures locals
 }
 
 // newUnit reads the declarations of the files of one package. imports are the module's packages
@@ -59,7 +61,7 @@ type scope struct {
 func newUnit(files []*ast.File, imports map[string]*unit) *unit {
 	u := &unit{
 		funcs: map[string]*ast.FuncDecl{}, imports: imports,
-		results: map[*ast.FuncDecl]held{}, reaches: map[*ast.FuncDecl]string{}, temporary: map[*ast.FuncDecl]token.Pos{},
+		results: map[*ast.FuncDecl]held{}, reaches: map[*ast.FuncDecl]string{}, moves: map[*ast.FuncDecl]move{},
 	}
 	u.top = &scope{names: map[string]held{}, of: u}
 	var specs []*ast.ValueSpec
@@ -117,7 +119,7 @@ func (u *unit) setUp(specs []*ast.ValueSpec, setups []*ast.FuncDecl) {
 		inner := u.top.function(fn)
 		ast.Inspect(fn, func(node ast.Node) bool {
 			if assign, ok := node.(*ast.AssignStmt); ok && assign.Tok == token.ASSIGN {
-				given := &scope{names: map[string]held{}, outer: inner, of: u}
+				given := &scope{names: map[string]held{}, outer: inner, of: u, closures: inner.closures}
 				given.assign(assign.Lhs, assign.Rhs)
 				for name, v := range given.names {
 					if variables[name] {
@@ -170,7 +172,8 @@ func (s *scope) assign(left, right []ast.Expr) {
 	}
 	for i, target := range left {
 		name, ok := target.(*ast.Ident)
-		if !ok {
+		// A closure's own parameter is not the name outside it, which keeps what it holds.
+		if !ok || s.closures.own(name) {
 			continue
 		}
 		if len(right) == len(left) {
@@ -189,7 +192,7 @@ func (s *scope) assign(left, right []ast.Expr) {
 
 // function is the scope inside fn.
 func (s *scope) function(fn *ast.FuncDecl) *scope {
-	inner := &scope{names: map[string]held{}, outer: s, of: s.of, tempFrom: s.of.temporaryFrom(fn)}
+	inner := &scope{names: map[string]held{}, outer: s, of: s.of, tempFrom: s.of.move(fn).from, closures: closureNames(fn)}
 	inner.unknownFields(fn.Recv)
 	inner.unknownFields(fn.Type.Params)
 	if fn.Body == nil {
@@ -222,27 +225,13 @@ func (s *scope) unknownFields(fields *ast.FieldList) {
 	}
 }
 
-// closureFields binds a closure's parameters where the function gives the name nothing: one it
-// does keeps its value, which the closure's own hides only inside it.
-func (s *scope) closureFields(fields *ast.FieldList) {
-	for _, field := range fields.List {
-		for _, name := range field.Names {
-			if _, bound := s.names[name.Name]; !bound {
-				s.names[name.Name] = held{}
-			}
-		}
-	}
-}
-
 func (s *scope) statement(node ast.Node) {
 	switch n := node.(type) {
-	case *ast.FuncLit:
-		s.closureFields(n.Type.Params)
 	case *ast.AssignStmt:
 		if n.Tok == token.ASSIGN || n.Tok == token.DEFINE {
 			s.assign(n.Lhs, n.Rhs)
 		}
-		if name, ok := n.Lhs[0].(*ast.Ident); ok && n.Tok == token.ADD_ASSIGN {
+		if name, ok := n.Lhs[0].(*ast.Ident); ok && n.Tok == token.ADD_ASSIGN && !s.closures.own(name) {
 			s.names[name.Name] = added(s.eval(n.Lhs[0]), s.eval(n.Rhs[0]))
 		}
 	case *ast.RangeStmt:
@@ -260,15 +249,23 @@ func (s *scope) statement(node ast.Node) {
 	}
 }
 
-// temporaryFrom is where fn changes to a temporary directory, itself or in a helper it calls:
-// after that the working directory is no place of the project.
-func (u *unit) temporaryFrom(fn *ast.FuncDecl) token.Pos {
-	if known, ok := u.temporary[fn]; ok {
+// move is where a function changes to a temporary directory.
+type move struct {
+	// from is the first such change, made by the function or by a helper it calls: after it the
+	// working directory is no place of the project.
+	from token.Pos
+	// lasts is set where the directory is still the temporary one when the function returns.
+	lasts bool
+}
+
+// move reads where fn changes to a temporary directory. A helper's change counts only where it
+// lasts: one made on every call, with no change back.
+func (u *unit) move(fn *ast.FuncDecl) move {
+	if known, ok := u.moves[fn]; ok {
 		return known
 	}
-	u.temporary[fn] = token.NoPos
+	u.moves[fn] = move{}
 	temporary := map[string]bool{}
-	from := token.NoPos
 	isTemporary := func(expr ast.Expr) bool {
 		if name, ok := expr.(*ast.Ident); ok {
 			return temporary[name.Name]
@@ -276,6 +273,9 @@ func (u *unit) temporaryFrom(fn *ast.FuncDecl) token.Pos {
 		call, ok := expr.(*ast.CallExpr)
 		return ok && (method(call) == "TempDir" || qualified(call) == "os.MkdirTemp")
 	}
+	var result move
+	var changes []token.Pos
+	back := false
 	ast.Inspect(fn, func(node ast.Node) bool {
 		switch n := node.(type) {
 		case *ast.AssignStmt:
@@ -283,20 +283,65 @@ func (u *unit) temporaryFrom(fn *ast.FuncDecl) token.Pos {
 				temporary[name.Name] = true
 			}
 		case *ast.CallExpr:
-			if !from.IsValid() && (method(n) == "Chdir" && len(n.Args) == 1 && isTemporary(n.Args[0]) || u.changesInside(n)) {
-				from = n.Pos()
+			chdir := method(n) == "Chdir" && len(n.Args) == 1
+			back = back || chdir && !isTemporary(n.Args[0])
+			if chdir && isTemporary(n.Args[0]) || u.changesInside(n) {
+				changes = append(changes, n.Pos())
 			}
 		}
 		return true
 	})
-	u.temporary[fn] = from
-	return from
+	if len(changes) > 0 {
+		result = move{from: changes[0], lasts: !back && anyAlways(fn.Body, changes)}
+	}
+	u.moves[fn] = result
+	return result
 }
 
-// changesInside reports whether the function a call names changes to a temporary directory.
+// anyAlways reports whether one of the positions is in what every run of the body evaluates: a
+// statement of its own, not one of a branch, a loop or a closure.
+func anyAlways(body *ast.BlockStmt, at []token.Pos) bool {
+	if body == nil {
+		return false
+	}
+	for _, statement := range body.List {
+		var always []ast.Node
+		switch n := statement.(type) {
+		case *ast.ExprStmt, *ast.AssignStmt, *ast.DeclStmt:
+			always = []ast.Node{n}
+		case *ast.IfStmt:
+			if n.Init != nil {
+				always = append(always, n.Init)
+			}
+			always = append(always, n.Cond)
+		}
+		for _, node := range always {
+			if slices.ContainsFunc(at, func(pos token.Pos) bool { return evaluatedIn(node, pos) }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// evaluatedIn reports whether pos is in the node and in no closure of it.
+func evaluatedIn(node ast.Node, pos token.Pos) bool {
+	found := false
+	ast.Inspect(node, func(inner ast.Node) bool {
+		if _, closure := inner.(*ast.FuncLit); closure || inner == nil {
+			return false
+		}
+		found = found || inner.Pos() == pos
+		return !found
+	})
+	return found
+}
+
+// changesInside reports whether the function a call names leaves the test in a temporary
+// directory.
 func (u *unit) changesInside(call *ast.CallExpr) bool {
 	of, fn := u.top.called(call)
-	return fn != nil && of.temporaryFrom(fn).IsValid()
+	return fn != nil && of.move(fn).lasts
 }
 
 // result is what a call of the unit's function fn gives. A function returning a string that finds
@@ -331,7 +376,7 @@ func (u *unit) reach(fn *ast.FuncDecl) string {
 		return source
 	}
 	u.reaches[fn] = ""
-	reading := search{unit: u, fn: fn, own: localNames(fn), temporary: u.temporaryFrom(fn)}
+	reading := search{unit: u, fn: fn, own: localNames(fn), temporary: u.move(fn).from}
 	ast.Inspect(fn, reading.visit)
 	u.reaches[fn] = reading.source
 	return reading.source
@@ -453,6 +498,10 @@ func (s *scope) eval(expr ast.Expr) held {
 			return held{kind: constant, text: text}
 		}
 	case *ast.Ident:
+		// A closure's parameter holds nothing that can be told.
+		if s.closures.own(e) {
+			return held{}
+		}
 		v := s.lookup(e.Name)
 		v.named = true
 		return v
