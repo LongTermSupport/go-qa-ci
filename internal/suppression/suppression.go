@@ -165,7 +165,7 @@ func Scan(dir string, opts Options) (Result, error) {
 	if closeErr != nil {
 		return Result{}, fmt.Errorf("scan %s: %w", dir, closeErr)
 	}
-	ruleLinks, err := linkedRuleFiles(dir, opts.Ignored)
+	ruleLinks, err := linkedRuleFiles(dir, opts.Exclude, opts.Ignored)
 	if err != nil {
 		return Result{}, fmt.Errorf("scan %s: %w", dir, err)
 	}
