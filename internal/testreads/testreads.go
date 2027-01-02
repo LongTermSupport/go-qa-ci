@@ -97,6 +97,14 @@ type pkg struct {
 type tree struct {
 	files map[string]bool
 	dirs  map[string]bool
+	// published are the directories holding something git would publish, a link included; nil
+	// outside git, where nothing is ignored.
+	published map[string]bool
+}
+
+// publishes reports whether the repository holds the directory's name, or would.
+func (t tree) publishes(dir string) bool {
+	return dir == "." || t.published == nil || t.published[dir]
 }
 
 // Check reads the test files of every package. It sees a path written out, "../x" or
@@ -117,9 +125,9 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 		packages = append(packages, found...)
 	}
 	index := indexOf(packages)
-	ignored, err := gitscope.Ignored(ctx, opts.Root)
+	project.published, err = publishedDirs(ctx, opts.Root)
 	if err != nil {
-		return Result{}, fmt.Errorf("listing what git ignores: %w", err)
+		return Result{}, err
 	}
 	var result Result
 	for _, p := range packages {
@@ -129,7 +137,7 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 		}
 		result.Undeclared = append(result.Undeclared, found...)
 		// go list also reports packages git ignores, whose names the repository need not hold.
-		if !gitscope.Under(p.rel, ignored) {
+		if project.publishes(p.rel) {
 			result.HandKept = append(result.HandKept, kept...)
 		}
 	}
@@ -186,7 +194,7 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 	answered := slices.ContainsFunc(opts.Reads, func(read changed.Read) bool { return read.Names(p.rel) })
 	seen := map[string]bool{}
 	var found []finding.Finding
-	trees := &openedTrees{opts: opts, dir: p.rel, declared: answered, ignored: p.rel != "." && !project.dirs[p.rel], seen: map[string]bool{}}
+	trees := &openedTrees{opts: opts, dir: p.rel, declared: answered, ignored: !project.publishes(p.rel), seen: map[string]bool{}}
 	var unfollowed *writtenBase
 	for _, f := range files {
 		report := func(pos token.Pos, message string) {
@@ -293,7 +301,8 @@ type openedTrees struct {
 	dir  string
 	// declared is whether a declaration names the package.
 	declared bool
-	// ignored is whether the package is one git ignores, which go list reports all the same.
+	// ignored is whether git would publish nothing of the package, which go list reports all the
+	// same.
 	// A finding would name it and ask for a declaration of a package the project lacks.
 	ignored bool
 	seen    map[string]bool
@@ -489,6 +498,30 @@ func stale(opts Options, project tree, packages []pkg) []finding.Finding {
 		}
 	}
 	return found
+}
+
+// publishedDirs is every directory under root holding something git would publish, nil where root
+// is in no git work tree.
+func publishedDirs(ctx context.Context, root string) (map[string]bool, error) {
+	inside, err := gitscope.InsideWorkTree(ctx, root)
+	if err != nil || !inside {
+		return nil, err
+	}
+	names, err := gitscope.Files(ctx, root)
+	if err != nil {
+		return nil, fmt.Errorf("listing what git would publish: %w", err)
+	}
+	found := map[string]bool{}
+	for _, name := range names {
+		// A repository inside this one is listed as a directory: no file of this one.
+		if strings.HasSuffix(name, "/") {
+			continue
+		}
+		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+			found[dir] = true
+		}
+	}
+	return found, nil
 }
 
 // listFiles is the project's files and the directories holding them.
