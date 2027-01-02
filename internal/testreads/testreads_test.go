@@ -41,6 +41,24 @@ func project(t *testing.T, source string) string {
 	return dir
 }
 
+// A project that is no git work tree has the same files to read as one that is.
+func TestOutsideAGitWorkTreeTheFilesAreStillThere(t *testing.T) {
+	dir := project(t, testOf(`t.Log("../../scripts/x.bash", "../../leaf/testdata/golden")`))
+	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	result, err := testreads.Check(t.Context(), testreads.Options{
+		Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml",
+		Reads: []changed.Read{{Files: []string{"scripts/*.bash"}, Packages: []string{"tests/reads"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Stale) != 0 || !slices.Equal(rules(result.Undeclared), []string{builtin.TestReadsUndeclared}) {
+		t.Fatalf("stale %v, undeclared %v", result.Stale, result.Undeclared)
+	}
+}
+
 func check(t *testing.T, source string, reads ...changed.Read) testreads.Result {
 	t.Helper()
 	result, err := testreads.Check(t.Context(), testreads.Options{

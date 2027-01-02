@@ -45,6 +45,16 @@ func TestADeclaredReadOfAnUnchangedFileRunsNothing(t *testing.T) {
 	}
 }
 
+func TestADeclarationNamingNoPackageIsAnError(t *testing.T) {
+	_, err := changed.Compute(t.Context(), changed.Options{
+		Root: scripted(t), Modules: []string{""},
+		Reads: []changed.Read{{Files: []string{"scripts/*.bash"}, Packages: []string{"nosuch"}}},
+	})
+	if err == nil || !strings.Contains(err.Error(), `"nosuch" names no package`) {
+		t.Fatalf("err %v, want one saying the entry names no package", err)
+	}
+}
+
 // With no declaration nothing says who reads the script, and the summary names it.
 func TestAChangedFileNoPackageIsKnownToReadIsNamed(t *testing.T) {
 	plan := computeWith(t, scripted(t), changed.Options{})
