@@ -86,6 +86,9 @@ func uncheckedImports(top string, imports []goImport, mounts []mount) []Suppress
 	named := namedMounts(top, mounts)
 	var found []Suppression
 	for _, imported := range imports {
+		if imported.test {
+			continue
+		}
 		own := moduleOf(path.Dir(imported.as.Path), named)
 		if slices.ContainsFunc(named, func(m mount) bool {
 			return (m.only == "" || m.only == own) && leadsLeftOut(top, imported.path, m)

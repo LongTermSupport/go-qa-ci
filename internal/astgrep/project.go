@@ -27,6 +27,8 @@ type Project struct {
 	RuleDirs []string
 	// TestDirs are the test-case directories of testConfigs, relative to the project root.
 	TestDirs []string
+	// UtilDirs are the directories of utility rules, as the file writes them.
+	UtilDirs []string
 }
 
 type rawConfig struct {
@@ -34,6 +36,7 @@ type rawConfig struct {
 	TestConfigs []struct {
 		TestDir string `yaml:"testDir"`
 	} `yaml:"testConfigs"`
+	UtilDirs []string `yaml:"utilDirs"`
 }
 
 // LoadProject reads root/sgconfig.yml. found is false when the file does not exist. Every
@@ -56,6 +59,7 @@ func LoadProject(root string) (project Project, found bool, err error) {
 		return Project{}, true, fmt.Errorf("%s: %w", ConfigFile, parseErr)
 	}
 	project.RuleDirs = slices.Clone(raw.RuleDirs)
+	project.UtilDirs = slices.Clone(raw.UtilDirs)
 	for _, config := range raw.TestConfigs {
 		project.TestDirs = append(project.TestDirs, config.TestDir)
 	}

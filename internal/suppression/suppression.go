@@ -140,7 +140,10 @@ func Scan(dir string, opts Options) (Result, error) {
 		}
 		scanner, ok := scannerFor(name)
 		if !ok {
-			return nil
+			if entry.Type()&fs.ModeSymlink == 0 || !isToolRead(name) {
+				return nil
+			}
+			scanner = readNothing
 		}
 		scanned, err := scanEntry(fsys, dir, name, entry, scanner, opts.Ignored)
 		if err != nil {
@@ -162,7 +165,13 @@ func Scan(dir string, opts Options) (Result, error) {
 	if closeErr != nil {
 		return Result{}, fmt.Errorf("scan %s: %w", dir, closeErr)
 	}
+	ruleLinks, err := linkedRuleFiles(dir, opts.Exclude, opts.Ignored)
+	if err != nil {
+		return Result{}, fmt.Errorf("scan %s: %w", dir, err)
+	}
+	result.Unparseable = append(result.Unparseable, ruleLinks...)
 	result.Suppressions = append(result.Suppressions, uncheckedImports(dir, imports, mounts)...)
+	result.Unparseable = append(result.Unparseable, linkedImports(dir, imports, mounts, opts.Ignored)...)
 	sortResult(&result)
 	return result, nil
 }
@@ -204,15 +213,15 @@ func scanLink(fsys fs.FS, dir, name string, scanner fileScanner, ignored []strin
 	scanned := scanner(name, data)
 	if scanned.problem != "" {
 		// The parser quotes what it read, and a link may lead to a file git ignores.
-		return fileScan{problem: "what the symbolic link leads to does not parse"}
+		return fileScan{problem: "what the symbolic link leads to does not parse", imports: scanned.imports}
 	}
 	return scanned
 }
 
-// goIgnoresLink reports whether go leaves out a link named as a Go file: one whose name starts
+// goIgnoresLink reports whether go leaves out a link named as a file it builds: one whose name starts
 // with "." or "_", or one that leads to a directory.
 func goIgnoresLink(dir, name string) bool {
-	if !strings.HasSuffix(name, ".go") {
+	if !isBuilt(name) {
 		return false
 	}
 	if base := path.Base(name); strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
@@ -275,9 +284,11 @@ type fileScan struct {
 	mounts  []mount
 }
 
-// goImport is one import of a Go file that is not a test, with the suppression it would be.
+// goImport is one import of a Go file that go compiles, with the suppression it would be.
 type goImport struct {
 	path string
+	// test is set for an import of a test file, which compiles nothing into the program.
+	test bool
 	as   Suppression
 }
 
