@@ -10,8 +10,11 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 )
 
-// builtExtensions are the files of a package directory that go build reads.
-var builtExtensions = []string{".go", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".s", ".S", ".syso"}
+// builtExtensions are the files of a package directory that go build reads (go/build's Package).
+var builtExtensions = []string{
+	".go", ".c", ".cc", ".cpp", ".cxx", ".m", ".h", ".hh", ".hpp", ".hxx",
+	".f", ".F", ".for", ".f90", ".s", ".S", ".sx", ".swig", ".swigcxx", ".syso",
+}
 
 // linkedImports reports each import that go reads through a symbolic link into what the scan
 // does not read: a git-ignored file, .git, or a place outside the project. The walk passes over a
@@ -67,7 +70,7 @@ func withheldBelow(top, dir string, ignored []string) string {
 		return ""
 	}
 	for _, entry := range entries {
-		if !slices.Contains(builtExtensions, filepath.Ext(entry.Name())) {
+		if !builtByImport(top, dir, entry.Name()) {
 			continue
 		}
 		if why := withheld(top, filepath.Join(dir, entry.Name()), ignored); why != "" {
@@ -75,6 +78,24 @@ func withheldBelow(top, dir string, ignored []string) string {
 		}
 	}
 	return ""
+}
+
+// builtByImport reports whether go reads the file of an imported package's directory: by its
+// extension, and not a name it ignores. A test file of a package below testdata or a vendor tree
+// is never built, since ./... takes no such package.
+func builtByImport(top, dir, name string) bool {
+	if !slices.Contains(builtExtensions, filepath.Ext(name)) || !compiled(name) {
+		return false
+	}
+	if !strings.HasSuffix(name, "_test.go") {
+		return true
+	}
+	fromTop, err := filepath.Rel(top, dir)
+	if err != nil {
+		return true
+	}
+	parts := strings.Split(filepath.ToSlash(fromTop), "/")
+	return !slices.Contains(parts, "testdata") && !slices.Contains(parts, vendorDir)
 }
 
 // withheld is withheldBelow for one path. A path that is outside the project by its own name, as

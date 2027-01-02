@@ -37,12 +37,17 @@ func compiled(base string) bool {
 	return !strings.HasPrefix(base, "_") && !strings.HasPrefix(base, ".")
 }
 
-// scanGo reads the comments of one Go file.
+// scanGo reads the comments and the imports of one Go file.
 func scanGo(name string, data []byte) fileScan {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, name, data, parser.ParseComments)
 	if err != nil {
-		return unparseable(err)
+		// go reads the imports of a file whatever follows them, and loads what they name.
+		broken := unparseable(err)
+		if file != nil {
+			broken.imports = importsOf(fset, name, file)
+		}
+		return broken
 	}
 	var found []Suppression
 	if line := generatedHeaderLine(fset, file); line > 0 {
@@ -56,22 +61,29 @@ func scanGo(name string, data []byte) fileScan {
 			}
 		}
 	}
-	var imports []goImport
-	if compiled(path.Base(name)) {
-		for _, spec := range file.Imports {
-			// The path is a string literal and may hold escapes, which go reads.
-			imported, err := strconv.Unquote(spec.Path.Value)
-			if err != nil {
-				return unparseable(err)
-			}
-			imports = append(imports, goImport{
-				path: imported,
-				test: strings.HasSuffix(name, "_test.go"),
-				as:   Suppression{Rule: "go::unchecked-import", Path: name, Line: fset.Position(spec.Pos()).Line, Route: RouteUncheckedImport},
-			})
-		}
+	return fileScan{found: found, imports: importsOf(fset, name, file)}
+}
+
+// importsOf are the imports of a file go compiles.
+func importsOf(fset *token.FileSet, name string, file *ast.File) []goImport {
+	if !compiled(path.Base(name)) {
+		return nil
 	}
-	return fileScan{found: found, imports: imports}
+	var imports []goImport
+	for _, spec := range file.Imports {
+		// The path is a string literal and may hold escapes, which go reads. One that does not
+		// unquote names no package, and go and the parser both refuse the file.
+		imported, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		imports = append(imports, goImport{
+			path: imported,
+			test: strings.HasSuffix(name, "_test.go"),
+			as:   Suppression{Rule: "go::unchecked-import", Path: name, Line: fset.Position(spec.Pos()).Line, Route: RouteUncheckedImport},
+		})
+	}
+	return imports
 }
 
 // generatedHeaderLine is the line of the comment before the package clause that marks the file as

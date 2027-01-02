@@ -12,9 +12,11 @@ whose own directory is named `vendor`, and a file that is a symbolic link. A lin
 read when it is absolute, leads out of the project, or leads to a git-ignored file or into `.git`; one that does
 not parse is reported without the parser's text. An import that go reads through a link, of a
 directory or of a file the walk does not reach, into what git ignores, into `.git` or out of the
-project is reported in the same way, naming the importing file. So is such a link among the other
-files the tools read: C, C++, assembly and object files, `go.sum`, `go.work.sum`, `sgconfig.yml`,
-and the rules, rule tests and utility rules it names. `-p` limits the scan to the named paths. A link
+project is reported in the same way, naming the importing file. The imports followed are those of
+the files the scan reads: not those of a file under `testdata`, a vendor tree or a `scan_exclude`
+glob (Recorded gaps). So is such a link among the other files the tools read: the other kinds go
+builds from, `go.sum`, `go.work.sum`, `sgconfig.yml`, and the rules, rule tests and utility rules it
+names. `-p` limits the scan to the named paths. A link
 that is not read is reported even so for a `go.mod` or `go.work`, and `go-qa run` refuses to start
 any tool over a tree that holds one, whichever tools are asked for.
 
@@ -140,6 +142,8 @@ go-qa does not claim conformance with 4.3; these routes are not covered:
 - The configuration the bundled baseline supplies when a project has none is not scanned; the
   baseline itself excludes no finding.
 - Only files under the root are scanned; vendored and `testdata` trees are skipped by design.
+- A link that only an unscanned file imports through (one under `testdata`, a vendor tree or a
+  `scan_exclude` glob) is not followed, so a package reached by way of such a file is not judged.
 - A golangci-lint configuration keeps no per-setting identity beyond the rule detail, so two
   severity rules for the same linters and severity are one rule, and one record entry licenses
   both; the justification has to say which it covers.

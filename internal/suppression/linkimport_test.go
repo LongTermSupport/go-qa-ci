@@ -3,6 +3,7 @@ package suppression_test
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/suppression"
@@ -76,6 +77,78 @@ func TestScanReportsAnImportReadThroughALink(t *testing.T) {
 			symlink(t, dir, row.target, filepath.FromSlash(row.link))
 			if got := unread(t, dir, row.opts); !slices.Equal(got, []string{row.at}) {
 				t.Errorf("got %v, want %v", got, row.at)
+			}
+		})
+	}
+}
+
+// go reads the imports of a file whatever else is wrong with it, and loads what they name.
+func TestScanReportsTheImportsOfAFileThatDoesNotParse(t *testing.T) {
+	const broken = "package main\n\nimport _ \"example.com/fixture/shown\"\n\nfunc main() {\n\tx :=\n}\n"
+	for name, linked := range map[string]bool{"a file": false, "a linked file": true} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"go.mod": fixtureMod, "local/real/real.go": heldSource}
+			if linked {
+				files["source/main.txt"] = broken
+			} else {
+				files["main.go"] = broken
+			}
+			dir := goProject(t, files)
+			if linked {
+				symlink(t, dir, filepath.Join("source", "main.txt"), "main.go")
+			}
+			symlink(t, dir, filepath.Join("local", "real"), "shown")
+			got := unread(t, dir, suppression.Options{Ignored: []string{"local/"}})
+			if !slices.Equal(got, []string{"main.go"}) {
+				t.Errorf("got %v, want main.go", got)
+			}
+		})
+	}
+}
+
+// go builds more kinds of file than Go, C and assembly from a package directory.
+func TestScanReportsALinkOfEveryKindGoBuilds(t *testing.T) {
+	for _, extension := range []string{
+		".go", ".c", ".cc", ".cpp", ".cxx", ".m", ".h", ".hh", ".hpp", ".hxx",
+		".f", ".F", ".for", ".f90", ".s", ".S", ".sx", ".swig", ".swigcxx", ".syso",
+	} {
+		t.Run(extension, func(t *testing.T) {
+			dir := goProject(t, map[string]string{
+				"go.mod": fixtureMod, "main.go": importing("example.com/fixture/testdata/held"),
+				"local/real": heldSource, "testdata/held/other.go": heldSource,
+			})
+			symlink(t, dir, filepath.Join("..", "..", "local", "real"), filepath.FromSlash("testdata/held/real"+extension))
+			got := unread(t, dir, suppression.Options{Ignored: []string{"local/"}})
+			if !slices.Equal(got, []string{"main.go"}) {
+				t.Errorf("got %v, want main.go", got)
+			}
+		})
+	}
+}
+
+// go ignores a file whose name starts with "_" or ".", and builds no test file of a package it
+// imports from testdata or a vendor tree.
+func TestScanPassesOverAFileOfAnImportThatGoDoesNotBuild(t *testing.T) {
+	for name, link := range map[string]string{
+		"an underscore name":      "testdata/held/_real.go",
+		"a dot name":              "testdata/held/.#real.go",
+		"a test under testdata":   "testdata/held/real_test.go",
+		"a test under a vendor":   "vendor/example.com/dep/real_test.go",
+		"an underscore in vendor": "vendor/example.com/dep/_real.c",
+	} {
+		t.Run(name, func(t *testing.T) {
+			imported := "example.com/fixture/testdata/held"
+			if strings.HasPrefix(link, "vendor/") {
+				imported = "example.com/dep"
+			}
+			dir := goProject(t, map[string]string{
+				"go.mod": fixtureMod, "main.go": importing(imported), "local/real": heldSource,
+				"testdata/held/other.go": heldSource, "vendor/example.com/dep/other.go": heldSource,
+			})
+			up := strings.Repeat("../", strings.Count(link, "/"))
+			symlink(t, dir, filepath.FromSlash(up+"local/real"), filepath.FromSlash(link))
+			if got := unread(t, dir, suppression.Options{Ignored: []string{"local/"}}); len(got) != 0 {
+				t.Errorf("got %v, want nothing", got)
 			}
 		})
 	}
