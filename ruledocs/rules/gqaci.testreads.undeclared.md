@@ -27,10 +27,23 @@ from the project root (`**` for any depth); a directory is covered by a pattern 
 
 ## Limits
 
-Only a path written out from the package's directory is seen: `"../x"`, or a `Join` whose leading
-arguments are string literals starting `".."`. `filepath.Join(root, "x")` is not seen, whether
-`root` is a variable or a constant, nor is a path from the environment, a file a script reads in
-turn, or a file of the package's own directory named without `..`: declare those by hand. A written path that is a symbolic link is not reported, nor are the paths of a test file that build
+A path is seen when it is written out from the package's directory (`"../x"`, or a `Join` whose
+leading arguments are string literals starting `".."`), or built with `Join` or `+` on a base whose
+value the module gives: a constant, a variable (also one set in `init` or `TestMain`), or what a
+function returns, in the package or in a package of the module it imports.
+
+A base found while the test runs, from `os.Getwd`, `runtime.Caller`, `filepath.Abs(".")` or a
+search built on one of them, cannot be followed. A function returning a string that calls or hands
+on one of these, itself or through what it calls, gives such a base. `os.Getwd` after a change to a
+temporary directory in the same function does not. A package whose tests build a path on one is
+reported once, until a declaration names the package. The check cannot tell whether that
+declaration is complete. A package that reads anywhere in the module can declare
+`files = ["**"]`.
+
+Not seen: a path from the environment, from a method or from a package outside the module, a read
+inside a helper of another package or of a file that is not `_test.go`, a file a script reads in
+turn, and a file of the package's own directory named in a literal without `..`.
+Declare those by hand. A written path that is a symbolic link is not reported, nor are the paths of a test file that build
 tags exclude or of a helper in a file that is not `_test.go`. The summary of a `--changed` run names
 the changed files that no package is known to read.
 
