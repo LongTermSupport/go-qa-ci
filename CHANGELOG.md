@@ -2,6 +2,23 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.30.0 (2027-01-02)
+
+A project that passed before can fail: `gqaci.testreads.undeclared` now follows a path base held by
+name, and reports a package whose tests build a path on a base it cannot follow.
+
+### Changed
+
+- **A base given a value in the module is followed.** A constant, a variable or a function's result,
+  in the package or in a package of the module it imports, gives paths that are checked like written
+  ones.
+- **A base found while the tests run is reported once per package,** such as the working directory
+  or the caller's file. That finding lists no paths: declare what the tests read, or `files = ["**"]`
+  to run the package on any change. A declaration naming the package answers it, and the check cannot
+  tell whether the declaration is complete.
+- **Still not seen:** a command run in the project root, and a root passed into code that reads from
+  it. Declare what those read by hand.
+
 ## v0.29.1 (2027-01-02)
 
 ### Fixed
