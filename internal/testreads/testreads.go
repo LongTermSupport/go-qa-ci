@@ -207,13 +207,7 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 			if isDir {
 				pattern += "/**"
 			}
-			where := "outside its package, so run --changed does not run it when only that changes"
-			if within(p.rel, target) {
-				where = "and run --changed does not run the package when only that changes"
-				if isDir && embedsElsewhere(index, target, selected) {
-					where = "which holds a file another package embeds, so run --changed does not run this package when only that file changes"
-				}
-			}
+			where := missed(index, p.rel, target, isDir, selected)
 			read := target
 			if link != "" {
 				read = target + " (which the symbolic link on " + link + " leads to)"
@@ -367,6 +361,19 @@ func embedsElsewhere(index workspace, target string, selected map[string]bool) b
 		}
 	}
 	return false
+}
+
+// missed says which change of target does not run the package in dir.
+func missed(index workspace, dir, target string, isDir bool, selected map[string]bool) string {
+	if !within(dir, target) {
+		return "outside its package, so run --changed does not run it when only that changes"
+	}
+	// Only in the package's testdata does a change run it but for the files embedded elsewhere.
+	isPackage := func(at string) bool { return index.isPackage[at] }
+	if owner, ok := changed.TestdataOwner(path.Join(target, "file"), isPackage); isDir && ok && owner == dir && embedsElsewhere(index, target, selected) {
+		return "which holds a file another package embeds, so run --changed does not run this package when only that file changes"
+	}
+	return "and run --changed does not run the package when only that changes"
 }
 
 // within reports whether name is dir or lies below it; "." holds everything.
