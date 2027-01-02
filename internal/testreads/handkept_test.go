@@ -188,3 +188,46 @@ func handKeptIn(t *testing.T, dir string) []testreads.HandKept {
 	}
 	return result.HandKept
 }
+
+// A tree holding links alone below it is what git publishes there: the declaration the finding
+// asks for matches them.
+func TestTheDeclarationAskedForOverLinkedFilesAloneIsNotStale(t *testing.T) {
+	for name, inGit := range map[string]bool{"in git": true, "outside git": false} {
+		t.Run(name, func(t *testing.T) {
+			dir := project(t, source("func TestX(t *testing.T) {}"))
+			for _, made := range []string{"shared", "only/linked"} {
+				if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(made)), 0o750); err != nil {
+					t.Fatal(err)
+				}
+			}
+			body := source(`func TestX(t *testing.T) { _ = os.DirFS("..") }`)
+			if err := os.WriteFile(filepath.Join(dir, "shared", "x_test.go.txt"), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("../../shared/x_test.go.txt", filepath.Join(dir, "only", "linked", "x_test.go")); err != nil {
+				t.Fatal(err)
+			}
+			if !inGit {
+				if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			options := testreads.Options{Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml"}
+			asked, err := testreads.Check(t.Context(), options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(asked.Undeclared) != 1 || !strings.Contains(asked.Undeclared[0].Message, `files = ["only/**"] packages = ["only/linked"]`) {
+				t.Fatalf("got %v", asked.Undeclared)
+			}
+			options.Reads = []changed.Read{{Files: []string{"only/**"}, Packages: []string{"only/linked"}}}
+			declared, err := testreads.Check(t.Context(), options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(declared.Undeclared) != 0 || len(declared.Stale) != 0 {
+				t.Fatalf("got %v, stale %v", declared.Undeclared, declared.Stale)
+			}
+		})
+	}
+}
