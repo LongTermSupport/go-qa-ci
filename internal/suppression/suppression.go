@@ -140,7 +140,10 @@ func Scan(dir string, opts Options) (Result, error) {
 		}
 		scanner, ok := scannerFor(name)
 		if !ok {
-			return nil
+			if entry.Type()&fs.ModeSymlink == 0 || !isToolRead(name) {
+				return nil
+			}
+			scanner = readNothing
 		}
 		scanned, err := scanEntry(fsys, dir, name, entry, scanner, opts.Ignored)
 		if err != nil {
@@ -162,6 +165,11 @@ func Scan(dir string, opts Options) (Result, error) {
 	if closeErr != nil {
 		return Result{}, fmt.Errorf("scan %s: %w", dir, closeErr)
 	}
+	ruleLinks, err := linkedRuleFiles(dir, opts.Ignored)
+	if err != nil {
+		return Result{}, fmt.Errorf("scan %s: %w", dir, err)
+	}
+	result.Unparseable = append(result.Unparseable, ruleLinks...)
 	result.Suppressions = append(result.Suppressions, uncheckedImports(dir, imports, mounts)...)
 	result.Unparseable = append(result.Unparseable, linkedImports(dir, imports, mounts, opts.Ignored)...)
 	sortResult(&result)
@@ -210,10 +218,10 @@ func scanLink(fsys fs.FS, dir, name string, scanner fileScanner, ignored []strin
 	return scanned
 }
 
-// goIgnoresLink reports whether go leaves out a link named as a Go file: one whose name starts
+// goIgnoresLink reports whether go leaves out a link named as a file it builds: one whose name starts
 // with "." or "_", or one that leads to a directory.
 func goIgnoresLink(dir, name string) bool {
-	if !strings.HasSuffix(name, ".go") {
+	if !isBuilt(name) {
 		return false
 	}
 	if base := path.Base(name); strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {

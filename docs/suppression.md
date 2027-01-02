@@ -12,7 +12,9 @@ whose own directory is named `vendor`, and a file that is a symbolic link. A lin
 read when it is absolute, leads out of the project, or leads to a git-ignored file or into `.git`; one that does
 not parse is reported without the parser's text. An import that go reads through a link, of a
 directory or of a file the walk does not reach, into what git ignores, into `.git` or out of the
-project is reported in the same way, naming the importing file. `-p` limits the scan to the named paths. A link
+project is reported in the same way, naming the importing file. So is such a link among the other
+files the tools read: C, C++, assembly and object files, `go.sum`, `go.work.sum`, `sgconfig.yml`,
+and the rules, rule tests and utility rules it names. `-p` limits the scan to the named paths. A link
 that is not read is reported even so for a `go.mod` or `go.work`, and `go-qa run` refuses to start
 any tool over a tree that holds one, whichever tools are asked for.
 
