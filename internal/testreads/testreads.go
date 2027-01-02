@@ -160,6 +160,19 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 			report(unfollowed.pos, fmt.Sprintf("the tests of this package build a path on a base this check cannot follow (%s), so what they read is not known and run --changed may not run them; declare what they read in %s: [[test.reads]] files = [...] packages = [%q] (files = [\"**\"] runs them on any change)",
 				unfollowed.source, opts.ConfigFile, p.rel))
 		}
+		for _, opened := range onBases.trees {
+			tree, above := aboveThePackage(p.rel, opened.path)
+			if !above || seen[opened.call+" "+tree] || covered(opts.Reads, tree, true, p.rel) {
+				continue
+			}
+			seen[opened.call+" "+tree] = true
+			pattern := "**"
+			if tree != "." {
+				pattern = escapeGlob.Replace(tree) + "/**"
+			}
+			report(opened.pos, fmt.Sprintf("this test reads every file under %s (%s on a directory above its package), so run --changed does not run it when only such a file changes; declare it in %s: [[test.reads]] files = [%q] packages = [%q]",
+				tree, opened.call, opts.ConfigFile, pattern, p.rel))
+		}
 		for _, written := range slices.Concat(constantPaths(f.file), onBases.paths) {
 			target, link := named(opts.Root, project, path.Join(p.rel, written.path))
 			isFile, isDir := project.files[target], project.dirs[target]
@@ -188,6 +201,13 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 		}
 	}
 	return found, nil
+}
+
+// aboveThePackage is the root-relative directory a path names from the package in dir, and
+// whether that is a directory of the project the package lies below.
+func aboveThePackage(dir, written string) (string, bool) {
+	tree := path.Join(dir, written)
+	return tree, tree != dir && tree != ".." && !strings.HasPrefix(tree, "../") && within(tree, dir)
 }
 
 // named is what a written path names: the file or directory of the project there, or else the
@@ -287,6 +307,8 @@ func covered(reads []changed.Read, target string, isDir bool, dir string) bool {
 type writtenPath struct {
 	path string
 	pos  token.Pos
+	// call names the call that opens or walks the path as a tree, "" for any other.
+	call string
 }
 
 // constantPaths is every relative path the file writes out that climbs out of its directory: a

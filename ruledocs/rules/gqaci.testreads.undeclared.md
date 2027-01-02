@@ -32,6 +32,10 @@ leading arguments are string literals starting `".."`), or built with `Join` or 
 value the module gives: a constant, a variable (also one set in `init` or `TestMain`), or what a
 function returns, in the package or in a package of the module it imports.
 
+`os.DirFS`, `os.OpenRoot`, `filepath.Walk` and `filepath.WalkDir` on a directory above the
+package, written out or on a followed base, read everything below it: the finding asks for a
+declaration of that tree, `**` for the whole project.
+
 A base found while the test runs, from `os.Getwd`, `runtime.Caller`, `filepath.Abs(".")` or a
 search built on one of them, cannot be followed. A function returning a string that calls or hands
 on one of these, itself or through what it calls, gives such a base. `os.Getwd` after a change to a
