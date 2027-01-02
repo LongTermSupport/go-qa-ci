@@ -163,6 +163,7 @@ func Scan(dir string, opts Options) (Result, error) {
 		return Result{}, fmt.Errorf("scan %s: %w", dir, closeErr)
 	}
 	result.Suppressions = append(result.Suppressions, uncheckedImports(dir, imports, mounts)...)
+	result.Unparseable = append(result.Unparseable, linkedImports(dir, imports, mounts, opts.Ignored)...)
 	sortResult(&result)
 	return result, nil
 }
@@ -204,7 +205,7 @@ func scanLink(fsys fs.FS, dir, name string, scanner fileScanner, ignored []strin
 	scanned := scanner(name, data)
 	if scanned.problem != "" {
 		// The parser quotes what it read, and a link may lead to a file git ignores.
-		return fileScan{problem: "what the symbolic link leads to does not parse"}
+		return fileScan{problem: "what the symbolic link leads to does not parse", imports: scanned.imports}
 	}
 	return scanned
 }
@@ -275,9 +276,11 @@ type fileScan struct {
 	mounts  []mount
 }
 
-// goImport is one import of a Go file that is not a test, with the suppression it would be.
+// goImport is one import of a Go file that go compiles, with the suppression it would be.
 type goImport struct {
 	path string
+	// test is set for an import of a test file, which compiles nothing into the program.
+	test bool
 	as   Suppression
 }
 
