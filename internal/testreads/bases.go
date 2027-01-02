@@ -38,9 +38,11 @@ type unit struct {
 	funcs   map[string]*ast.FuncDecl
 	imports map[string]*unit
 	top     *scope
-	// results caches what each function gives, and reaches how it finds a place at run time.
-	results map[*ast.FuncDecl]held
-	reaches map[*ast.FuncDecl]string
+	// results caches what each function gives, reaches how it finds a place at run time, and
+	// temporary where it changes to a temporary directory.
+	results   map[*ast.FuncDecl]held
+	reaches   map[*ast.FuncDecl]string
+	temporary map[*ast.FuncDecl]token.Pos
 }
 
 // scope is what the names of a unit, or of one function of it, hold.
@@ -55,7 +57,10 @@ type scope struct {
 // newUnit reads the declarations of the files of one package. imports are the module's packages
 // they import, by the name the files use.
 func newUnit(files []*ast.File, imports map[string]*unit) *unit {
-	u := &unit{funcs: map[string]*ast.FuncDecl{}, imports: imports, results: map[*ast.FuncDecl]held{}, reaches: map[*ast.FuncDecl]string{}}
+	u := &unit{
+		funcs: map[string]*ast.FuncDecl{}, imports: imports,
+		results: map[*ast.FuncDecl]held{}, reaches: map[*ast.FuncDecl]string{}, temporary: map[*ast.FuncDecl]token.Pos{},
+	}
 	u.top = &scope{names: map[string]held{}, of: u}
 	var specs []*ast.ValueSpec
 	var setups []*ast.FuncDecl
@@ -184,7 +189,7 @@ func (s *scope) assign(left, right []ast.Expr) {
 
 // function is the scope inside fn.
 func (s *scope) function(fn *ast.FuncDecl) *scope {
-	inner := &scope{names: map[string]held{}, outer: s, of: s.of, tempFrom: temporaryFrom(fn)}
+	inner := &scope{names: map[string]held{}, outer: s, of: s.of, tempFrom: s.of.temporaryFrom(fn)}
 	inner.unknownFields(fn.Recv)
 	inner.unknownFields(fn.Type.Params)
 	if fn.Body == nil {
@@ -217,10 +222,22 @@ func (s *scope) unknownFields(fields *ast.FieldList) {
 	}
 }
 
+// closureFields binds a closure's parameters where the function gives the name nothing: one it
+// does keeps its value, which the closure's own hides only inside it.
+func (s *scope) closureFields(fields *ast.FieldList) {
+	for _, field := range fields.List {
+		for _, name := range field.Names {
+			if _, bound := s.names[name.Name]; !bound {
+				s.names[name.Name] = held{}
+			}
+		}
+	}
+}
+
 func (s *scope) statement(node ast.Node) {
 	switch n := node.(type) {
 	case *ast.FuncLit:
-		s.unknownFields(n.Type.Params)
+		s.closureFields(n.Type.Params)
 	case *ast.AssignStmt:
 		if n.Tok == token.ASSIGN || n.Tok == token.DEFINE {
 			s.assign(n.Lhs, n.Rhs)
@@ -243,9 +260,13 @@ func (s *scope) statement(node ast.Node) {
 	}
 }
 
-// temporaryFrom is where fn changes to a temporary directory: after that the working directory is
-// no place of the project.
-func temporaryFrom(fn *ast.FuncDecl) token.Pos {
+// temporaryFrom is where fn changes to a temporary directory, itself or in a helper it calls:
+// after that the working directory is no place of the project.
+func (u *unit) temporaryFrom(fn *ast.FuncDecl) token.Pos {
+	if known, ok := u.temporary[fn]; ok {
+		return known
+	}
+	u.temporary[fn] = token.NoPos
 	temporary := map[string]bool{}
 	from := token.NoPos
 	isTemporary := func(expr ast.Expr) bool {
@@ -262,13 +283,20 @@ func temporaryFrom(fn *ast.FuncDecl) token.Pos {
 				temporary[name.Name] = true
 			}
 		case *ast.CallExpr:
-			if !from.IsValid() && method(n) == "Chdir" && len(n.Args) == 1 && isTemporary(n.Args[0]) {
+			if !from.IsValid() && (method(n) == "Chdir" && len(n.Args) == 1 && isTemporary(n.Args[0]) || u.changesInside(n)) {
 				from = n.Pos()
 			}
 		}
 		return true
 	})
+	u.temporary[fn] = from
 	return from
+}
+
+// changesInside reports whether the function a call names changes to a temporary directory.
+func (u *unit) changesInside(call *ast.CallExpr) bool {
+	of, fn := u.top.called(call)
+	return fn != nil && of.temporaryFrom(fn).IsValid()
 }
 
 // result is what a call of the unit's function fn gives. A function returning a string that finds
@@ -303,38 +331,67 @@ func (u *unit) reach(fn *ast.FuncDecl) string {
 		return source
 	}
 	u.reaches[fn] = ""
-	temporary := temporaryFrom(fn)
-	var source string
-	through := func(of *unit, name string) {
-		if called, ok := of.funcs[name]; ok && source == "" && called != fn {
-			source = of.reach(called)
+	reading := search{unit: u, fn: fn, own: localNames(fn), temporary: u.temporaryFrom(fn)}
+	ast.Inspect(fn, reading.visit)
+	u.reaches[fn] = reading.source
+	return reading.source
+}
+
+// search reads one function for how it finds a place at run time.
+type search struct {
+	unit      *unit
+	fn        *ast.FuncDecl
+	own       locals
+	temporary token.Pos
+	source    string
+}
+
+// through follows a function the one being read calls or hands on.
+func (f *search) through(of *unit, name string) {
+	if called, ok := of.funcs[name]; ok && f.source == "" && called != f.fn {
+		f.source = of.reach(called)
+	}
+}
+
+// visit reads what a node uses. The names it only declares, a selected field or method and the
+// key of a composite literal use nothing.
+func (f *search) visit(node ast.Node) bool {
+	switch n := node.(type) {
+	case *ast.SelectorExpr:
+		f.selected(n)
+		return false
+	case *ast.KeyValueExpr:
+		if _, named := n.Key.(*ast.Ident); named {
+			ast.Inspect(n.Value, f.visit)
+			return false
+		}
+	case *ast.Field:
+		ast.Inspect(n.Type, f.visit)
+		return false
+	case *ast.Ident:
+		if !f.own.own(n) {
+			f.through(f.unit, n.Name)
+		}
+	case *ast.CallExpr:
+		if qualified(n) == "filepath.Abs" && len(n.Args) == 1 && isHere(n.Args[0]) {
+			f.source = "filepath.Abs"
 		}
 	}
-	ast.Inspect(fn, func(node ast.Node) bool {
-		switch n := node.(type) {
-		case *ast.SelectorExpr:
-			pkg, ok := n.X.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			switch full := pkg.Name + "." + n.Sel.Name; {
-			case full == "runtime.Caller" || (full == "os.Getwd" && (!temporary.IsValid() || n.Pos() < temporary)):
-				source = full
-			case u.imports[pkg.Name] != nil:
-				through(u.imports[pkg.Name], n.Sel.Name)
-			}
-			return false
-		case *ast.Ident:
-			through(u, n.Name)
-		case *ast.CallExpr:
-			if qualified(n) == "filepath.Abs" && len(n.Args) == 1 && isHere(n.Args[0]) {
-				source = "filepath.Abs"
-			}
-		}
-		return true
-	})
-	u.reaches[fn] = source
-	return source
+	return true
+}
+
+func (f *search) selected(n *ast.SelectorExpr) {
+	pkg, ok := n.X.(*ast.Ident)
+	if !ok {
+		ast.Inspect(n.X, f.visit)
+		return
+	}
+	switch full := pkg.Name + "." + n.Sel.Name; {
+	case full == "runtime.Caller" || (full == "os.Getwd" && (!f.temporary.IsValid() || n.Pos() < f.temporary)):
+		f.source = full
+	case f.unit.imports[pkg.Name] != nil && !f.own.own(pkg):
+		f.through(f.unit.imports[pkg.Name], n.Sel.Name)
+	}
 }
 
 // isHere reports whether an argument is written as the working directory.
@@ -383,7 +440,7 @@ func firstResult(fn *ast.FuncDecl, ret *ast.ReturnStmt) ast.Expr {
 	if len(ret.Results) > 0 {
 		return ret.Results[0]
 	}
-	if fn.Type.Results == nil || len(fn.Type.Results.List[0].Names) == 0 {
+	if fn.Type.Results == nil || len(fn.Type.Results.List) == 0 || len(fn.Type.Results.List[0].Names) == 0 {
 		return nil
 	}
 	return fn.Type.Results.List[0].Names[0]
