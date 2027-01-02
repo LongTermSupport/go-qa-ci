@@ -3,6 +3,7 @@ package runners_test
 import (
 	"archive/zip"
 	"bytes"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -128,12 +129,12 @@ func moduleZip(t *testing.T, prefix string, files map[string]string) string {
 	t.Helper()
 	var out bytes.Buffer
 	archive := zip.NewWriter(&out)
-	for name, text := range files {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		file, err := archive.Create(prefix + "/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := file.Write([]byte(text)); err != nil {
+		if _, err := file.Write([]byte(files[name])); err != nil {
 			t.Fatal(err)
 		}
 	}
