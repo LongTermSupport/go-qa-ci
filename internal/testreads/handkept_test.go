@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/changed"
@@ -48,18 +49,7 @@ func TestATreeAPackageGitIgnoresOpensIsNotReported(t *testing.T) {
 // A package whose files are all links holds no published regular file, and git does not ignore
 // it: its name is in the repository.
 func TestAPackageOfLinkedFilesAloneIsNamed(t *testing.T) {
-	dir := project(t, source("func TestX(t *testing.T) {}"))
-	for _, made := range []string{"shared", "tests/linked"} {
-		if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(made)), 0o750); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(dir, "shared", "x_test.go.txt"), []byte(source(runtimeBase)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("../../shared/x_test.go.txt", filepath.Join(dir, "tests", "linked", "x_test.go")); err != nil {
-		t.Fatal(err)
-	}
+	dir := linkedPackage(t, source(runtimeBase))
 	result, err := testreads.Check(t.Context(), testreads.Options{
 		Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml",
 		Reads: []changed.Read{{Files: []string{"scripts/**"}, Packages: []string{"tests/..."}}},
@@ -88,5 +78,35 @@ func TestATreeCallAfterTestMainMovesIsReportedOutsideTestMainOnly(t *testing.T) 
 				t.Fatalf("got %v", got)
 			}
 		})
+	}
+}
+
+// linkedPackage is a project holding tests/linked, whose one file is a link to test.
+func linkedPackage(t *testing.T, test string) string {
+	t.Helper()
+	dir := project(t, source("func TestX(t *testing.T) {}"))
+	for _, made := range []string{"shared", "tests/linked"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(made)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shared", "x_test.go.txt"), []byte(test), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../shared/x_test.go.txt", filepath.Join(dir, "tests", "linked", "x_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Git publishes the links, so the package is the project's and what it opens is reported.
+func TestATreeOpenedByAPackageOfLinkedFilesAloneIsReported(t *testing.T) {
+	dir := linkedPackage(t, source(`func TestX(t *testing.T) { _ = os.DirFS("..") }`))
+	result, err := testreads.Check(t.Context(), testreads.Options{Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Undeclared) != 1 || !strings.Contains(result.Undeclared[0].Message, `packages = ["tests/linked"]`) {
+		t.Fatalf("got %v", result.Undeclared)
 	}
 }
