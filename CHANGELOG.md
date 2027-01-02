@@ -2,6 +2,22 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.29.0 (2027-01-02)
+
+A project that passed before can fail: the `analyzers` step now reports a test that writes out a
+path leaving its package with no declaration for it.
+
+### Added
+
+- **`[[test.reads]]` declares the files a package's tests read outside its directory.** A changed
+  match runs those packages and their importers in `run --changed`. The summary of a narrowed run
+  names the changed files that no package is known to read.
+- **`gqaci.testreads.undeclared` and `gqaci.testreads.stale`.** The first reports a relative path a
+  test writes out that leaves its package with no declaration, and names the declaration to add. The
+  second reports a declaration that names no file or no package; `run --changed` also fails on a
+  `packages` entry that names none. Only a path written out from the package's directory is seen:
+  declare by hand a path on a base held in a variable or a constant, or one built at run time.
+
 ## v0.28.0 (2027-01-02)
 
 A project that passed before can fail: more symbolic links into what git ignores, into `.git` or out
