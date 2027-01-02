@@ -72,9 +72,10 @@ type tree struct {
 	dirs  map[string]bool
 }
 
-// Check reads the test files of every package. It sees a path written out as a constant, "../x" or
-// filepath.Join("..", "x"), and resolves it from the package's directory, where go test runs the
-// tests. A path built at run time is not seen.
+// Check reads the test files of every package. It sees a path written out, "../x" or
+// filepath.Join("..", "x"), or built on a base the package gives a constant value, and resolves it
+// from the package's directory, where go test runs the tests. A base found at run time is reported
+// for the package to declare what it reads.
 func Check(ctx context.Context, opts Options) (Result, error) {
 	project, err := listFiles(opts.Root)
 	if err != nil {
@@ -123,7 +124,14 @@ func indexOf(packages []pkg) workspace {
 	return index
 }
 
-// undeclared is one finding for each file or directory the package's tests name outside it.
+// parsed is a test file of a package.
+type parsed struct {
+	name string
+	file *ast.File
+}
+
+// undeclared is one finding for each file or directory the package's tests name outside it, and
+// one for the package if they build a path on a base that cannot be followed.
 func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.Finding, error) {
 	// The packages a change of which runs this one: itself and those it imports.
 	selected := map[string]bool{p.rel: true}
@@ -132,15 +140,26 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 			selected[dir] = true
 		}
 	}
+	set := token.NewFileSet()
+	files, scopes, err := parseTests(set, p)
+	if err != nil {
+		return nil, err
+	}
+	// A declaration naming the package answers for a base that cannot be followed.
+	answered := slices.ContainsFunc(opts.Reads, func(read changed.Read) bool { return read.Names(p.rel) })
 	seen := map[string]bool{}
 	var found []finding.Finding
-	for _, name := range slices.Concat(p.TestGoFiles, p.XTestGoFiles) {
-		set := token.NewFileSet()
-		file, err := parser.ParseFile(set, filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
-		if err != nil {
-			return nil, fmt.Errorf("parsing %s: %w", path.Join(p.rel, name), err)
+	for _, f := range files {
+		report := func(pos token.Pos, message string) {
+			found = append(found, finding.Finding{Rule: builtin.TestReadsUndeclared, Path: path.Join(p.rel, f.name), Line: set.Position(pos).Line, Message: message})
 		}
-		for _, written := range constantPaths(file) {
+		onBases := based(scopes[f.file.Name.Name], f.file)
+		if unfollowed := onBases.unfollowed; unfollowed != nil && !answered {
+			answered = true
+			report(unfollowed.pos, fmt.Sprintf("the tests of this package build a path on a base this check cannot follow (%s), so what they read is not known and run --changed may not run them; declare what they read in %s: [[test.reads]] files = [...] packages = [%q] (files = [\"**\"] runs them on any change)",
+				unfollowed.source, opts.ConfigFile, p.rel))
+		}
+		for _, written := range slices.Concat(constantPaths(f.file), onBases.paths) {
 			target := path.Join(p.rel, written.path)
 			isFile, isDir := project.files[target], project.dirs[target]
 			if seen[target] || (!isFile && !isDir) || selectedAnyway(index, p.rel, target, isDir, selected) || covered(opts.Reads, target, isDir, p.rel) {
@@ -152,14 +171,40 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 			if isDir {
 				pattern += "/**"
 			}
-			found = append(found, finding.Finding{
-				Rule: builtin.TestReadsUndeclared, Path: path.Join(p.rel, name), Line: set.Position(written.pos).Line,
-				Message: fmt.Sprintf("this test reads %s, outside its package, so run --changed does not run it when only that changes; declare it in %s: [[test.reads]] files = [%q] packages = [%q]",
-					target, opts.ConfigFile, pattern, p.rel),
-			})
+			report(written.pos, fmt.Sprintf("this test reads %s, outside its package, so run --changed does not run it when only that changes; declare it in %s: [[test.reads]] files = [%q] packages = [%q]",
+				target, opts.ConfigFile, pattern, p.rel))
 		}
 	}
 	return found, nil
+}
+
+// parsed is a test file of a package.
+type parsed struct {
+	name string
+	file *ast.File
+}
+
+// parseTests reads the package's test files, and what the names of each package name among them
+// hold.
+func parseTests(set *token.FileSet, p pkg) ([]parsed, map[string]*scope, error) {
+	var files []parsed
+	byPackage := map[string][]*ast.File{}
+	for _, name := range slices.Concat(p.TestGoFiles, p.XTestGoFiles) {
+		file, err := parser.ParseFile(set, filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, nil, fmt.Errorf("parsing %s: %w", path.Join(p.rel, name), err)
+		}
+		files = append(files, parsed{name: name, file: file})
+		byPackage[file.Name.Name] = append(byPackage[file.Name.Name], file)
+	}
+	scopes := map[string]*scope{}
+	for _, f := range files {
+		name := f.file.Name.Name
+		if scopes[name] == nil {
+			scopes[name] = packageScope(byPackage[name])
+		}
+	}
+	return files, scopes, nil
 }
 
 // escapeGlob escapes the characters a path pattern reads as wildcards.

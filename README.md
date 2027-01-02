@@ -116,9 +116,10 @@ A test that reads a file of another directory is declared once in the configurat
 `[[test.reads]]` (Configuration): a changed file that matches runs its packages and their
 importers. The `analyzers` step reports a relative path a test writes out that leaves its package
 and is not declared (`gqaci.testreads.undeclared`), and a declaration that names nothing
-(`gqaci.testreads.stale`). A path on a base that is a variable or a constant, as in
-`filepath.Join(root, "x")`, is not seen, nor is one built at run time or a file of the package's
-own directory named without `..`: declare those by hand. The summary of a narrowed run names the
+(`gqaci.testreads.stale`). A path on a base the package gives a value is followed. Tests that build
+a path on a base found at run time, such as the working directory, are reported once per package
+until a declaration names it; `files = ["**"]` runs it on any change. A file a script reads in turn
+is not seen: declare it by hand. The summary of a narrowed run names the
 changed files that no package is known to read.
 
 A change to `go.mod`, `go.sum`, `go.work`, the tool lock, a golangci configuration, the project
