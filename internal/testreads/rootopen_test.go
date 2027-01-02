@@ -1,0 +1,53 @@
+package testreads_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/go-qa-ci/internal/changed"
+)
+
+// A root opened, or a tree walked, above the package reads whatever is below it.
+func TestATreeOpenedAboveThePackageIsReported(t *testing.T) {
+	for name, row := range map[string]struct {
+		decls, body, files string
+	}{
+		"DirFS of the parent":     {body: `_ = os.DirFS("..")`, files: `files = ["tests/**"]`},
+		"DirFS of the project":    {body: `_ = os.DirFS("../..")`, files: `files = ["**"]`},
+		"OpenRoot of a Join":      {body: `_, _ = os.OpenRoot(filepath.Join("..", ".."))`, files: `files = ["**"]`},
+		"WalkDir":                 {body: `_ = filepath.WalkDir("../..", nil)`, files: `files = ["**"]`},
+		"Walk of a named base":    {decls: `const root = "../.."`, body: `_ = filepath.Walk(root, nil)`, files: `files = ["**"]`},
+		"a variable made by Join": {decls: `var root = filepath.Join("..", "..")`, body: `_ = os.DirFS(root)`, files: `files = ["**"]`},
+		"a base a helper returns": {decls: `func root() string { return ".." }`, body: `_ = os.DirFS(root())`, files: `files = ["tests/**"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := check(t, source(row.decls+"\n\nfunc TestX(t *testing.T) { "+row.body+" }")).Undeclared
+			if len(got) != 1 || !strings.Contains(got[0].Message, row.files) {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+}
+
+func TestATreeThatNeedsNoDeclarationIsNotReported(t *testing.T) {
+	for name, body := range map[string]string{
+		"the package's own":         `_ = os.DirFS(".")`,
+		"its testdata":              `_ = os.DirFS("testdata")`,
+		"a temporary directory":     `_ = os.DirFS(t.TempDir())`,
+		"after a change of it":      "t.Chdir(t.TempDir())\n\t_ = os.DirFS(\"..\")",
+		"a call that reads no tree": `_, _ = os.Stat("../..")`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := check(t, source("func TestX(t *testing.T) {\n\t"+body+"\n}")).Undeclared; len(got) != 0 {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+}
+
+func TestADeclarationOfTheTreeAnswersForIt(t *testing.T) {
+	reads := changed.Read{Files: []string{"**"}, Packages: []string{"tests/reads"}}
+	if got := check(t, source("func TestX(t *testing.T) { _ = os.DirFS(\"../..\") }"), reads).Undeclared; len(got) != 0 {
+		t.Fatalf("got %v", got)
+	}
+}
