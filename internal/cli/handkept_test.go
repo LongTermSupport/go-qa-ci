@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -33,7 +34,7 @@ func TestRunLimitedToAPathStillNamesTheHandKeptPackages(t *testing.T) {
 	writeIn(t, dir, "p/p_test.go", handKeptTest)
 	writeIn(t, dir, "data/x.txt", "x\n")
 	gitIn(t, dir, "init")
-	code, out, errOut := run("--root", dir, "run", "-p", "p", "-t", "analyzers")
+	code, out, errOut := run("--root", dir, "run", "-p", filepath.Join(dir, "p"), "-t", "analyzers")
 	if code != 0 || !strings.Contains(errOut, "note[testreads]: p: ") {
 		t.Errorf("exit %d\n%s\n%s", code, out, errOut)
 	}
