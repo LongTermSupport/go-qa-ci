@@ -31,6 +31,18 @@ func localNames(fn *ast.FuncDecl) locals {
 	return found
 }
 
+// closureNames are the parameters of the closures of a function, each within its closure.
+func closureNames(fn *ast.FuncDecl) locals {
+	found := locals{spans: map[string][]span{}}
+	ast.Inspect(fn, func(node ast.Node) bool {
+		if closure, ok := node.(*ast.FuncLit); ok {
+			found.fields(closure.Type.Params, closure.Body, closure)
+		}
+		return true
+	})
+	return found
+}
+
 // declared records the names node declares.
 func (l *locals) declared(fn *ast.FuncDecl, node ast.Node) {
 	switch n := node.(type) {
