@@ -44,6 +44,19 @@ type Result struct {
 	Undeclared []finding.Finding
 	// Stale are the declarations that name no file or no package.
 	Stale []finding.Finding
+	// HandKept are the packages a declaration alone answers for.
+	HandKept []HandKept
+}
+
+// HandKept is a package whose tests build a path on a base found at run time, which a
+// declaration answers for: a list kept by hand, which this check cannot tell is complete.
+type HandKept struct {
+	// Package is the package's directory from the root.
+	Package string
+	// Source is what finds the base.
+	Source string
+	// Files are the patterns declared for the package.
+	Files []string
 }
 
 type listed struct {
@@ -93,11 +106,12 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 	index := indexOf(packages)
 	var result Result
 	for _, p := range packages {
-		found, checkErr := undeclared(opts, project, index, p)
+		found, kept, checkErr := undeclared(opts, project, index, p)
 		if checkErr != nil {
 			return Result{}, checkErr
 		}
 		result.Undeclared = append(result.Undeclared, found...)
+		result.HandKept = append(result.HandKept, kept...)
 	}
 	result.Stale = stale(opts, project, packages)
 	return result, nil
@@ -132,8 +146,9 @@ func indexOf(packages []pkg) workspace {
 }
 
 // undeclared is one finding for each file or directory the package's tests name outside it, and
-// one for the package if they build a path on a base that cannot be followed.
-func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.Finding, error) {
+// one for the package if they build a path on a base that cannot be followed. A package whose
+// declaration answers for such a base is returned as hand-kept instead.
+func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.Finding, []HandKept, error) {
 	// The packages a change of which runs this one: itself and those it imports.
 	selected := map[string]bool{p.rel: true}
 	for _, imported := range slices.Concat(p.Imports, p.TestImports, p.XTestImports) {
@@ -144,17 +159,21 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 	set := index.names.set
 	files, scopes, err := index.names.tests(p)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// A declaration naming the package answers for a base that cannot be followed.
 	answered := slices.ContainsFunc(opts.Reads, func(read changed.Read) bool { return read.Names(p.rel) })
 	seen := map[string]bool{}
 	var found []finding.Finding
+	var kept []HandKept
 	for _, f := range files {
 		report := func(pos token.Pos, message string) {
 			found = append(found, finding.Finding{Rule: builtin.TestReadsUndeclared, Path: path.Join(p.rel, f.name), Line: set.Position(pos).Line, Message: message})
 		}
 		onBases := based(scopes[f.file.Name.Name], f.file)
+		if len(kept) == 0 {
+			kept = handKept(opts.Reads, p.rel, onBases.unfollowed)
+		}
 		if unfollowed := onBases.unfollowed; unfollowed != nil && !answered {
 			answered = true
 			report(unfollowed.pos, fmt.Sprintf("the tests of this package build a path on a base this check cannot follow (%s), so what they read is not known and run --changed may not run them; declare what they read in %s: [[test.reads]] files = [...] packages = [%q] (files = [\"**\"] runs them on any change)",
@@ -187,7 +206,25 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 				read, where, opts.ConfigFile, pattern, p.rel))
 		}
 	}
-	return found, nil
+	return found, kept, nil
+}
+
+// handKept is the entry for the package in dir where a declaration answers for a base that
+// cannot be followed, and nil otherwise.
+func handKept(reads []changed.Read, dir string, unfollowed *writtenBase) []HandKept {
+	if unfollowed == nil {
+		return nil
+	}
+	var files []string
+	for _, read := range reads {
+		if read.Names(dir) {
+			files = append(files, read.Files...)
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	return []HandKept{{Package: dir, Source: unfollowed.source, Files: files}}
 }
 
 // named is what a written path names: the file or directory of the project there, or else the

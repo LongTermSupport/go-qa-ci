@@ -41,7 +41,8 @@ A change made in a subtest counts only to the end of that subtest.
 A closure's parameter is that closure's own: it holds what the closure assigns to it, and what a
 call passes to it is not followed. A package whose tests build a path on such a base is
 reported once, until a declaration names the package. The check cannot tell whether that
-declaration is complete. A package that reads anywhere in the module can declare
+declaration is complete, and the `analyzers` step names each package that rests on one, with its
+patterns, in a `note[testreads]` line that fails nothing. A package that reads anywhere in the module can declare
 `files = ["**"]`.
 
 Not seen: a path from the environment, from a method or from a package outside the module, a read
