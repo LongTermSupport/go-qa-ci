@@ -49,12 +49,22 @@ type Result struct {
 	HandKept []HandKept
 }
 
+// Note is the line that says the package rests on a list kept by hand.
+func (h HandKept) Note() string {
+	files := make([]string, len(h.Files))
+	for i, file := range h.Files {
+		files[i] = strconv.Quote(file)
+	}
+	return fmt.Sprintf("note[testreads]: %s: %s is answered by a hand-kept declaration only, which this check cannot tell is complete: files = [%s]\n",
+		h.Package, h.Source, strings.Join(files, ", "))
+}
+
 // HandKept is a package whose tests build a path on a base found at run time, which a
 // declaration answers for: a list kept by hand, which this check cannot tell is complete.
 type HandKept struct {
 	// Package is the package's directory from the root.
 	Package string
-	// Source is what finds the base.
+	// Source is what the declaration answers for.
 	Source string
 	// Files are the patterns declared for the package.
 	Files []string
@@ -112,7 +122,10 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 			return Result{}, checkErr
 		}
 		result.Undeclared = append(result.Undeclared, found...)
-		result.HandKept = append(result.HandKept, kept...)
+		// go list also reports packages git ignores, which are no part of the project.
+		if p.rel == "." || project.dirs[p.rel] {
+			result.HandKept = append(result.HandKept, kept...)
+		}
 	}
 	result.Stale = stale(opts, project, packages)
 	return result, nil
@@ -216,14 +229,19 @@ func handKept(reads []changed.Read, dir string, unfollowed *writtenBase) []HandK
 	}
 	var files []string
 	for _, read := range reads {
-		if read.Names(dir) {
-			files = append(files, read.Files...)
+		if !read.Names(dir) {
+			continue
+		}
+		for _, file := range read.Files {
+			if !slices.Contains(files, file) {
+				files = append(files, file)
+			}
 		}
 	}
 	if len(files) == 0 {
 		return nil
 	}
-	return []HandKept{{Package: dir, Source: unfollowed.source, Files: files}}
+	return []HandKept{{Package: dir, Source: "a path built on " + unfollowed.source, Files: files}}
 }
 
 // named is what a written path names: the file or directory of the project there, or else the
