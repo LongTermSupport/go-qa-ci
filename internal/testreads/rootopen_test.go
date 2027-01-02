@@ -1,10 +1,12 @@
 package testreads_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/changed"
+	"github.com/LongTermSupport/go-qa-ci/internal/testreads"
 )
 
 // A root opened, or a tree walked, above the package reads whatever is below it.
@@ -47,7 +49,19 @@ func TestATreeThatNeedsNoDeclarationIsNotReported(t *testing.T) {
 
 func TestADeclarationOfTheTreeAnswersForIt(t *testing.T) {
 	reads := changed.Read{Files: []string{"**"}, Packages: []string{"tests/reads"}}
-	if got := check(t, source("func TestX(t *testing.T) { _ = os.DirFS(\"../..\") }"), reads).Undeclared; len(got) != 0 {
-		t.Fatalf("got %v", got)
+	got := check(t, source("func TestX(t *testing.T) { _ = os.DirFS(\"../..\") }"), reads)
+	if len(got.Undeclared) != 0 || len(got.HandKept) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// Any declaration naming the package answers for a tree opened above it, and the package is
+// then named as resting on a list kept by hand.
+func TestAPartialDeclarationAnswersForATreeAndIsNamedAsHandKept(t *testing.T) {
+	reads := changed.Read{Files: []string{"scripts/**"}, Packages: []string{"tests/reads"}}
+	got := check(t, source("func TestX(t *testing.T) { _ = os.DirFS(\"../..\") }"), reads)
+	want := []testreads.HandKept{{Package: "tests/reads", Source: "os.DirFS on a directory above its package", Files: []string{"scripts/**"}}}
+	if len(got.Undeclared) != 0 || !reflect.DeepEqual(got.HandKept, want) {
+		t.Fatalf("got %+v", got)
 	}
 }
