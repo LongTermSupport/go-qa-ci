@@ -49,12 +49,13 @@ type Result struct {
 	HandKept []HandKept
 }
 
-// HandKept is a package whose tests build a path on a base found at run time, which a
-// declaration answers for: a list kept by hand, which this check cannot tell is complete.
+// HandKept is a package whose tests build a path on a base found at run time, or read a tree
+// above their package, which a declaration answers for: a list kept by hand, which this check
+// cannot tell is complete.
 type HandKept struct {
 	// Package is the package's directory from the root.
 	Package string
-	// Source is what finds the base.
+	// Source is what the declaration answers for.
 	Source string
 	// Files are the patterns declared for the package.
 	Files []string
@@ -162,11 +163,12 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 	if err != nil {
 		return nil, nil, err
 	}
-	// A declaration naming the package answers for a base that cannot be followed.
+	// A declaration naming the package answers for a base that cannot be followed, and for a
+	// tree read above the package.
 	answered := slices.ContainsFunc(opts.Reads, func(read changed.Read) bool { return read.Names(p.rel) })
 	seen := map[string]bool{}
 	var found []finding.Finding
-	trees := openedTrees{opts: opts, dir: p.rel, seen: map[string]bool{}}
+	trees := &openedTrees{opts: opts, dir: p.rel, declared: answered, seen: map[string]bool{}}
 	var unfollowed *writtenBase
 	for _, f := range files {
 		report := func(pos token.Pos, message string) {
@@ -207,14 +209,15 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 				read, where, opts.ConfigFile, pattern, p.rel))
 		}
 	}
-	return found, handKept(opts.Reads, p.rel, unfollowed), nil
+	return found, handKept(opts.Reads, p.rel, unfollowed, trees.answered), nil
 }
 
 // handKept is the entry for the package in dir where a declaration answers for a base that
-// cannot be followed, and nil otherwise.
-func handKept(reads []changed.Read, dir string, unfollowed *writtenBase) []HandKept {
-	if unfollowed == nil {
-		return nil
+// cannot be followed or, failing that, for a tree, and nil otherwise.
+func handKept(reads []changed.Read, dir string, unfollowed *writtenBase, tree string) []HandKept {
+	source := tree
+	if unfollowed != nil {
+		source = "a path built on " + unfollowed.source
 	}
 	var files []string
 	for _, read := range reads {
@@ -222,10 +225,10 @@ func handKept(reads []changed.Read, dir string, unfollowed *writtenBase) []HandK
 			files = append(files, read.Files...)
 		}
 	}
-	if len(files) == 0 {
+	if source == "" || len(files) == 0 {
 		return nil
 	}
-	return []HandKept{{Package: dir, Source: unfollowed.source, Files: files}}
+	return []HandKept{{Package: dir, Source: source, Files: files}}
 }
 
 // aboveThePackage is the root-relative directory a path names from the package in dir, and
@@ -271,15 +274,23 @@ func leadsTo(root, target string) string {
 type openedTrees struct {
 	opts Options
 	dir  string
-	seen map[string]bool
+	// declared is whether a declaration names the package.
+	declared bool
+	seen     map[string]bool
+	// answered is the first tree only part of which the declarations cover.
+	answered string
 }
 
-// report is one finding for each call and directory above the package that no declaration
-// covers.
-func (o openedTrees) report(trees []writtenPath, report func(token.Pos, string)) {
+// report is one finding for each call and directory above the package that a package no
+// declaration names reads.
+func (o *openedTrees) report(trees []writtenPath, report func(token.Pos, string)) {
 	for _, opened := range trees {
 		tree, above := aboveThePackage(o.dir, opened.path)
 		if !above || o.seen[opened.call+" "+tree] || covered(o.opts.Reads, tree, true, o.dir) {
+			continue
+		}
+		if o.declared {
+			o.answered = cmp.Or(o.answered, opened.call+" on a directory above its package")
 			continue
 		}
 		o.seen[opened.call+" "+tree] = true

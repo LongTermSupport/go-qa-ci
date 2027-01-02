@@ -103,7 +103,7 @@ func (e Executor) noteHandKept(packages []testreads.HandKept) error {
 		for i, file := range kept.Files {
 			files[i] = strconv.Quote(file)
 		}
-		if _, err := fmt.Fprintf(e.Stderr, "note[testreads]: %s: a path built on %s is answered by a hand-kept declaration only, which this check cannot tell is complete: files = [%s]\n",
+		if _, err := fmt.Fprintf(e.Stderr, "note[testreads]: %s: %s is answered by a hand-kept declaration only, which this check cannot tell is complete: files = [%s]\n",
 			kept.Package, kept.Source, strings.Join(files, ", ")); err != nil {
 			return fmt.Errorf("writing the note: %w", err)
 		}

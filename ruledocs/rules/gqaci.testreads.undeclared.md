@@ -34,7 +34,9 @@ function returns, in the package or in a package of the module it imports.
 
 `os.DirFS`, `os.OpenRoot`, `filepath.Walk` and `filepath.WalkDir` on a directory above the
 package, written out or on a followed base, read everything below it: the finding asks for a
-declaration of that tree, `**` for the whole project.
+declaration of that tree, `**` for the whole project. Any declaration naming the package answers
+it, as it does for a base found at run time; one that does not cover the tree is a list kept by
+hand, and the `note[testreads]` line names the package.
 
 A base found while the test runs, from `os.Getwd`, `runtime.Caller`, `filepath.Abs(".")` or a
 search built on one of them, cannot be followed. A function returning a string that calls or hands
