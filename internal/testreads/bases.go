@@ -331,15 +331,68 @@ func (u *unit) move(fn *ast.FuncDecl) move {
 	return result
 }
 
-// subtestSpans are the closures the function runs as subtests.
+// subtestSpans are the closures the function runs as subtests: written at the call of Run, or
+// held by a name given to it.
 func subtestSpans(fn *ast.FuncDecl) []span {
 	var found []span
+	add := func(closure *ast.FuncLit) {
+		found = append(found, span{from: closure.Pos(), to: closure.End()})
+	}
+	run, called := map[string]bool{}, map[string]bool{}
 	ast.Inspect(fn, func(node ast.Node) bool {
-		if call, ok := node.(*ast.CallExpr); ok && method(call) == "Run" {
-			for _, arg := range call.Args {
-				if closure, isClosure := arg.(*ast.FuncLit); isClosure {
-					found = append(found, span{from: closure.Pos(), to: closure.End()})
-				}
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if name, isName := call.Fun.(*ast.Ident); isName {
+			called[name.Name] = true
+		}
+		if method(call) != "Run" {
+			return true
+		}
+		for _, arg := range call.Args {
+			switch given := arg.(type) {
+			case *ast.FuncLit:
+				add(given)
+			case *ast.Ident:
+				run[given.Name] = true
+			}
+		}
+		return true
+	})
+	// A closure also called by its name runs in the function's own test too.
+	for _, given := range namedClosures(fn) {
+		if run[given.name] && !called[given.name] {
+			add(given.closure)
+		}
+	}
+	return found
+}
+
+// namedClosure is a closure and the name it is given.
+type namedClosure struct {
+	name    string
+	closure *ast.FuncLit
+}
+
+// namedClosures is each closure the function gives a name.
+func namedClosures(fn *ast.FuncDecl) []namedClosure {
+	var found []namedClosure
+	give := func(name, value ast.Expr) {
+		ident, isName := name.(*ast.Ident)
+		if closure, isClosure := value.(*ast.FuncLit); isName && isClosure {
+			found = append(found, namedClosure{name: ident.Name, closure: closure})
+		}
+	}
+	ast.Inspect(fn, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.AssignStmt:
+			for i := range min(len(n.Lhs), len(n.Rhs)) {
+				give(n.Lhs[i], n.Rhs[i])
+			}
+		case *ast.ValueSpec:
+			for i := range min(len(n.Names), len(n.Values)) {
+				give(n.Names[i], n.Values[i])
 			}
 		}
 		return true

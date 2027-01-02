@@ -45,7 +45,8 @@ search built on one of them, cannot be followed. A function returning a string t
 on one of these, itself or through what it calls, gives such a base. `os.Getwd` after a change to a
 temporary directory does not, where the function makes the change itself or calls a helper that
 always makes it and changes nothing back before it returns (a restore in `t.Cleanup` runs later).
-A change made in a subtest counts only to the end of that subtest.
+A change made in a subtest, a function written at the call of `Run` or held by a name given to
+it and not also called by that name, counts only to the end of that subtest.
 A closure's parameter is that closure's own: it holds what the closure assigns to it, and what a
 call passes to it is not followed. A package whose tests build a path on such a base is
 reported once, until a declaration names the package. The check cannot tell whether that
