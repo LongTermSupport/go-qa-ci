@@ -4,6 +4,7 @@ package testreads
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -165,15 +166,13 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 	answered := slices.ContainsFunc(opts.Reads, func(read changed.Read) bool { return read.Names(p.rel) })
 	seen := map[string]bool{}
 	var found []finding.Finding
-	var kept []HandKept
+	var unfollowed *writtenBase
 	for _, f := range files {
 		report := func(pos token.Pos, message string) {
 			found = append(found, finding.Finding{Rule: builtin.TestReadsUndeclared, Path: path.Join(p.rel, f.name), Line: set.Position(pos).Line, Message: message})
 		}
 		onBases := based(scopes[f.file.Name.Name], f.file)
-		if len(kept) == 0 {
-			kept = handKept(opts.Reads, p.rel, onBases.unfollowed)
-		}
+		unfollowed = cmp.Or(unfollowed, onBases.unfollowed)
 		if unfollowed := onBases.unfollowed; unfollowed != nil && !answered {
 			answered = true
 			report(unfollowed.pos, fmt.Sprintf("the tests of this package build a path on a base this check cannot follow (%s), so what they read is not known and run --changed may not run them; declare what they read in %s: [[test.reads]] files = [...] packages = [%q] (files = [\"**\"] runs them on any change)",
@@ -206,7 +205,7 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 				read, where, opts.ConfigFile, pattern, p.rel))
 		}
 	}
-	return found, kept, nil
+	return found, handKept(opts.Reads, p.rel, unfollowed), nil
 }
 
 // handKept is the entry for the package in dir where a declaration answers for a base that
