@@ -106,6 +106,38 @@ func TestScanReportsTheImportsOfAFileThatDoesNotParse(t *testing.T) {
 	}
 }
 
+// The parser gives up on a file with many errors, or one nested too deep, and keeps nothing of
+// it; go still reads its imports.
+func TestScanReportsTheImportsOfAFileTheParserGivesUpOn(t *testing.T) {
+	const header = "package main\n\nimport _ \"example.com/fixture/shown\"\n\n"
+	for name, body := range map[string]string{
+		"many errors": strings.Repeat("func f() { ) }\n", 30),
+		"deep nesting": "var x = " + strings.Repeat("(", 200000) + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := goProject(t, map[string]string{"go.mod": fixtureMod, "main.go": header + body, "local/real/real.go": heldSource})
+			symlink(t, dir, filepath.Join("local", "real"), "shown")
+			got := unread(t, dir, suppression.Options{Ignored: []string{"local/"}})
+			if !slices.Equal(got, []string{"main.go"}) {
+				t.Errorf("got %v, want main.go", got)
+			}
+		})
+	}
+}
+
+// ./... takes a package whose own directory is named vendor, so go test builds its tests.
+func TestScanReportsATestLinkOfAPackageNamedVendor(t *testing.T) {
+	dir := goProject(t, map[string]string{
+		"go.mod": fixtureMod, "main.go": importing("example.com/fixture/pkg/vendor"),
+		"local/real": heldSource, "pkg/vendor/other.go": heldSource,
+	})
+	symlink(t, dir, filepath.Join("..", "..", "local", "real"), filepath.FromSlash("pkg/vendor/real_test.go"))
+	got := unread(t, dir, suppression.Options{Ignored: []string{"local/"}, Exclude: []string{"pkg/vendor"}})
+	if !slices.Equal(got, []string{"main.go"}) {
+		t.Errorf("got %v, want main.go", got)
+	}
+}
+
 // go builds more kinds of file than Go, C and assembly from a package directory.
 func TestScanReportsALinkOfEveryKindGoBuilds(t *testing.T) {
 	for _, extension := range []string{
