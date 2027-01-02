@@ -2,6 +2,24 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.31.0 (2027-01-02)
+
+**Breaking:** `gqaci.testreads.undeclared` reports reads that passed before.
+
+### Changed
+
+- **A written path through a symbolic link is reported** as the file or directory of the project it
+  leads to. One leading out of the project or to what git ignores is not.
+- **A testdata directory holding a file another package embeds is reported,** and the finding says
+  which change the package does not run on.
+- **`os.Getwd` is reported again after a helper that changes back,** or that changes to a temporary
+  directory only in a subtest or a branch. A change made in a subtest counts to its end only.
+- **A closure's parameter is the closure's own:** it no longer hides the base of the same name
+  outside it, and what the closure assigns to it is followed. A path built in a closure on its
+  parameter alone is no longer followed to the outer value of that name.
+- **The test step heads a failed run "the test run did not pass in <module>",** since a
+  slow-package block fails a run whose tests all passed.
+
 ## v0.30.1 (2027-01-02)
 
 ### Fixed
