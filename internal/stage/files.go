@@ -161,6 +161,21 @@ func projectFiles(handle *os.Root, rootDir string) ([]string, error) {
 	return files, nil
 }
 
+// ProjectFiles lists the project's files as the stages see them: what git would publish inside a
+// work tree, every file outside the .git directory otherwise.
+func ProjectFiles(rootDir string) (files []string, err error) {
+	handle, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return nil, fmt.Errorf("open root: %w", err)
+	}
+	defer func() {
+		if closeErr := handle.Close(); err == nil && closeErr != nil {
+			err = fmt.Errorf("close root: %w", closeErr)
+		}
+	}()
+	return projectFiles(handle, rootDir)
+}
+
 func walk(handle *os.Root) ([]string, error) {
 	var files []string
 	err := fs.WalkDir(handle.FS(), ".", func(name string, entry fs.DirEntry, err error) error {

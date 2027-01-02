@@ -213,8 +213,8 @@ func (c Config) readProblems() []string {
 			problems = append(problems, "test.reads needs both files and packages")
 		}
 		for _, pattern := range read.Files {
-			if !filepath.IsLocal(pattern) || glob.Valid(pattern) != nil {
-				problems = append(problems, fmt.Sprintf("test.reads files entry %q must be a path pattern inside the root", pattern))
+			if !filepath.IsLocal(pattern) || path.Clean(pattern) != pattern || glob.Valid(pattern) != nil {
+				problems = append(problems, fmt.Sprintf("test.reads files entry %q must be a path pattern inside the root, written without ./ or a trailing slash", pattern))
 			}
 		}
 		for _, dir := range read.Packages {

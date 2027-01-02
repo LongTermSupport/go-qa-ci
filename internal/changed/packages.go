@@ -192,8 +192,24 @@ func (s packageSet) named(dirs []string) ([]string, error) {
 	return slices.Compact(importPaths), nil
 }
 
-// declared resolves the packages entries of declared reads to import paths. An entry that names no
-// package adds nothing here: the analyzers step reports it on a run over the whole project.
+// checkReads refuses a declaration whose packages entry names no package, which would otherwise
+// select nothing and count its files as read.
+func (s packageSet) checkReads(reads []Read) error {
+	for _, read := range reads {
+		for _, entry := range read.Packages {
+			named := false
+			for dir := range s.byDir {
+				named = named || NamesDir(entry, dir)
+			}
+			if !named {
+				return fmt.Errorf("test.reads packages entry %q names no package of the workspace", entry)
+			}
+		}
+	}
+	return nil
+}
+
+// declared resolves the packages entries of declared reads to import paths.
 func (s packageSet) declared(entries []string) []string {
 	var importPaths []string
 	for dir, pkg := range s.byDir {

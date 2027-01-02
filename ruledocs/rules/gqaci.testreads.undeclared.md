@@ -27,8 +27,10 @@ from the project root (`**` for any depth); a directory is covered by a pattern 
 
 ## Limits
 
-Only a path written out is seen. One built at run time, from a root the test looks for, from the
-environment, or a script that reads further files, is not: declare those by hand. The summary of a
+Only a path written out from the package's directory is seen: `"../x"`, or a `Join` whose leading
+arguments are string literals starting `".."`. `filepath.Join(root, "x")` is not seen, whether
+`root` is a variable or a constant, nor is a path from the environment, a file a script reads in
+turn, or a file of the package's own directory named without `..`: declare those by hand. The summary of a
 `--changed` run names the changed files that no package is known to read.
 
 ## Suppression

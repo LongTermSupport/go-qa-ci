@@ -190,6 +190,9 @@ func Compute(ctx context.Context, opts Options) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := packages.checkReads(opts.Reads); err != nil {
+		return nil, err
+	}
 	named, err := packages.named(opts.Also)
 	if err != nil {
 		return nil, err

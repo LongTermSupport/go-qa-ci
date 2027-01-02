@@ -22,9 +22,9 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/changed"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
-	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 	"github.com/LongTermSupport/go-qa-ci/internal/relpath"
+	"github.com/LongTermSupport/go-qa-ci/internal/stage"
 )
 
 // Options says what to check.
@@ -73,7 +73,7 @@ type tree struct {
 // filepath.Join("..", "x"), and resolves it from the package's directory, where go test runs the
 // tests. A path built at run time is not seen.
 func Check(ctx context.Context, opts Options) (Result, error) {
-	project, err := listFiles(ctx, opts.Root)
+	project, err := listFiles(opts.Root)
 	if err != nil {
 		return Result{}, err
 	}
@@ -125,7 +125,8 @@ func undeclared(opts Options, project tree, dirOf map[string]string, p pkg) ([]f
 				continue
 			}
 			seen[target] = true
-			pattern := target
+			// The declaration takes patterns, so a name holding wildcard characters is escaped.
+			pattern := escapeGlob.Replace(target)
 			if isDir {
 				pattern += "/**"
 			}
@@ -139,16 +140,21 @@ func undeclared(opts Options, project tree, dirOf map[string]string, p pkg) ([]f
 	return found, nil
 }
 
-// selectedAnyway reports whether a change of target runs the package in dir with no declaration.
+// escapeGlob escapes the characters a path pattern reads as wildcards.
+var escapeGlob = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`)
+
+// selectedAnyway reports whether target needs no declaration: a change of it runs the package in
+// dir anyway (a Go file of the package or of one it imports, a file that widens the run), or it is
+// a directory the package lies in.
 func selectedAnyway(dir, target string, isDir bool, selected map[string]bool) bool {
 	switch {
-	case within(dir, target) || within(target, dir):
-		// The package's own files, and a directory above it, which is a base for paths.
+	case within(target, dir):
+		// A directory at or above the package, which is a base for paths.
 		return true
 	case changed.Widens(target):
 		return true
 	case isDir:
-		return selected[target]
+		return false
 	default:
 		return path.Ext(target) == ".go" && selected[path.Dir(target)]
 	}
@@ -262,10 +268,9 @@ func stale(opts Options, project tree, packages []pkg) []finding.Finding {
 	return found
 }
 
-// listFiles is the files git would publish. Outside a git work tree there are none, and nothing
-// to narrow a run by.
-func listFiles(ctx context.Context, root string) (tree, error) {
-	names, err := gitscope.Files(ctx, root)
+// listFiles is the project's files and the directories holding them.
+func listFiles(root string) (tree, error) {
+	names, err := stage.ProjectFiles(root)
 	if err != nil {
 		return tree{}, fmt.Errorf("listing the project's files: %w", err)
 	}

@@ -59,6 +59,33 @@ func TestOutsideAGitWorkTreeTheFilesAreStillThere(t *testing.T) {
 	}
 }
 
+// The declaration a finding names covers the file it names, whatever characters the name holds.
+func TestTheNamedDeclarationMatchesAFileWithWildcardCharacters(t *testing.T) {
+	dir := project(t, testOf(`t.Log("../../data/[id].json")`))
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data", "[id].json"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts := testreads.Options{Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml"}
+	found, err := testreads.Check(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found.Undeclared) != 1 || !strings.Contains(found.Undeclared[0].Message, `files = ["data/\\[id].json"]`) {
+		t.Fatalf("got %v", found.Undeclared)
+	}
+	opts.Reads = []changed.Read{{Files: []string{`data/\[id].json`}, Packages: []string{"tests/reads"}}}
+	declared, err := testreads.Check(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(declared.Undeclared) != 0 || len(declared.Stale) != 0 {
+		t.Fatalf("got %v, stale %v", declared.Undeclared, declared.Stale)
+	}
+}
+
 func check(t *testing.T, source string, reads ...changed.Read) testreads.Result {
 	t.Helper()
 	result, err := testreads.Check(t.Context(), testreads.Options{
