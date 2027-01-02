@@ -38,6 +38,7 @@ func TestATreeThatNeedsNoDeclarationIsNotReported(t *testing.T) {
 		"a temporary directory":     `_ = os.DirFS(t.TempDir())`,
 		"after a change of it":      "t.Chdir(t.TempDir())\n\t_ = os.DirFS(\"..\")",
 		"a call that reads no tree": `_, _ = os.Stat("../..")`,
+		"out of the project":        `_ = os.DirFS("../../..")`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := check(t, source("func TestX(t *testing.T) {\n\t"+body+"\n}")).Undeclared; len(got) != 0 {
@@ -63,5 +64,29 @@ func TestAPartialDeclarationAnswersForATreeAndIsNamedAsHandKept(t *testing.T) {
 	want := []testreads.HandKept{{Package: "tests/reads", Source: "os.DirFS on a directory above its package", Files: []string{"scripts/**"}}}
 	if len(got.Undeclared) != 0 || !reflect.DeepEqual(got.HandKept, want) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// A sibling is not above the package: it is judged as a written path, not as a tree.
+func TestASiblingDirectoryIsNoTreeAboveThePackage(t *testing.T) {
+	for _, found := range check(t, source("func TestX(t *testing.T) { _ = os.DirFS(\"../../leaf\") }")).Undeclared {
+		if strings.Contains(found.Message, "on a directory above its package") {
+			t.Fatalf("got %v", found)
+		}
+	}
+}
+
+func TestADeclarationCoveringTheTreeIsNotHandKept(t *testing.T) {
+	reads := changed.Read{Files: []string{"tests/**"}, Packages: []string{"tests/reads"}}
+	got := check(t, source("func TestX(t *testing.T) { _ = os.DirFS(\"..\") }"), reads)
+	if len(got.Undeclared) != 0 || len(got.HandKept) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestATreeOpenedTwiceIsReportedOnce(t *testing.T) {
+	body := "func TestX(t *testing.T) {\n\t_ = os.DirFS(\"..\")\n\t_ = os.DirFS(\"..\")\n}"
+	if got := check(t, source(body)).Undeclared; len(got) != 1 {
+		t.Fatalf("got %v", got)
 	}
 }

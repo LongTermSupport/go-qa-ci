@@ -30,3 +30,15 @@ func TestAPackageGitIgnoresIsNotNamed(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// A finding would name the ignored directory and ask for a declaration of a package the
+// project does not hold.
+func TestATreeAPackageGitIgnoresOpensIsNotReported(t *testing.T) {
+	got := checkWith(t, source("func TestX(t *testing.T) {}"), map[string]string{
+		".gitignore":            "tests/local/\n",
+		"tests/local/x_test.go": source(`func TestX(t *testing.T) { _ = os.DirFS("..") }`),
+	}).Undeclared
+	if len(got) != 0 {
+		t.Fatalf("got %v", got)
+	}
+}
