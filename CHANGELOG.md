@@ -2,6 +2,23 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.28.0 (2027-01-02)
+
+A project that passed before can fail: more symbolic links into what git ignores, into `.git` or out
+of the project are now refused.
+
+### Fixed
+
+- **An import read through such a link is refused.** This covers a linked directory, a link under
+  `testdata`, a vendor tree or a `scan_exclude` glob that an import reaches, and a `replace` or
+  `go.work` directory that is a link out of the project. go read what the link led to, and the build
+  and lint tools can quote it into the log. A link to files the project holds, and a link nothing
+  imports, are not refused.
+- **Such a link among the other files the tools read is refused.** This covers the other kinds go
+  builds from (C, assembly, Fortran and the rest), `go.sum`, `go.work.sum`, `sgconfig.yml`, and the
+  ast-grep rules, rule tests and utility rules it names, whether or not a Go package is beside them.
+  A dangling or absolute link among them is refused too, as for Go files.
+
 ## v0.27.0 (2027-01-01)
 
 A project that passed before can fail: a scanned file that is a link into `.git` is now refused.
