@@ -1,10 +1,13 @@
 package testreads_test
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/changed"
+	"github.com/LongTermSupport/go-qa-ci/internal/launch/launchtest"
 	"github.com/LongTermSupport/go-qa-ci/internal/testreads"
 )
 
@@ -41,4 +44,127 @@ func TestATreeAPackageGitIgnoresOpensIsNotReported(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("got %v", got)
 	}
+}
+
+// A package whose files are all links holds no published regular file, and git does not ignore
+// it: its name is in the repository.
+func TestAPackageOfLinkedFilesAloneIsNamed(t *testing.T) {
+	dir := project(t, source("func TestX(t *testing.T) {}"))
+	for _, made := range []string{"shared", "tests/linked"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(made)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shared", "x_test.go.txt"), []byte(source(runtimeBase)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../shared/x_test.go.txt", filepath.Join(dir, "tests", "linked", "x_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	result, err := testreads.Check(t.Context(), testreads.Options{
+		Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml",
+		Reads: []changed.Read{{Files: []string{"scripts/**"}, Packages: []string{"tests/..."}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []testreads.HandKept{{Package: "tests/linked", Source: "a path built on os.Getwd", Files: []string{"scripts/**"}}}
+	if !reflect.DeepEqual(result.HandKept, want) {
+		t.Fatalf("got %+v", result.HandKept)
+	}
+}
+
+// TestMain's change of directory is known in TestMain and not in the tests it runs.
+func TestATreeCallAfterTestMainMovesIsReportedOutsideTestMainOnly(t *testing.T) {
+	const moves = "func TestMain(m *testing.M) {\n\tdir, _ := os.MkdirTemp(\"\", \"x\")\n\t_ = os.Chdir(dir)\n"
+	for name, row := range map[string]struct {
+		decls string
+		want  int
+	}{
+		"in a test":   {moves + "\tm.Run()\n}\n\nfunc TestX(t *testing.T) { _ = os.DirFS(\"..\") }", 1},
+		"in TestMain": {moves + "\t_ = os.DirFS(\"..\")\n\tm.Run()\n}", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := check(t, source(row.decls)).Undeclared; len(got) != row.want {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+}
+
+// A package holding nothing git would publish has a name the repository need not hold.
+func TestAPackageWithNothingPublishedIsNotNamed(t *testing.T) {
+	gitInit := func(t *testing.T, dir string) {
+		t.Helper()
+		cmd := launchtest.Command(t, "git", "init", "-q")
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v\n%s", err, out)
+		}
+	}
+	write := func(t *testing.T, name, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, arrange := range map[string]func(t *testing.T, dir string){
+		"an empty directory beside the ignored file": func(t *testing.T, dir string) {
+			t.Helper()
+			write(t, filepath.Join(dir, ".gitignore"), "*_local_test.go\n")
+			if err := os.MkdirAll(filepath.Join(dir, "tests", "p", "empty"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a repository beside the ignored file": func(t *testing.T, dir string) {
+			t.Helper()
+			write(t, filepath.Join(dir, ".gitignore"), "*_local_test.go\n")
+			write(t, filepath.Join(dir, "tests", "p", "nested", "a.txt"), "a\n")
+			gitInit(t, filepath.Join(dir, "tests", "p", "nested"))
+		},
+		"a project an enclosing repository ignores": func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+				t.Fatal(err)
+			}
+			gitInit(t, filepath.Dir(dir))
+			write(t, filepath.Join(filepath.Dir(dir), ".gitignore"), filepath.Base(dir)+"/\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := project(t, source("func TestX(t *testing.T) {}"))
+			write(t, filepath.Join(dir, "tests", "p", "a_local_test.go"), source(runtimeBase))
+			arrange(t, dir)
+			if got := handKeptIn(t, dir); got != nil {
+				t.Fatalf("got %+v", got)
+			}
+		})
+	}
+}
+
+// Outside git nothing is ignored.
+func TestAPackageOutsideAGitWorkTreeIsNamed(t *testing.T) {
+	dir := project(t, source(runtimeBase))
+	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if got := handKeptIn(t, dir); len(got) != 1 || got[0].Package != "tests/reads" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// handKeptIn is what the project at dir answers by hand, every package under tests declared.
+func handKeptIn(t *testing.T, dir string) []testreads.HandKept {
+	t.Helper()
+	result, err := testreads.Check(t.Context(), testreads.Options{
+		Root: dir, Modules: []string{""}, ConfigFile: "qa/go-qa.toml",
+		Reads: []changed.Read{{Files: []string{"scripts/**"}, Packages: []string{"tests/..."}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.HandKept
 }

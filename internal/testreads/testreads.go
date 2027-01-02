@@ -22,6 +22,7 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/changed"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
+	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 	"github.com/LongTermSupport/go-qa-ci/internal/relpath"
 	"github.com/LongTermSupport/go-qa-ci/internal/stage"
@@ -96,6 +97,14 @@ type pkg struct {
 type tree struct {
 	files map[string]bool
 	dirs  map[string]bool
+	// published are the directories holding something git would publish, a link included; nil
+	// outside git, where nothing is ignored.
+	published map[string]bool
+}
+
+// publishes reports whether the repository holds the directory's name, or would.
+func (t tree) publishes(dir string) bool {
+	return dir == "." || t.published == nil || t.published[dir]
 }
 
 // Check reads the test files of every package. It sees a path written out, "../x" or
@@ -116,6 +125,10 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 		packages = append(packages, found...)
 	}
 	index := indexOf(packages)
+	project.published, err = publishedDirs(ctx, opts.Root)
+	if err != nil {
+		return Result{}, err
+	}
 	var result Result
 	for _, p := range packages {
 		found, kept, checkErr := undeclared(opts, project, index, p)
@@ -123,8 +136,8 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 			return Result{}, checkErr
 		}
 		result.Undeclared = append(result.Undeclared, found...)
-		// go list also reports packages git ignores, which are no part of the project.
-		if p.rel == "." || project.dirs[p.rel] {
+		// go list also reports packages git ignores, whose names the repository need not hold.
+		if project.publishes(p.rel) {
 			result.HandKept = append(result.HandKept, kept...)
 		}
 	}
@@ -484,6 +497,30 @@ func stale(opts Options, project tree, packages []pkg) []finding.Finding {
 		}
 	}
 	return found
+}
+
+// publishedDirs is every directory under root holding something git would publish, nil where root
+// is in no git work tree.
+func publishedDirs(ctx context.Context, root string) (map[string]bool, error) {
+	inside, err := gitscope.InsideWorkTree(ctx, root)
+	if err != nil || !inside {
+		return nil, err
+	}
+	names, err := gitscope.Files(ctx, root)
+	if err != nil {
+		return nil, fmt.Errorf("listing what git would publish: %w", err)
+	}
+	found := map[string]bool{}
+	for _, name := range names {
+		// A repository inside this one is listed as a directory: no file of this one.
+		if strings.HasSuffix(name, "/") {
+			continue
+		}
+		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+			found[dir] = true
+		}
+	}
+	return found, nil
 }
 
 // listFiles is the project's files and the directories holding them.

@@ -58,8 +58,8 @@ the run's summary. A package that reads anywhere in the module can declare
 Not seen: a base found while the test runs and passed to one of those four calls as it is, with
 nothing joined to it; a change of the working directory into `testdata` or another directory of
 the project, after which a relative directory is still read from the package's own; a change to
-a temporary directory made in `TestMain`, after which one of those calls on a relative directory
-is still reported;
+a temporary directory made in `TestMain`, which is taken into account in `TestMain` itself only,
+so that one of those calls on a relative directory elsewhere is still reported;
 a path from the environment, from a method or from a package outside the module, a read
 inside a helper of another package or of a file that is not `_test.go`, a file a script reads in
 turn, and a file of the package's own directory named in a literal without `..`.

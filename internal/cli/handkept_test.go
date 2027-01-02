@@ -32,9 +32,10 @@ func TestRunLimitedToAPathStillNamesTheHandKeptPackages(t *testing.T) {
 	dir := module(t, "[[test.reads]]\nfiles = [\"data/**\"]\npackages = [\"p\"]\n")
 	writeIn(t, dir, "p/p.go", "// Package p is a fixture.\npackage p\n")
 	writeIn(t, dir, "p/p_test.go", handKeptTest)
+	writeIn(t, dir, "q/q.go", "// Package q is a fixture.\npackage q\n")
 	writeIn(t, dir, "data/x.txt", "x\n")
 	gitIn(t, dir, "init")
-	code, out, errOut := run("--root", dir, "run", "-p", filepath.Join(dir, "p"), "-t", "analyzers")
+	code, out, errOut := run("--root", dir, "run", "-p", filepath.Join(dir, "q"), "-t", "analyzers")
 	if code != 0 || !strings.Contains(errOut, "note[testreads]: p: ") {
 		t.Errorf("exit %d\n%s\n%s", code, out, errOut)
 	}
