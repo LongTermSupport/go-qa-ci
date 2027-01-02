@@ -72,7 +72,8 @@ func (l *locals) fields(fields *ast.FieldList, body *ast.BlockStmt, of ast.Node)
 
 func (l *locals) add(expr ast.Expr, from, to token.Pos) {
 	if name, ok := expr.(*ast.Ident); ok {
-		l.spans[name.Name] = append(l.spans[name.Name], span{from: from, to: to})
+		// The declaring name is the function's own too, though its scope begins after it.
+		l.spans[name.Name] = append(l.spans[name.Name], span{from: name.Pos(), to: name.End()}, span{from: from, to: to})
 	}
 }
 
