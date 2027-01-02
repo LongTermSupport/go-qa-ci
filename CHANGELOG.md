@@ -2,6 +2,26 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.33.0 (2027-01-02)
+
+**Breaking:** `gqaci.testreads.undeclared` reports reads that passed before.
+
+### Changed
+
+- **A closure held by a local name and given to `t.Run` is a subtest,** like one written at the
+  call: a change to a temporary directory made in it counts only to its end, so an `os.Getwd`
+  after it in the parent test is reported. Not where the function also calls it by that name.
+- **A package whose test files are all symbolic links gets the finding for a tree it walks or
+  opens above itself.** It was treated as a package git ignores.
+
+### Fixed
+
+- A `[[test.reads]]` `files` pattern matches a symbolic link git would publish.
+- The `note[testreads]` lines also name a package whose files are all links, and name a package
+  only where git would publish something under it, or it is the project root.
+- The finding for a file embedded by another package says so only for the package's own
+  `testdata`.
+
 ## v0.32.0 (2027-01-02)
 
 **Breaking:** `gqaci.testreads.undeclared` reports a tree opened above the package.
