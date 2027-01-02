@@ -42,11 +42,17 @@ func scanGo(name string, data []byte) fileScan {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, name, data, parser.ParseComments)
 	if err != nil {
-		// go reads the imports of a file whatever follows them, and loads what they name.
+		// go reads the imports of a file whatever follows them, and loads what they name. The
+		// parser gives up on a file with many errors and keeps nothing, so the imports are read
+		// alone; what is wrong with those is in the error already reported.
 		broken := unparseable(err)
-		if file != nil {
-			broken.imports = importsOf(fset, name, file)
+		headerSet := token.NewFileSet()
+		header, headerErr := parser.ParseFile(headerSet, name, data, parser.ImportsOnly)
+		if header == nil {
+			broken.problem = headerErr.Error()
+			return broken
 		}
+		broken.imports = importsOf(headerSet, name, header)
 		return broken
 	}
 	var found []Suppression

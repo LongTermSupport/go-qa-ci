@@ -81,8 +81,9 @@ func withheldBelow(top, dir string, ignored []string) string {
 }
 
 // builtByImport reports whether go reads the file of an imported package's directory: by its
-// extension, and not a name it ignores. A test file of a package below testdata or a vendor tree
-// is never built, since ./... takes no such package.
+// extension, and not a name it ignores. A test file of a package in testdata or below a vendor
+// directory is never built, since ./... takes no such package. A package whose own directory is
+// named vendor is one it does take.
 func builtByImport(top, dir, name string) bool {
 	if !slices.Contains(builtExtensions, filepath.Ext(name)) || !compiled(name) {
 		return false
@@ -95,7 +96,7 @@ func builtByImport(top, dir, name string) bool {
 		return true
 	}
 	parts := strings.Split(filepath.ToSlash(fromTop), "/")
-	return !slices.Contains(parts, "testdata") && !slices.Contains(parts, vendorDir)
+	return !slices.Contains(parts, "testdata") && !slices.Contains(parts[:len(parts)-1], vendorDir)
 }
 
 // withheld is withheldBelow for one path. A path that is outside the project by its own name, as
