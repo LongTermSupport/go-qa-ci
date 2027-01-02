@@ -22,6 +22,7 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/changed"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
+	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 	"github.com/LongTermSupport/go-qa-ci/internal/relpath"
 	"github.com/LongTermSupport/go-qa-ci/internal/stage"
@@ -116,6 +117,10 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 		packages = append(packages, found...)
 	}
 	index := indexOf(packages)
+	ignored, err := gitscope.Ignored(ctx, opts.Root)
+	if err != nil {
+		return Result{}, fmt.Errorf("listing what git ignores: %w", err)
+	}
 	var result Result
 	for _, p := range packages {
 		found, kept, checkErr := undeclared(opts, project, index, p)
@@ -123,8 +128,8 @@ func Check(ctx context.Context, opts Options) (Result, error) {
 			return Result{}, checkErr
 		}
 		result.Undeclared = append(result.Undeclared, found...)
-		// go list also reports packages git ignores, which are no part of the project.
-		if p.rel == "." || project.dirs[p.rel] {
+		// go list also reports packages git ignores, whose names the repository need not hold.
+		if !gitscope.Under(p.rel, ignored) {
 			result.HandKept = append(result.HandKept, kept...)
 		}
 	}
