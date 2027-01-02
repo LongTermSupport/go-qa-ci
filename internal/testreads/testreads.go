@@ -150,6 +150,7 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 	answered := slices.ContainsFunc(opts.Reads, func(read changed.Read) bool { return read.Names(p.rel) })
 	seen := map[string]bool{}
 	var found []finding.Finding
+	trees := openedTrees{opts: opts, dir: p.rel, seen: map[string]bool{}}
 	for _, f := range files {
 		report := func(pos token.Pos, message string) {
 			found = append(found, finding.Finding{Rule: builtin.TestReadsUndeclared, Path: path.Join(p.rel, f.name), Line: set.Position(pos).Line, Message: message})
@@ -160,19 +161,7 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 			report(unfollowed.pos, fmt.Sprintf("the tests of this package build a path on a base this check cannot follow (%s), so what they read is not known and run --changed may not run them; declare what they read in %s: [[test.reads]] files = [...] packages = [%q] (files = [\"**\"] runs them on any change)",
 				unfollowed.source, opts.ConfigFile, p.rel))
 		}
-		for _, opened := range onBases.trees {
-			tree, above := aboveThePackage(p.rel, opened.path)
-			if !above || seen[opened.call+" "+tree] || covered(opts.Reads, tree, true, p.rel) {
-				continue
-			}
-			seen[opened.call+" "+tree] = true
-			pattern := "**"
-			if tree != "." {
-				pattern = escapeGlob.Replace(tree) + "/**"
-			}
-			report(opened.pos, fmt.Sprintf("this test reads every file under %s (%s on a directory above its package), so run --changed does not run it when only such a file changes; declare it in %s: [[test.reads]] files = [%q] packages = [%q]",
-				tree, opened.call, opts.ConfigFile, pattern, p.rel))
-		}
+		trees.report(onBases.trees, report)
 		for _, written := range slices.Concat(constantPaths(f.file), onBases.paths) {
 			target, link := named(opts.Root, project, path.Join(p.rel, written.path))
 			isFile, isDir := project.files[target], project.dirs[target]
@@ -240,6 +229,31 @@ func leadsTo(root, target string) string {
 		return ""
 	}
 	return led
+}
+
+// openedTrees judges the directories the tests of the package in dir open or walk.
+type openedTrees struct {
+	opts Options
+	dir  string
+	seen map[string]bool
+}
+
+// report is one finding for each call and directory above the package that no declaration
+// covers.
+func (o openedTrees) report(trees []writtenPath, report func(token.Pos, string)) {
+	for _, opened := range trees {
+		tree, above := aboveThePackage(o.dir, opened.path)
+		if !above || o.seen[opened.call+" "+tree] || covered(o.opts.Reads, tree, true, o.dir) {
+			continue
+		}
+		o.seen[opened.call+" "+tree] = true
+		pattern := "**"
+		if tree != "." {
+			pattern = escapeGlob.Replace(tree) + "/**"
+		}
+		report(opened.pos, fmt.Sprintf("this test reads every file under %s (%s on a directory above its package), so run --changed does not run it when only such a file changes; declare it in %s: [[test.reads]] files = [%q] packages = [%q]",
+			tree, opened.call, o.opts.ConfigFile, pattern, o.dir))
+	}
 }
 
 // escapeGlob escapes the characters a path pattern reads as wildcards.
