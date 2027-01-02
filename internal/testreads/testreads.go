@@ -183,12 +183,6 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 	return found, nil
 }
 
-// parsed is a test file of a package.
-type parsed struct {
-	name string
-	file *ast.File
-}
-
 // escapeGlob escapes the characters a path pattern reads as wildcards.
 var escapeGlob = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`)
 
