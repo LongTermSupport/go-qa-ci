@@ -22,6 +22,7 @@ import (
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/changed"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
+	"github.com/LongTermSupport/go-qa-ci/internal/gitscope"
 	"github.com/LongTermSupport/go-qa-ci/internal/launch"
 	"github.com/LongTermSupport/go-qa-ci/internal/relpath"
 )
@@ -261,17 +262,15 @@ func stale(opts Options, project tree, packages []pkg) []finding.Finding {
 	return found
 }
 
-// listFiles is the files git tracks or would add.
+// listFiles is the files git would publish. Outside a git work tree there are none, and nothing
+// to narrow a run by.
 func listFiles(ctx context.Context, root string) (tree, error) {
-	out, err := output(ctx, root, "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	names, err := gitscope.Files(ctx, root)
 	if err != nil {
-		return tree{}, err
+		return tree{}, fmt.Errorf("listing the project's files: %w", err)
 	}
 	found := tree{files: map[string]bool{}, dirs: map[string]bool{}}
-	for name := range strings.SplitSeq(string(out), "\x00") {
-		if name == "" {
-			continue
-		}
+	for _, name := range names {
 		found.files[name] = true
 		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
 			found.dirs[dir] = true

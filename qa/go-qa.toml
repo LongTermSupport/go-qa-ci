@@ -40,10 +40,6 @@ packages = ["internal/config"]
 files = ["docs/astgrep.md"]
 packages = ["internal/astgrep"]
 
-[[test.reads]]
-files = ["sgconfig.yml"]
-packages = ["tests/selfgate"]
-
 [tools]
 # Mutation testing is off: gremlins is pinned in tools.lock, but no mutation run of this
 # repository has been held to a threshold yet (docs/CONFORMANCE.md, 8.2).
