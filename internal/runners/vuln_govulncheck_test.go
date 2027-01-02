@@ -9,6 +9,9 @@ import (
 	"slices"
 	"testing"
 
+	"golang.org/x/mod/module"
+	"golang.org/x/mod/zip"
+
 	"github.com/LongTermSupport/go-qa-ci/internal/runners"
 	"github.com/LongTermSupport/go-qa-ci/internal/tooltest"
 )
@@ -63,21 +66,69 @@ func TestGovulncheckReachesTheCallsOfTests(t *testing.T) {
 		"internal_test.go": "package held\n\nimport (\n\t\"encoding/ascii85\"\n\t\"strings\"\n\t\"testing\"\n)\n\n" +
 			"func TestInPackage(t *testing.T) { t.Log(strings.ToLower(Name()), ascii85.MaxEncodedLen(1)) }\n",
 	}
-	location := url.URL{Scheme: "file", Path: filepath.ToSlash(database)}
+	location := fileURL(database)
 	t.Run("beside an external test", func(t *testing.T) {
-		wantReached(t, location.String(), writeFiles(t, sources), external, inPackage, alone)
+		wantReached(t, location, writeFiles(t, sources), external, inPackage, alone)
 	})
 	delete(sources, "external_test.go")
 	t.Run("in-package tests alone", func(t *testing.T) {
-		wantReached(t, location.String(), writeFiles(t, sources), inPackage, alone)
+		wantReached(t, location, writeFiles(t, sources), inPackage, alone)
 	})
 }
 
+// The upstream report's shape in full: the vulnerable package is of a required module, and only a
+// test in the package it tests imports it. The module is served from a directory, so nothing is
+// fetched.
+func TestGovulncheckReachesAModuleOnlyAnInPackageTestImports(t *testing.T) {
+	_, lookErr := exec.LookPath("govulncheck")
+	tooltest.Require(t, "govulncheck", lookErr)
+	const id = "GO-2000-0004"
+	dep := module.Version{Path: "example.com/dep", Version: "v1.0.0"}
+	const manifest = "module example.com/dep\n\ngo 1.26\n"
+	source := writeFiles(t, map[string]string{"go.mod": manifest, "dep.go": "package dep\n\nfunc Do() {}\n"})
+	var archive bytes.Buffer
+	if err := zip.CreateFromDir(&archive, dep, source); err != nil {
+		t.Fatal(err)
+	}
+	proxy := writeFiles(t, map[string]string{
+		"example.com/dep/@v/list":        dep.Version + "\n",
+		"example.com/dep/@v/v1.0.0.info": `{"Version":"v1.0.0","Time":"2000-01-01T00:00:00Z"}`,
+		"example.com/dep/@v/v1.0.0.mod":  manifest,
+		"example.com/dep/@v/v1.0.0.zip":  archive.String(),
+	})
+	database := writeFiles(t, map[string]string{
+		"index/db.json":      `{"modified":"2000-01-01T00:00:00Z"}`,
+		"index/modules.json": `[{"path":"example.com/dep","vulns":[{"id":"` + id + `","modified":"2000-01-01T00:00:00Z"}]}]`,
+		"ID/" + id + ".json": `{"schema_version":"1.3.1","id":"` + id + `","modified":"2000-01-01T00:00:00Z",` +
+			`"published":"2000-01-01T00:00:00Z","summary":"Do","details":"Do",` +
+			`"affected":[{"package":{"name":"example.com/dep","ecosystem":"Go"},` +
+			`"ranges":[{"type":"SEMVER","events":[{"introduced":"0"}]}],` +
+			`"ecosystem_specific":{"imports":[{"path":"example.com/dep","symbols":["Do"]}]}}]}`,
+	})
+	for name, value := range map[string]string{
+		"GOPROXY": fileURL(proxy), "GOSUMDB": "off", "GOPRIVATE": "", "GONOPROXY": "", "GOWORK": "off",
+		"GOTOOLCHAIN": "local", "GOMODCACHE": t.TempDir(), "GOFLAGS": "-mod=mod -modcacherw",
+	} {
+		t.Setenv(name, value)
+	}
+	fixture := writeFiles(t, map[string]string{
+		"go.mod":           "module example.com/fixture\n\ngo 1.26\n\nrequire example.com/dep v1.0.0\n",
+		"held.go":          "package held\n",
+		"internal_test.go": "package held\n\nimport (\n\t\"testing\"\n\n\t\"example.com/dep\"\n)\n\nfunc TestInPackage(*testing.T) { dep.Do() }\n",
+	})
+	wantReached(t, fileURL(database), fixture, id)
+}
+
+func fileURL(dir string) string {
+	location := url.URL{Scheme: "file", Path: filepath.ToSlash(dir)}
+	return location.String()
+}
+
 // wantReached runs govulncheck over the module and holds it to the advisories it should reach.
-func wantReached(t *testing.T, database, module string, want ...string) {
+func wantReached(t *testing.T, database, dir string, want ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "govulncheck", "-db", database, "-format", "json", "-test", "./...")
-	cmd.Dir = module
+	cmd.Dir = dir
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
