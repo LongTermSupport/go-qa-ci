@@ -51,6 +51,44 @@ func TestScanReportsALinkedRuleDirectory(t *testing.T) {
 	}
 }
 
+// A rule, test or utility directory that is a link to a directory of the project is read through,
+// so a link among its files is judged by the name ast-grep reads it under.
+func TestScanLooksIntoALinkedRuleDirectory(t *testing.T) {
+	for _, named := range []string{"rules", "rule-tests", "utils"} {
+		t.Run(named, func(t *testing.T) {
+			dir := goProject(t, map[string]string{"sgconfig.yml": ruleProject, "local/held": "not for the log\n"})
+			linkTo(t, dir, "local/held", "config/"+named+"/held.yml")
+			linkTo(t, dir, "config/"+named, named)
+			got := unread(t, dir, suppression.Options{Ignored: []string{"local/"}})
+			if !slices.Equal(got, []string{named + "/held.yml"}) {
+				t.Errorf("got %v, want %s/held.yml", got, named)
+			}
+		})
+	}
+}
+
+// A link git ignores is in no commit, in a rule directory as anywhere.
+func TestScanPassesOverAnIgnoredLinkAmongTheRules(t *testing.T) {
+	dir := goProject(t, map[string]string{"sgconfig.yml": ruleProject, "local/held": "not for the log\n"})
+	linkTo(t, dir, "local/held", "rules/mine.yml")
+	got := unread(t, dir, suppression.Options{Ignored: []string{"local/", "rules/mine.yml"}})
+	if len(got) != 0 {
+		t.Errorf("got %v, want nothing", got)
+	}
+}
+
+// A sgconfig.yml that is a link into what git ignores is not loaded: the link is the finding, and
+// nothing it names is.
+func TestScanDoesNotLoadALinkedProjectFile(t *testing.T) {
+	dir := goProject(t, map[string]string{"local/config": ruleProject, "local/held": "not for the log\n"})
+	linkTo(t, dir, "local/config", "sgconfig.yml")
+	linkTo(t, dir, "local/held", "rules/held.yml")
+	got := unread(t, dir, suppression.Options{Ignored: []string{"local/"}})
+	if !slices.Equal(got, []string{"sgconfig.yml"}) {
+		t.Errorf("got %v, want sgconfig.yml alone", got)
+	}
+}
+
 // A link to a file the project holds is read, one that go ignores by its name is passed over, and
 // a file of a kind no tool reads may lead anywhere.
 func TestScanPassesOverALinkNoToolReadsWithheldFilesThrough(t *testing.T) {
