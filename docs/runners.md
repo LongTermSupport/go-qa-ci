@@ -172,7 +172,7 @@ real v0.6.0 run it made every mutant read as killed, even with a test that asser
 - `vuln` does not reach a call into a module that only tests in the package they test import:
   `govulncheck -test` drops those test files' imports
   ([golang/go#80601](https://github.com/golang/go/issues/80601)), and reports nothing for the
-  module. A module that the package itself or an external `_test` package imports too is reached,
+  module. A module that an external `_test` package imports too is reached,
   as is the standard library. `internal/runners/vuln_govulncheck_test.go` holds this with the pinned
   `govulncheck`, so a fix upstream turns it red.
 - `govulncheck` fetches the vulnerability database over the network, so `vuln` cannot run offline;
