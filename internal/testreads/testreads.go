@@ -11,14 +11,12 @@ import (
 	"go/ast"
 	"go/token"
 	"io"
-	"io/fs"
 	"maps"
 	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/changed"
@@ -163,10 +161,7 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 				unfollowed.source, opts.ConfigFile, p.rel))
 		}
 		for _, written := range slices.Concat(constantPaths(f.file), onBases.paths) {
-			target, link, err := named(opts.Root, project, path.Join(p.rel, written.path))
-			if err != nil {
-				return nil, err
-			}
+			target, link := named(opts.Root, project, path.Join(p.rel, written.path))
 			isFile, isDir := project.files[target], project.dirs[target]
 			if seen[target] || (!isFile && !isDir) || selectedAnyway(index, p.rel, target, isDir, selected) || covered(opts.Reads, target, isDir, p.rel) {
 				continue
@@ -180,6 +175,9 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 			where := "outside its package, so run --changed does not run it when only that changes"
 			if within(p.rel, target) {
 				where = "and run --changed does not run the package when only that changes"
+				if isDir && embedsElsewhere(index, target, selected) {
+					where = "which holds a file another package embeds, so run --changed does not run this package when only that file changes"
+				}
 			}
 			read := target
 			if link != "" {
@@ -194,38 +192,34 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 
 // named is what a written path names: the file or directory of the project there, or else the
 // one the symbolic links on the way lead to, with the path as written as the link.
-func named(root string, project tree, written string) (target, link string, err error) {
+func named(root string, project tree, written string) (target, link string) {
 	// The project's files hold no symbolic link, so a path through one is none of them.
 	if project.files[written] || project.dirs[written] {
-		return written, "", nil
+		return written, ""
 	}
-	led, err := leadsTo(root, written)
-	if err != nil || led == "" {
-		return written, "", err
+	led := leadsTo(root, written)
+	if led == "" {
+		return written, ""
 	}
-	return led, written, nil
+	return led, written
 }
 
 // leadsTo is the root-relative path the symbolic links on the way to target name; "" where there
-// is none, or nothing is there, or it lies outside the project, where no diff reaches it.
-func leadsTo(root, target string) (string, error) {
+// is none, or it lies outside the project, where no diff reaches it. A test writes literals that
+// are no path at all, to be refused by what it tests, so whatever keeps one from being resolved
+// means it names nothing of the project.
+func leadsTo(root, target string) string {
 	// An absolute link is compared with an absolute root.
-	top, err := filepath.Abs(root)
-	if err != nil {
-		return "", fmt.Errorf("following %s: %w", target, err)
-	}
-	resolved, err := filepath.EvalSymlinks(filepath.Join(top, filepath.FromSlash(target)))
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("following %s: %w", target, err)
+	top, absErr := filepath.Abs(root)
+	resolved, resolveErr := filepath.EvalSymlinks(filepath.Join(top, filepath.FromSlash(target)))
+	if absErr != nil || resolveErr != nil {
+		return ""
 	}
 	led, ok := relpath.Within(top, resolved)
 	if !ok || led == target {
-		return "", nil
+		return ""
 	}
-	return led, nil
+	return led
 }
 
 // escapeGlob escapes the characters a path pattern reads as wildcards.

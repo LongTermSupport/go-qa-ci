@@ -37,6 +37,7 @@ search built on one of them, cannot be followed. A function returning a string t
 on one of these, itself or through what it calls, gives such a base. `os.Getwd` after a change to a
 temporary directory does not, where the function makes the change itself or calls a helper that
 always makes it and changes nothing back before it returns (a restore in `t.Cleanup` runs later).
+A change made in a subtest counts only to the end of that subtest.
 A closure's parameter is that closure's own: it holds what the closure assigns to it, and what a
 call passes to it is not followed. A package whose tests build a path on such a base is
 reported once, until a declaration names the package. The check cannot tell whether that
@@ -47,7 +48,8 @@ Not seen: a path from the environment, from a method or from a package outside t
 inside a helper of another package or of a file that is not `_test.go`, a file a script reads in
 turn, and a file of the package's own directory named in a literal without `..`.
 Declare those by hand. A written path through a symbolic link is reported as the file or
-directory it leads to; a link inside a directory a test reads is not followed. The paths of a
+directory it leads to; one leading out of the project or to what git ignores is not reported,
+since no commit changes it, and a link inside a directory a test reads is not followed. The paths of a
 test file that build tags exclude, and of a helper in a file that is not `_test.go`, are not seen. The summary of a `--changed` run names
 the changed files that no package is known to read.
 
