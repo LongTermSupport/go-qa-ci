@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"io"
 	"maps"
@@ -50,6 +49,8 @@ type Result struct {
 type listed struct {
 	ImportPath      string
 	Dir             string
+	GoFiles         []string
+	CgoFiles        []string
 	TestGoFiles     []string
 	XTestGoFiles    []string
 	Imports         []string
@@ -108,15 +109,21 @@ type workspace struct {
 	dirOf map[string]string
 	// isPackage holds every package directory.
 	isPackage map[string]bool
+	// names reads the packages for what their names hold.
+	names *loader
 	// embeddedBy is the directory of the package embedding a file.
 	embeddedBy map[string]string
 }
 
 func indexOf(packages []pkg) workspace {
-	index := workspace{dirOf: map[string]string{}, isPackage: map[string]bool{}, embeddedBy: map[string]string{}}
+	index := workspace{
+		dirOf: map[string]string{}, isPackage: map[string]bool{}, embeddedBy: map[string]string{},
+		names: &loader{set: token.NewFileSet(), byImport: map[string]pkg{}, units: map[string]*unit{}},
+	}
 	for _, p := range packages {
 		index.dirOf[p.ImportPath] = p.rel
 		index.isPackage[p.rel] = true
+		index.names.byImport[p.ImportPath] = p
 		for _, name := range slices.Concat(p.EmbedFiles, p.TestEmbedFiles, p.XTestEmbedFiles) {
 			index.embeddedBy[path.Join(p.rel, filepath.ToSlash(name))] = p.rel
 		}
@@ -134,8 +141,8 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 			selected[dir] = true
 		}
 	}
-	set := token.NewFileSet()
-	files, scopes, err := parseTests(set, p)
+	set := index.names.set
+	files, scopes, err := index.names.tests(p)
 	if err != nil {
 		return nil, err
 	}
@@ -165,8 +172,12 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 			if isDir {
 				pattern += "/**"
 			}
-			report(written.pos, fmt.Sprintf("this test reads %s, outside its package, so run --changed does not run it when only that changes; declare it in %s: [[test.reads]] files = [%q] packages = [%q]",
-				target, opts.ConfigFile, pattern, p.rel))
+			where := "outside its package, so run --changed does not run it when only that changes"
+			if within(p.rel, target) {
+				where = "and run --changed does not run the package when only that changes"
+			}
+			report(written.pos, fmt.Sprintf("this test reads %s, %s; declare it in %s: [[test.reads]] files = [%q] packages = [%q]",
+				target, where, opts.ConfigFile, pattern, p.rel))
 		}
 	}
 	return found, nil
@@ -176,29 +187,6 @@ func undeclared(opts Options, project tree, index workspace, p pkg) ([]finding.F
 type parsed struct {
 	name string
 	file *ast.File
-}
-
-// parseTests reads the package's test files, and what the names of each package name among them
-// hold.
-func parseTests(set *token.FileSet, p pkg) ([]parsed, map[string]*scope, error) {
-	var files []parsed
-	byPackage := map[string][]*ast.File{}
-	for _, name := range slices.Concat(p.TestGoFiles, p.XTestGoFiles) {
-		file, err := parser.ParseFile(set, filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
-		if err != nil {
-			return nil, nil, fmt.Errorf("parsing %s: %w", path.Join(p.rel, name), err)
-		}
-		files = append(files, parsed{name: name, file: file})
-		byPackage[file.Name.Name] = append(byPackage[file.Name.Name], file)
-	}
-	scopes := map[string]*scope{}
-	for _, f := range files {
-		name := f.file.Name.Name
-		if scopes[name] == nil {
-			scopes[name] = packageScope(byPackage[name])
-		}
-	}
-	return files, scopes, nil
 }
 
 // escapeGlob escapes the characters a path pattern reads as wildcards.
@@ -360,7 +348,7 @@ func listFiles(root string) (tree, error) {
 
 func listPackages(ctx context.Context, root, module string) ([]pkg, error) {
 	dir := filepath.Join(root, filepath.FromSlash(module))
-	out, err := output(ctx, dir, "go", "list", "-json=ImportPath,Dir,TestGoFiles,XTestGoFiles,Imports,TestImports,XTestImports,EmbedFiles,TestEmbedFiles,XTestEmbedFiles", "./...")
+	out, err := output(ctx, dir, "go", "list", "-json=ImportPath,Dir,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles,Imports,TestImports,XTestImports,EmbedFiles,TestEmbedFiles,XTestEmbedFiles", "./...")
 	if err != nil {
 		return nil, err
 	}

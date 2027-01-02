@@ -4,10 +4,11 @@ import (
 	"go/ast"
 	"go/token"
 	"path"
+	"strconv"
 	"strings"
 )
 
-// A path is often built on a base held by name. A base whose value is written in the package, as a
+// A path is often built on a base held by name. A base whose value is written in the module, as a
 // constant, a variable or what a helper returns, is followed. One that is found while the test runs
 // (the working directory, the caller's file, a search for go.mod) cannot be, and a path built on
 // it is reported for the package to answer with a declaration.
@@ -27,17 +28,102 @@ type held struct {
 	text string
 	// named is a constant that came through a name, which constantPaths does not see.
 	named bool
-	// source names how a found value is found.
+	// source names how a value found at run time is found.
 	source string
 }
 
-// scope is what the names of one package, or of one function over it, hold.
+// unit is the files of one package that are read for what their names hold.
+type unit struct {
+	name    string
+	funcs   map[string]*ast.FuncDecl
+	imports map[string]*unit
+	top     *scope
+	// results caches what each function gives, and reaches how it finds a place at run time.
+	results map[*ast.FuncDecl]held
+	reaches map[*ast.FuncDecl]string
+}
+
+// scope is what the names of a unit, or of one function of it, hold.
 type scope struct {
 	names map[string]held
 	outer *scope
-	funcs map[string]*ast.FuncDecl
-	// results caches what each function gives, shared by the scopes of one package.
-	results map[*ast.FuncDecl]held
+	of    *unit
+	// tempFrom is where the function changes to a temporary directory.
+	tempFrom token.Pos
+}
+
+// newUnit reads the declarations of the files of one package. imports are the module's packages
+// they import, by the name the files use.
+func newUnit(files []*ast.File, imports map[string]*unit) *unit {
+	u := &unit{funcs: map[string]*ast.FuncDecl{}, imports: imports, results: map[*ast.FuncDecl]held{}, reaches: map[*ast.FuncDecl]string{}}
+	u.top = &scope{names: map[string]held{}, of: u}
+	var specs []*ast.ValueSpec
+	var setups []*ast.FuncDecl
+	for _, file := range files {
+		u.name = file.Name.Name
+		for _, decl := range file.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				switch {
+				case d.Recv != nil:
+				case d.Name.Name == "init" || d.Name.Name == "TestMain":
+					setups = append(setups, d)
+				default:
+					u.funcs[d.Name.Name] = d
+				}
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					if values, ok := spec.(*ast.ValueSpec); ok {
+						specs = append(specs, values)
+					}
+				}
+			}
+		}
+	}
+	u.declare(specs)
+	u.setUp(specs, setups)
+	return u
+}
+
+// declare binds the package's constants and variables, twice, so that a name defined from one
+// declared later is followed.
+func (u *unit) declare(specs []*ast.ValueSpec) {
+	for range 2 {
+		// A helper's result may read these names, so what was cached before is dropped.
+		clear(u.results)
+		values := &scope{names: map[string]held{}, outer: u.top, of: u}
+		for _, spec := range specs {
+			values.spec(spec)
+		}
+		u.top.names = values.names
+	}
+	clear(u.results)
+}
+
+// setUp binds what init and TestMain give the package's variables.
+func (u *unit) setUp(specs []*ast.ValueSpec, setups []*ast.FuncDecl) {
+	variables := map[string]bool{}
+	for _, spec := range specs {
+		for _, name := range spec.Names {
+			variables[name.Name] = true
+		}
+	}
+	for _, fn := range setups {
+		inner := u.top.function(fn)
+		ast.Inspect(fn, func(node ast.Node) bool {
+			if assign, ok := node.(*ast.AssignStmt); ok && assign.Tok == token.ASSIGN {
+				given := &scope{names: map[string]held{}, outer: inner, of: u}
+				given.assign(assign.Lhs, assign.Rhs)
+				for name, v := range given.names {
+					if variables[name] {
+						u.top.bind(name, v)
+					}
+				}
+			}
+			return true
+		})
+	}
+	clear(u.results)
 }
 
 func (s *scope) lookup(name string) held {
@@ -65,41 +151,6 @@ func (s *scope) bind(name string, v held) {
 	}
 }
 
-// packageScope holds the constants, variables and functions of the files, which are the test files
-// of one package name.
-func packageScope(files []*ast.File) *scope {
-	top := &scope{names: map[string]held{}, funcs: map[string]*ast.FuncDecl{}, results: map[*ast.FuncDecl]held{}}
-	var specs []*ast.ValueSpec
-	for _, file := range files {
-		for _, decl := range file.Decls {
-			switch d := decl.(type) {
-			case *ast.FuncDecl:
-				if d.Recv == nil {
-					top.funcs[d.Name.Name] = d
-				}
-			case *ast.GenDecl:
-				for _, spec := range d.Specs {
-					if values, ok := spec.(*ast.ValueSpec); ok {
-						specs = append(specs, values)
-					}
-				}
-			}
-		}
-	}
-	// Twice, so that a name defined from one declared later is followed.
-	for range 2 {
-		// A helper's result may read these names, so what the first round cached is dropped.
-		clear(top.results)
-		values := &scope{names: map[string]held{}, outer: top, funcs: top.funcs, results: top.results}
-		for _, spec := range specs {
-			values.spec(spec)
-		}
-		top.names = values.names
-	}
-	clear(top.results)
-	return top
-}
-
 func (s *scope) spec(spec *ast.ValueSpec) {
 	names := make([]ast.Expr, len(spec.Names))
 	for i, name := range spec.Names {
@@ -117,73 +168,202 @@ func (s *scope) assign(left, right []ast.Expr) {
 		if !ok {
 			continue
 		}
-		switch {
-		case len(right) == len(left):
+		if len(right) == len(left) {
 			s.bind(name.Name, s.eval(right[i]))
-		default:
-			// One call filling several names: its first result is the value, and every result of
-			// a run-time finding is part of it.
-			v := s.eval(right[0])
-			if i == 0 || v.kind == atRunTime {
-				s.bind(name.Name, v)
-			} else {
-				s.bind(name.Name, held{})
-			}
+			continue
 		}
+		// One call filling several names: its first result is the value, and every result of a
+		// run-time finding is part of it.
+		v := s.eval(right[0])
+		if i > 0 && v.kind != atRunTime {
+			v = held{}
+		}
+		s.bind(name.Name, v)
 	}
 }
 
-// function is the scope inside fn. Its parameters hold nothing that can be told.
+// function is the scope inside fn.
 func (s *scope) function(fn *ast.FuncDecl) *scope {
-	inner := &scope{names: map[string]held{}, outer: s, funcs: s.funcs, results: s.results}
-	ast.Inspect(fn, func(node ast.Node) bool {
-		switch n := node.(type) {
-		case *ast.Field:
-			for _, name := range n.Names {
-				inner.names[name.Name] = held{}
-			}
-		case *ast.AssignStmt:
-			if n.Tok == token.ASSIGN || n.Tok == token.DEFINE {
-				inner.assign(n.Lhs, n.Rhs)
-			}
-		case *ast.ValueSpec:
-			inner.spec(n)
-		}
+	inner := &scope{names: map[string]held{}, outer: s, of: s.of, tempFrom: temporaryFrom(fn)}
+	inner.unknownFields(fn.Recv)
+	inner.unknownFields(fn.Type.Params)
+	if fn.Body == nil {
+		return inner
+	}
+	ast.Inspect(fn.Body, func(node ast.Node) bool {
+		inner.statement(node)
 		return true
 	})
+	// A named result nothing assigns is not a name of the package.
+	if fn.Type.Results != nil {
+		for _, field := range fn.Type.Results.List {
+			for _, name := range field.Names {
+				inner.bind(name.Name, inner.names[name.Name])
+			}
+		}
+	}
 	return inner
 }
 
-// result is what a call of the package's function fn gives: found at run time if any return is,
-// and the value of its only return otherwise.
-func (s *scope) result(fn *ast.FuncDecl) held {
-	if known, ok := s.results[fn]; ok {
+// unknownFields binds parameters, which hold nothing that can be told.
+func (s *scope) unknownFields(fields *ast.FieldList) {
+	if fields == nil {
+		return
+	}
+	for _, field := range fields.List {
+		for _, name := range field.Names {
+			s.names[name.Name] = held{}
+		}
+	}
+}
+
+func (s *scope) statement(node ast.Node) {
+	switch n := node.(type) {
+	case *ast.FuncLit:
+		s.unknownFields(n.Type.Params)
+	case *ast.AssignStmt:
+		switch n.Tok {
+		case token.ASSIGN, token.DEFINE:
+			s.assign(n.Lhs, n.Rhs)
+		case token.ADD_ASSIGN:
+			if name, ok := n.Lhs[0].(*ast.Ident); ok {
+				s.names[name.Name] = added(s.eval(n.Lhs[0]), s.eval(n.Rhs[0]))
+			}
+		}
+	case *ast.RangeStmt:
+		over := s.eval(n.X)
+		if over.kind != atRunTime {
+			over = held{}
+		}
+		for _, target := range []ast.Expr{n.Key, n.Value} {
+			if name, ok := target.(*ast.Ident); ok {
+				s.bind(name.Name, over)
+			}
+		}
+	case *ast.ValueSpec:
+		s.spec(n)
+	}
+}
+
+// temporaryFrom is where fn changes to a temporary directory: after that the working directory is
+// no place of the project.
+func temporaryFrom(fn *ast.FuncDecl) token.Pos {
+	temporary := map[string]bool{}
+	from := token.NoPos
+	isTemporary := func(expr ast.Expr) bool {
+		if name, ok := expr.(*ast.Ident); ok {
+			return temporary[name.Name]
+		}
+		call, ok := expr.(*ast.CallExpr)
+		return ok && (method(call) == "TempDir" || qualified(call) == "os.MkdirTemp")
+	}
+	ast.Inspect(fn, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.AssignStmt:
+			if name, ok := n.Lhs[0].(*ast.Ident); ok && len(n.Rhs) == 1 && isTemporary(n.Rhs[0]) {
+				temporary[name.Name] = true
+			}
+		case *ast.CallExpr:
+			if !from.IsValid() && method(n) == "Chdir" && len(n.Args) == 1 && isTemporary(n.Args[0]) {
+				from = n.Pos()
+			}
+		}
+		return true
+	})
+	return from
+}
+
+// result is what a call of the unit's function fn gives. A function returning a string that finds
+// a place at run time, itself or through what it calls or hands on, gives one found at run time.
+func (u *unit) result(fn *ast.FuncDecl) held {
+	if known, ok := u.results[fn]; ok {
 		return known
 	}
 	// Nothing is known of a function while it is being read, which ends a cycle.
-	s.results[fn] = held{}
-	result := s.returned(fn)
-	s.results[fn] = result
+	u.results[fn] = held{}
+	var result held
+	if source := u.reach(fn); source != "" && returnsString(fn) {
+		result = held{kind: atRunTime, source: source}
+	} else {
+		result = u.returned(fn)
+	}
+	u.results[fn] = result
 	return result
 }
 
-func (s *scope) returned(fn *ast.FuncDecl) held {
+func returnsString(fn *ast.FuncDecl) bool {
+	if fn.Type.Results == nil || len(fn.Type.Results.List) == 0 {
+		return false
+	}
+	first, ok := fn.Type.Results.List[0].Type.(*ast.Ident)
+	return ok && first.Name == "string"
+}
+
+// reach is how fn finds a place at run time, "" if it does not.
+func (u *unit) reach(fn *ast.FuncDecl) string {
+	if source, ok := u.reaches[fn]; ok {
+		return source
+	}
+	u.reaches[fn] = ""
+	temporary := temporaryFrom(fn)
+	var source string
+	through := func(of *unit, name string) {
+		if called, ok := of.funcs[name]; ok && source == "" && called != fn {
+			source = of.reach(called)
+		}
+	}
+	ast.Inspect(fn, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.SelectorExpr:
+			pkg, ok := n.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			switch full := pkg.Name + "." + n.Sel.Name; {
+			case full == "runtime.Caller" || (full == "os.Getwd" && (!temporary.IsValid() || n.Pos() < temporary)):
+				source = full
+			case u.imports[pkg.Name] != nil:
+				through(u.imports[pkg.Name], n.Sel.Name)
+			}
+			return false
+		case *ast.Ident:
+			through(u, n.Name)
+		case *ast.CallExpr:
+			if qualified(n) == "filepath.Abs" && len(n.Args) == 1 && isHere(n.Args[0]) {
+				source = "filepath.Abs"
+			}
+		}
+		return true
+	})
+	u.reaches[fn] = source
+	return source
+}
+
+// isHere reports whether an argument is written as the working directory.
+func isHere(expr ast.Expr) bool {
+	literal, ok := expr.(*ast.BasicLit)
+	if !ok {
+		return false
+	}
+	text, err := strconv.Unquote(literal.Value)
+	return err == nil && path.Clean(text) == "."
+}
+
+func (u *unit) returned(fn *ast.FuncDecl) held {
 	if fn.Body == nil {
 		return held{}
 	}
-	// A function sees the package's names, not those of its caller.
-	top := s
-	for top.outer != nil {
-		top = top.outer
-	}
-	inner := top.function(fn)
+	// A function sees its package's names, not those of its caller.
+	inner := u.top.function(fn)
 	var returns []held
 	ast.Inspect(fn.Body, func(node ast.Node) bool {
 		if _, literal := node.(*ast.FuncLit); literal {
 			return false
 		}
-		if ret, ok := node.(*ast.ReturnStmt); ok && len(ret.Results) > 0 {
-			returns = append(returns, inner.eval(ret.Results[0]))
+		if ret, ok := node.(*ast.ReturnStmt); ok {
+			if result := firstResult(fn, ret); result != nil {
+				returns = append(returns, inner.eval(result))
+			}
 		}
 		return true
 	})
@@ -200,6 +380,17 @@ func (s *scope) returned(fn *ast.FuncDecl) held {
 	return only
 }
 
+// firstResult is the expression a return gives first, the named result for a bare return.
+func firstResult(fn *ast.FuncDecl, ret *ast.ReturnStmt) ast.Expr {
+	if len(ret.Results) > 0 {
+		return ret.Results[0]
+	}
+	if fn.Type.Results == nil || len(fn.Type.Results.List[0].Names) == 0 {
+		return nil
+	}
+	return fn.Type.Results.List[0].Names[0]
+}
+
 func (s *scope) eval(expr ast.Expr) held {
 	switch e := expr.(type) {
 	case *ast.BasicLit:
@@ -210,18 +401,17 @@ func (s *scope) eval(expr ast.Expr) held {
 		v := s.lookup(e.Name)
 		v.named = true
 		return v
+	case *ast.SelectorExpr:
+		if pkg, ok := e.X.(*ast.Ident); ok && s.of.imports[pkg.Name] != nil {
+			v := s.of.imports[pkg.Name].top.lookup(e.Sel.Name)
+			v.named = true
+			return v
+		}
 	case *ast.ParenExpr:
 		return s.eval(e.X)
 	case *ast.BinaryExpr:
-		if e.Op != token.ADD {
-			break
-		}
-		left, right := s.eval(e.X), s.eval(e.Y)
-		switch {
-		case left.kind == atRunTime:
-			return left
-		case left.kind == constant && right.kind == constant:
-			return held{kind: constant, text: left.text + right.text, named: left.named || right.named}
+		if e.Op == token.ADD {
+			return added(s.eval(e.X), s.eval(e.Y))
 		}
 	case *ast.CallExpr:
 		return s.call(e)
@@ -229,40 +419,64 @@ func (s *scope) eval(expr ast.Expr) held {
 	return held{}
 }
 
-func (s *scope) call(call *ast.CallExpr) held {
-	if name, ok := call.Fun.(*ast.Ident); ok {
-		if fn, declared := s.funcs[name.Name]; declared {
-			return s.result(fn)
-		}
-		return held{}
+// added is the value of two strings put together.
+func added(left, right held) held {
+	switch {
+	case left.kind == atRunTime:
+		return left
+	case left.kind == constant && right.kind == constant:
+		return held{kind: constant, text: left.text + right.text, named: left.named || right.named}
 	}
-	switch qualified(call) {
-	case "os.Getwd", "runtime.Caller":
-		return held{kind: atRunTime, source: qualified(call)}
+	return held{}
+}
+
+// called is the function of the module a call names, and its unit.
+func (s *scope) called(call *ast.CallExpr) (*unit, *ast.FuncDecl) {
+	switch fun := call.Fun.(type) {
+	case *ast.Ident:
+		return s.of, s.of.funcs[fun.Name]
+	case *ast.SelectorExpr:
+		if pkg, ok := fun.X.(*ast.Ident); ok && s.of.imports[pkg.Name] != nil {
+			return s.of.imports[pkg.Name], s.of.imports[pkg.Name].funcs[fun.Sel.Name]
+		}
+	}
+	return nil, nil
+}
+
+func (s *scope) call(call *ast.CallExpr) held {
+	if of, fn := s.called(call); fn != nil {
+		return of.result(fn)
+	}
+	name := qualified(call)
+	switch name {
+	case "os.Getwd":
+		if s.tempFrom.IsValid() && call.Pos() > s.tempFrom {
+			return held{}
+		}
+		return held{kind: atRunTime, source: name}
+	case "runtime.Caller":
+		return held{kind: atRunTime, source: name}
 	case "filepath.Join", "path.Join":
 		return s.join(call.Args)
+	}
+	if len(call.Args) != 1 {
+		return held{}
+	}
+	switch name {
 	case "filepath.Abs":
-		if len(call.Args) != 1 {
-			break
-		}
 		v := s.eval(call.Args[0])
 		if v.kind == constant && path.Clean(v.text) == "." {
-			return held{kind: atRunTime, source: "filepath.Abs"}
+			return held{kind: atRunTime, source: name}
 		}
 		return v
 	case "filepath.Dir", "path.Dir":
-		if len(call.Args) != 1 {
-			break
-		}
 		v := s.eval(call.Args[0])
 		if v.kind == constant {
 			v.text = path.Dir(v.text)
 		}
 		return v
 	case "filepath.Clean", "path.Clean", "filepath.FromSlash", "filepath.ToSlash", "filepath.EvalSymlinks":
-		if len(call.Args) == 1 {
-			return s.eval(call.Args[0])
-		}
+		return s.eval(call.Args[0])
 	}
 	return held{}
 }
@@ -282,6 +496,14 @@ func (s *scope) join(args []ast.Expr) held {
 		named = named || v.named
 	}
 	return held{kind: constant, text: path.Join(parts...), named: named}
+}
+
+// method is the name called on something, "" for a plain call.
+func method(call *ast.CallExpr) string {
+	if selector, ok := call.Fun.(*ast.SelectorExpr); ok {
+		return selector.Sel.Name
+	}
+	return ""
 }
 
 // qualified is "package.Function" for a call written that way, and "" otherwise.
