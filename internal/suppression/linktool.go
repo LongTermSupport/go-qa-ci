@@ -53,51 +53,55 @@ func linkedRuleFiles(top string, exclude, ignored []string) ([]Unparseable, erro
 		dirs = slices.Concat(project.RuleDirs, project.TestDirs, project.UtilDirs)
 	}
 	for _, dir := range dirs {
-		if !fs.ValidPath(path.Clean(dir)) {
-			continue
-		}
-		start := filepath.Join(top, filepath.FromSlash(path.Clean(dir)))
-		if why := withheld(top, start, ignored); why != "" {
-			report(astgrep.ConfigFile, why)
-			continue
-		}
-		// The directory may be a link to one of the project, which a walk does not go into.
-		resolved, err := filepath.EvalSymlinks(start)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("rule directory %s: %w", dir, err)
-		}
-		err = filepath.WalkDir(resolved, func(current string, entry fs.DirEntry, err error) error {
-			if errors.Is(err, fs.ErrNotExist) {
-				return fs.SkipDir
-			}
-			if err != nil {
-				return err
-			}
-			if !ruleEntry(current, entry) {
-				return nil
-			}
-			// Named as ast-grep names it: below the directory as sgconfig.yml writes it.
-			below, relErr := filepath.Rel(resolved, current)
-			if relErr != nil {
-				return fmt.Errorf("naming %s: %w", current, relErr)
-			}
-			name := path.Join(path.Clean(dir), filepath.ToSlash(below))
-			if gitscope.Under(name, ignored) {
-				return nil
-			}
-			if why := withheld(top, filepath.Join(top, filepath.FromSlash(name)), ignored); why != "" {
-				report(name, why)
-			}
-			return nil
-		})
-		if err != nil {
+		if err := linkedUnder(top, dir, ignored, report); err != nil {
 			return nil, fmt.Errorf("rule directory %s: %w", dir, err)
 		}
 	}
 	return found, nil
+}
+
+// linkedUnder reports the links of one directory sgconfig.yml names.
+func linkedUnder(top, dir string, ignored []string, report func(name, why string)) error {
+	if !fs.ValidPath(path.Clean(dir)) {
+		return nil
+	}
+	start := filepath.Join(top, filepath.FromSlash(path.Clean(dir)))
+	if why := withheld(top, start, ignored); why != "" {
+		report(astgrep.ConfigFile, why)
+		return nil
+	}
+	// The directory may be a link to one of the project, which a walk does not go into.
+	resolved, err := filepath.EvalSymlinks(start)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(resolved, func(current string, entry fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fs.SkipDir
+		}
+		if err != nil {
+			return err
+		}
+		if !ruleEntry(current, entry) {
+			return nil
+		}
+		// Named as ast-grep names it: below the directory as sgconfig.yml writes it.
+		below, relErr := filepath.Rel(resolved, current)
+		if relErr != nil {
+			return fmt.Errorf("naming %s: %w", current, relErr)
+		}
+		name := path.Join(path.Clean(dir), filepath.ToSlash(below))
+		if gitscope.Under(name, ignored) {
+			return nil
+		}
+		if why := withheld(top, filepath.Join(top, filepath.FromSlash(name)), ignored); why != "" {
+			report(name, why)
+		}
+		return nil
+	})
 }
 
 // excluded reports whether an exclude glob names the file.
