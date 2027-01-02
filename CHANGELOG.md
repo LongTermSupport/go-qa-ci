@@ -2,6 +2,24 @@
 
 Changes that alter what a consuming project sees. The version is the release tag.
 
+## v0.32.0 (2027-01-02)
+
+**Breaking:** `gqaci.testreads.undeclared` reports a tree opened above the package.
+
+### Changed
+
+- **`os.DirFS`, `os.OpenRoot`, `filepath.Walk` and `filepath.WalkDir` on a directory above the
+  package read everything below it.** A package no `[[test.reads]]` entry names gets a finding
+  asking for `files = ["dir/**"]`, `**` for the whole project. Any entry naming the package answers
+  it, so a package that opens a directory above itself and declares nothing needs one.
+
+### Added
+
+- **A package resting on a declaration kept by hand is named,** with its patterns, in a
+  `note[testreads]` line that fails nothing: by the `analyzers` step, and in the summary of a
+  `run --changed`. It is one whose tests build a path on a base found at run time, or open a tree
+  above the package that the patterns do not cover.
+
 ## v0.31.0 (2027-01-02)
 
 **Breaking:** `gqaci.testreads.undeclared` reports reads that passed before.
