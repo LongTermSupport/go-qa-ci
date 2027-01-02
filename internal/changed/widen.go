@@ -22,6 +22,9 @@ func widens(file string, extraFiles, extraDirs []string) bool {
 		slices.ContainsFunc(extraDirs, func(dir string) bool { return within(file, dir) })
 }
 
+// Widens reports whether a change to a file of this name always runs the whole project.
+func Widens(file string) bool { return widens(file, nil, nil) }
+
 // within reports whether file lies inside dir; "." and "" are the whole project.
 func within(file, dir string) bool {
 	dir = path.Clean(dir)

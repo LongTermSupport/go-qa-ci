@@ -23,6 +23,27 @@ file = "AGENTS.md"
 # (#122).
 slow_packages = "block"
 
+# The files tests read outside their packages, so that run --changed runs them.
+[[test.reads]]
+files = [".github/**", "scripts/**"]
+packages = ["tests/ci", "tests/scripts"]
+
+[[test.reads]]
+files = ["placeholders/**"]
+packages = ["tests/scripts"]
+
+[[test.reads]]
+files = ["README.md"]
+packages = ["internal/config"]
+
+[[test.reads]]
+files = ["docs/astgrep.md"]
+packages = ["internal/astgrep"]
+
+[[test.reads]]
+files = ["sgconfig.yml"]
+packages = ["tests/selfgate"]
+
 [tools]
 # Mutation testing is off: gremlins is pinned in tools.lock, but no mutation run of this
 # repository has been held to a threshold yet (docs/CONFORMANCE.md, 8.2).

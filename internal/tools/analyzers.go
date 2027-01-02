@@ -5,10 +5,12 @@ import (
 	"path"
 	"path/filepath"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/builtin"
 	"github.com/LongTermSupport/go-qa-ci/internal/finding"
 	"github.com/LongTermSupport/go-qa-ci/internal/pipeline"
 	"github.com/LongTermSupport/go-qa-ci/internal/record"
 	"github.com/LongTermSupport/go-qa-ci/internal/root"
+	"github.com/LongTermSupport/go-qa-ci/internal/testreads"
 	"github.com/LongTermSupport/go-qa-ci/internal/vet"
 )
 
@@ -57,10 +59,30 @@ func (e Executor) runAnalyzers() pipeline.Outcome {
 			reported = append(reported, f)
 		}
 	}
+	reads, err := testreads.Check(ctx, testreads.Options{
+		Root: e.Ctx.Root, Modules: e.Ctx.Config.TestModules(),
+		Reads: e.Ctx.Config.Test.ChangedReads(), ConfigFile: e.Ctx.ConfigFile,
+	})
+	if err != nil {
+		return e.fail("test reads: %v", err)
+	}
+	found := reads.Undeclared
 	if e.wholeProject() {
-		names := make([]string, len(registered))
-		for i, analyzer := range registered {
-			names[i] = analyzer.Name
+		found = append(found, reads.Stale...)
+	}
+	for _, f := range found {
+		if !root.InScope(f.Path, e.Ctx.Scope) {
+			continue
+		}
+		if _, licensed := matcher.Finding(f.Rule, f.Path); licensed {
+			continue
+		}
+		reported = append(reported, f)
+	}
+	if e.wholeProject() {
+		names := []string{builtin.TestReadsUndeclared, builtin.TestReadsStale}
+		for _, analyzer := range registered {
+			names = append(names, analyzer.Name)
 		}
 		reported = append(reported, matcher.StaleFindingsOf(names, e.Ctx.Config.Record.Path)...)
 	}

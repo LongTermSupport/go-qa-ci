@@ -205,6 +205,8 @@ type Context struct {
 	Diff *changed.Plan
 	// Config is the effective configuration.
 	Config config.Config
+	// ConfigFile is the configuration's path relative to Root.
+	ConfigFile string
 	// CI reports CI mode: autofix, then fail if the working tree changed.
 	CI bool
 	// Fix reports whether the format phase may modify files.

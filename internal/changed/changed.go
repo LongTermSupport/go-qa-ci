@@ -40,6 +40,9 @@ type Options struct {
 	// or a directory ending in "/..." for every package at or below it; one that names no package
 	// is an error. Their statements did not change, so coverage does not count them.
 	Also []string
+	// Reads are the declared reads: a changed file one of them matches runs its packages and their
+	// importers, as Also does.
+	Reads []Read
 }
 
 // Plan is what a diff-mode run covers.
@@ -59,6 +62,11 @@ type Plan struct {
 	Files []string
 	// Named counts the packages Options.Also named.
 	Named int
+	// Declared counts the packages a declared read of a changed file named.
+	Declared int
+	// Unread are the changed files, other than Go source of a package, that no package is known to
+	// read.
+	Unread []string
 	// Scope are the changed files that still exist: what a file-scoped detector can read.
 	Scope []string
 }
@@ -90,14 +98,33 @@ func (p *Plan) Describe() string {
 		if p.Named > 0 {
 			fmt.Fprintf(&out, ", %s", plural(p.Named, "named package"))
 		}
+		if p.Declared > 0 {
+			fmt.Fprintf(&out, ", %s", plural(p.Declared, "declared package"))
+		}
 		if packages := p.packageList(); len(packages) > 0 {
 			fmt.Fprintf(&out, "; packages: %s", strings.Join(packages, ", "))
 		} else {
 			out.WriteString("; no Go packages")
 		}
 		out.WriteString("\n")
+		p.describeUnread(&out)
 	}
 	return out.String()
+}
+
+// unreadShown is how many unread files the summary names before it counts the rest.
+const unreadShown = 20
+
+func (p *Plan) describeUnread(out *strings.Builder) {
+	if len(p.Unread) == 0 {
+		return
+	}
+	shown := p.Unread[:min(len(p.Unread), unreadShown)]
+	fmt.Fprintf(out, "no package is known to read (a test that reads one needs [[test.reads]]): %s", strings.Join(shown, ", "))
+	if rest := len(p.Unread) - len(shown); rest > 0 {
+		fmt.Fprintf(out, " and %d more", rest)
+	}
+	out.WriteString("\n")
 }
 
 func plural(n int, noun string) string {
@@ -155,7 +182,8 @@ func Compute(ctx context.Context, opts Options) (*Plan, error) {
 	otherFiles := slices.DeleteFunc(slices.Clone(files), func(file string) bool {
 		return slices.Contains(goFiles, file) || (strings.HasSuffix(file, ".go") && !strings.Contains("/"+path.Dir(file)+"/", "/testdata/"))
 	})
-	if len(goFiles) == 0 && len(otherFiles) == 0 && len(opts.Also) == 0 {
+	declared, isDeclared := readersOf(files, opts.Reads)
+	if len(goFiles) == 0 && len(otherFiles) == 0 && len(opts.Also) == 0 && len(declared) == 0 {
 		return plan, nil
 	}
 	packages, err := listPackages(ctx, opts.Root, opts.Modules)
@@ -167,11 +195,30 @@ func Compute(ctx context.Context, opts Options) (*Plan, error) {
 		return nil, err
 	}
 	plan.Named = len(named)
-	affected, direct, orphan := packages.affectedBy(goFiles, otherFiles, named)
+	declaredImports := packages.declared(declared)
+	plan.Declared = len(declaredImports)
+	affected, direct, unread, orphan := packages.affectedBy(goFiles, otherFiles, slices.Concat(named, declaredImports))
 	if orphan != "" {
 		plan.Widened = orphan + " changed outside any package that still exists"
 		return plan, nil
 	}
 	plan.Packages, plan.Changed = affected, direct
+	plan.Unread = slices.DeleteFunc(unread, func(file string) bool { return isDeclared[file] })
 	return plan, nil
+}
+
+// readersOf returns the packages entries of every declaration a changed file matches, and which of
+// the files are declared.
+func readersOf(files []string, reads []Read) (entries []string, declared map[string]bool) {
+	declared = map[string]bool{}
+	for _, read := range reads {
+		for _, file := range files {
+			if read.Matches(file) {
+				declared[file] = true
+				entries = append(entries, read.Packages...)
+			}
+		}
+	}
+	slices.Sort(entries)
+	return slices.Compact(entries), declared
 }

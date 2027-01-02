@@ -218,19 +218,25 @@ func runPipeline(rootPath, configFile string, cfg config.Config, opts runOptions
 			Widen:     append([]string{cfg.Record.Path, configRel}, ruleSources.files...),
 			WidenDirs: ruleSources.dirs,
 			Also:      also,
+			Reads:     cfg.Test.ChangedReads(),
 		})
 		if err != nil {
 			return emit(stderr, ExitUsage, "go-qa: --changed: %v", err)
 		}
 	}
+	configPath, err := config.RootRelative(rootPath, configFile)
+	if err != nil {
+		return emit(stderr, ExitUsage, "go-qa: %v", err)
+	}
 	ctx := tools.Context{
-		Root:   rootPath,
-		Config: cfg,
-		Scope:  scope,
-		CI:     ci,
-		Fix:    !opts.noFix,
-		Today:  date.Today(),
-		Diff:   diff,
+		Root:       rootPath,
+		Config:     cfg,
+		ConfigFile: configPath,
+		Scope:      scope,
+		CI:         ci,
+		Fix:        !opts.noFix,
+		Today:      date.Today(),
+		Diff:       diff,
 
 		Shard:         shard,
 		CoverageOut:   coverageOut,

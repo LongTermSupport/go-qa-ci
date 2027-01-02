@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/LongTermSupport/go-qa-ci/internal/changed"
 	"github.com/LongTermSupport/go-qa-ci/internal/stage"
 )
 
@@ -268,6 +269,27 @@ type Test struct {
 	// SlowPackages is what the test step does with a package whose test time is over a third of
 	// the go test limit in effect: report prints it and passes, block fails the run.
 	SlowPackages SlowMode `toml:"slow_packages"`
+	// Reads declares the files outside a package that its tests read, which run --changed cannot
+	// tell from the diff.
+	Reads []TestRead `toml:"reads"`
+}
+
+// ChangedReads is the declarations as the diff selection and the check take them.
+func (t Test) ChangedReads() []changed.Read {
+	reads := make([]changed.Read, len(t.Reads))
+	for i, read := range t.Reads {
+		reads[i] = changed.Read{Files: read.Files, Packages: read.Packages}
+	}
+	return reads
+}
+
+// TestRead is one declaration that packages' tests read files.
+type TestRead struct {
+	// Files are path patterns relative to the project root.
+	Files []string `toml:"files"`
+	// Packages are package directories relative to the root; one ending in "/..." names every
+	// package at or below it.
+	Packages []string `toml:"packages"`
 }
 
 // SlowMode is what the test step does with a package whose test time is over the share of the

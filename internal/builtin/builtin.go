@@ -86,6 +86,10 @@ const (
 	RulesUnnamed = "gqaci.rules.unnamed"
 	// RulesUntested marks a project ast-grep rule without valid and invalid test cases.
 	RulesUntested = "gqaci.rules.untested"
+	// TestReadsUndeclared marks a test that reads a file outside its package with no declaration.
+	TestReadsUndeclared = "gqaci.testreads.undeclared"
+	// TestReadsStale marks a declared read that names no file or no package.
+	TestReadsStale = "gqaci.testreads.stale"
 	// ModuleUnlisted marks a Go module of the project that no per-module step reads.
 	ModuleUnlisted = "gqaci.mod.unlisted"
 )
@@ -127,6 +131,8 @@ var descriptions = map[string]string{
 	BashLimitsInvalid:        "the bash-limits allowlist and configuration can be read",
 	RulesUnnamed:             "every project ast-grep rule has an id",
 	RulesUntested:            "every project ast-grep rule has valid and invalid test cases",
+	TestReadsUndeclared:      "every file a test reads outside its package is declared, so a change of it runs the test",
+	TestReadsStale:           "every declared test read names a file and a package",
 	ModuleUnlisted:           "every Go module of the project is listed, or left out with its reason",
 }
 

@@ -172,6 +172,7 @@ func (c Config) problems(root string) []string {
 	if c.Test.TestParallelism < 0 {
 		problems = append(problems, fmt.Sprintf("test.test_parallelism %d must be 0 (go's default) or a positive integer", c.Test.TestParallelism))
 	}
+	problems = append(problems, c.readProblems()...)
 	problems = append(problems, c.Record.Problems()...)
 	for _, ref := range []struct{ key, value string }{{"record.history_base", c.Record.HistoryBase}, {"mutants.base", c.Mutants.Base}, {"bash_limits.base", c.BashLimits.Base}} {
 		if strings.HasPrefix(ref.value, "-") {
@@ -202,6 +203,27 @@ func (c Config) problems(root string) []string {
 		}
 	}
 	return append(problems, c.leftOutProblems()...)
+}
+
+// readProblems checks the declarations of the files tests read.
+func (c Config) readProblems() []string {
+	var problems []string
+	for _, read := range c.Test.Reads {
+		if len(read.Files) == 0 || len(read.Packages) == 0 {
+			problems = append(problems, "test.reads needs both files and packages")
+		}
+		for _, pattern := range read.Files {
+			if !filepath.IsLocal(pattern) || glob.Valid(pattern) != nil {
+				problems = append(problems, fmt.Sprintf("test.reads files entry %q must be a path pattern inside the root", pattern))
+			}
+		}
+		for _, dir := range read.Packages {
+			if !filepath.IsLocal(dir) {
+				problems = append(problems, fmt.Sprintf("test.reads packages entry %q must be a relative path inside the root", dir))
+			}
+		}
+	}
+	return problems
 }
 
 // linked reports whether dir, a local path below root, is or passes through a symbolic link. The
