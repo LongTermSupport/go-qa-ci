@@ -111,7 +111,7 @@ func TestScanReportsTheImportsOfAFileThatDoesNotParse(t *testing.T) {
 func TestScanReportsTheImportsOfAFileTheParserGivesUpOn(t *testing.T) {
 	const header = "package main\n\nimport _ \"example.com/fixture/shown\"\n\n"
 	for name, body := range map[string]string{
-		"many errors": strings.Repeat("func f() { ) }\n", 30),
+		"many errors":  strings.Repeat("func f() { ) }\n", 30),
 		"deep nesting": "var x = " + strings.Repeat("(", 200000) + "\n",
 	} {
 		t.Run(name, func(t *testing.T) {
