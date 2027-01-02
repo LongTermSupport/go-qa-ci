@@ -113,17 +113,20 @@ func TestAPackageWithNothingPublishedIsNotNamed(t *testing.T) {
 	}
 	for name, arrange := range map[string]func(t *testing.T, dir string){
 		"an empty directory beside the ignored file": func(t *testing.T, dir string) {
+			t.Helper()
 			write(t, filepath.Join(dir, ".gitignore"), "*_local_test.go\n")
 			if err := os.MkdirAll(filepath.Join(dir, "tests", "p", "empty"), 0o750); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"a repository beside the ignored file": func(t *testing.T, dir string) {
+			t.Helper()
 			write(t, filepath.Join(dir, ".gitignore"), "*_local_test.go\n")
 			write(t, filepath.Join(dir, "tests", "p", "nested", "a.txt"), "a\n")
 			gitInit(t, filepath.Join(dir, "tests", "p", "nested"))
 		},
 		"a project an enclosing repository ignores": func(t *testing.T, dir string) {
+			t.Helper()
 			if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
 				t.Fatal(err)
 			}
