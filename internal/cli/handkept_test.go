@@ -25,3 +25,16 @@ func TestRunChangedSummaryNamesThePackagesThatRestOnAHandKeptDeclaration(t *test
 		t.Errorf("exit %d\n%s\n%s", code, out, errOut)
 	}
 }
+
+func TestRunLimitedToAPathStillNamesTheHandKeptPackages(t *testing.T) {
+	t.Setenv("CI", "")
+	dir := module(t, "[[test.reads]]\nfiles = [\"data/**\"]\npackages = [\"p\"]\n")
+	writeIn(t, dir, "p/p.go", "// Package p is a fixture.\npackage p\n")
+	writeIn(t, dir, "p/p_test.go", handKeptTest)
+	writeIn(t, dir, "data/x.txt", "x\n")
+	gitIn(t, dir, "init")
+	code, out, errOut := run("--root", dir, "run", "-p", "p", "-t", "analyzers")
+	if code != 0 || !strings.Contains(errOut, "note[testreads]: p: ") {
+		t.Errorf("exit %d\n%s\n%s", code, out, errOut)
+	}
+}
