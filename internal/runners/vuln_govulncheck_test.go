@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"golang.org/x/mod/module"
+	modversion "golang.org/x/mod/module"
 	"golang.org/x/mod/zip"
 
 	"github.com/LongTermSupport/go-qa-ci/internal/runners"
@@ -83,7 +83,7 @@ func TestGovulncheckReachesAModuleOnlyAnInPackageTestImports(t *testing.T) {
 	_, lookErr := exec.LookPath("govulncheck")
 	tooltest.Require(t, "govulncheck", lookErr)
 	const id = "GO-2000-0004"
-	dep := module.Version{Path: "example.com/dep", Version: "v1.0.0"}
+	dep := modversion.Version{Path: "example.com/dep", Version: "v1.0.0"}
 	const manifest = "module example.com/dep\n\ngo 1.26\n"
 	source := writeFiles(t, map[string]string{"go.mod": manifest, "dep.go": "package dep\n\nfunc Do() {}\n"})
 	var archive bytes.Buffer
